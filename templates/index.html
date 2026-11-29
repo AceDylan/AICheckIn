@@ -423,11 +423,21 @@
         <section class="view" id="view-fleet" aria-label="服务器监控">
           <!-- home-vps 线路卡：路由器每轮看门狗后上报一次（/api/route-status），这里只显示、不切换线路。没配上报密钥时整块不出现。 -->
           <div class="route-card" id="routeCard" role="region" aria-label="home-vps 线路状态" hidden>
-            <div class="route-head">
-              <span class="route-eyebrow">home-vps 线路</span>
-              <strong class="route-policy" id="routePolicy"></strong>
-              <span class="route-age" id="routeAge"></span>
-              <button type="button" class="route-more" id="routeMore" aria-expanded="false" aria-controls="routeDetail" hidden>明细</button>
+            <div class="route-bar">
+              <!-- 小星核：每个地区一段弧，颜色就是状态（青 = 照计划，琥珀 = 临时走备用，玫红 = 落到机场），中间是照计划的地区数 -->
+              <div class="route-core" aria-hidden="true">
+                <svg viewBox="0 0 48 48"><circle class="route-core-ticks" cx="24" cy="24" r="22.5"/><g id="routeArcs"></g></svg>
+                <b id="routeCoreNum"></b>
+              </div>
+              <div class="route-title">
+                <span class="route-eyebrow">HOME-VPS · ROUTE</span>
+                <strong class="route-policy" id="routePolicy"></strong>
+              </div>
+              <ul class="route-chips" id="routeChips" aria-label="各地区新连接"></ul>
+              <div class="route-side">
+                <span class="route-age" id="routeAge"></span>
+                <button type="button" class="route-more" id="routeMore" aria-expanded="false" aria-controls="routeDetail" hidden>明细</button>
+              </div>
             </div>
             <ul class="route-lines" id="routeLines"></ul>
             <div class="route-detail" id="routeDetail" hidden></div>
@@ -2902,9 +2912,9 @@
       (report.regions || []).forEach(r => {
         if (r.now === r.plan && !(r.old || []).length) { calm.push(r); return; }
         const fresh = routeNewText(r, report);
-        lines.push({ label: `${r.name}新连接：`, text: fresh.text, tone: fresh.warn ? 'warn' : '' });
+        lines.push({ label: `${r.name}新连接：`, text: fresh.text, tone: fresh.warn ? 'warn' : '', region: r.name });
         (r.old || []).forEach(old => lines.push({
-          label: `还有 ${old.count} 条走${ROUTE_PATH[old.path]}：`, text: routeOldText(r, old, report), tone: 'old',
+          label: `还有 ${old.count} 条走${ROUTE_PATH[old.path]}：`, text: routeOldText(r, old, report), tone: 'old', region: r.name,
         }));
       });
       const byPath = {};
@@ -2917,22 +2927,33 @@
       });
       return lines;
     }
-    // 「明细」：每个地区一行——计划线路、新连接此刻的节点与延迟、现有连接按线路的条数。
+    // 地区状态：照计划 = ok（青），临时走同出口备用 = warn（琥珀），落到机场 / 认不出线路 = bad（玫红）。
+    function routeTone(r) { return r.now === r.plan ? 'ok' : r.now === 'airport' || r.now === 'unknown' ? 'bad' : 'warn'; }
+    // 卡片上的地区胶囊：名字、新连接此刻走的线路、延迟；有旧连接留在别的线路上时多一个「+N 旧」。
+    function routeChips(report) {
+      return (report.regions || []).map(r => ({
+        key: r.key, name: r.name, tone: routeTone(r), path: ROUTE_PATH[r.now] || ROUTE_PATH.unknown,
+        delay: r.delay ? `${r.delay}ms` : '', old: (r.old || []).reduce((sum, o) => sum + o.count, 0),
+      }));
+    }
+    // 「明细」：每个地区一块——计划线路、新连接用的节点与延迟、现有连接按线路的分布（分段条）。
     function routeDetailRows(report) {
       return (report.regions || []).map(r => {
-        const counts = ['self', 'chain', 'airport'].filter(p => (r.conns || {})[p]).map(p => `${ROUTE_PATH[p]} ${r.conns[p]}`);
+        const conns = r.conns || {};
+        const total = ['self', 'chain', 'airport'].reduce((sum, p) => sum + (conns[p] || 0), 0);
         return {
-          name: r.name,
-          plan: `计划${ROUTE_PATH[r.plan]}`,
-          now: `新连接 → ${ROUTE_PATH[r.now] || ROUTE_PATH.unknown}${r.leaf ? ` · ${r.leaf}` : ''}${r.delay ? ` · ${r.delay}ms` : ''}`,
-          conns: counts.length ? `现有连接：${counts.join(' · ')}` : '现有连接：无',
+          name: r.name, tone: routeTone(r),
+          path: ROUTE_PATH[r.now] || ROUTE_PATH.unknown, plan: `计划${ROUTE_PATH[r.plan]}`,
+          leaf: r.leaf || '—', delay: r.delay ? `${r.delay}ms` : '—', total,
+          conns: ['self', 'chain', 'airport'].filter(p => conns[p])
+            .map(p => ({ path: p, label: ROUTE_PATH[p], count: conns[p], pct: Math.round(conns[p] * 1000 / total) / 10 })),
         };
       });
     }
     function routeAgeText(report, age) {
       const at = routeHm(report.at);
-      if (age > ROUTE_STALE_S) return { stale: true, text: `${Math.round(age / 60)} 分钟没收到报告，下面是 ${at || '上次'} 的状态` };
-      return { stale: false, text: at ? `${at} 更新` : '' };
+      if (age > ROUTE_STALE_S) return { stale: true, text: `${Math.round(age / 60)} 分钟没收到报告 · 停在 ${at || '上次'}` };
+      return { stale: false, text: at ? `同步 ${at}` : '' };
     }
     // 线路卡：渲染与轮询（上面是纯函数，测试直接拿去跑）
     // 不另开定时器：每分钟跟着首页时钟（tickHeroClock）问一次，只在监控页开着、页面可见时才真的去取。
@@ -2941,7 +2962,27 @@
     function clearRouteCard() {
       $('routeCard').hidden = true;
       $('routeLines').textContent = '';
+      $('routeChips').textContent = '';
       $('routeDetail').textContent = '';
+    }
+    function routeEl(tag, cls, text) {
+      const el = document.createElement(tag);
+      if (cls) el.className = cls;
+      if (text != null) el.textContent = text;
+      return el;
+    }
+    // 小星核：半径 19 的圆按地区数等分，每段一条弧（stroke-dasharray 截出来），段间留 4 的缝。
+    function drawRouteCore(chips) {
+      const svg = 'http://www.w3.org/2000/svg', n = chips.length, c = 2 * Math.PI * 19, seg = c / Math.max(n, 1), gap = n > 1 ? 4 : 0;
+      $('routeArcs').replaceChildren(...chips.map((chip, i) => {
+        const arc = document.createElementNS(svg, 'circle');
+        [['cx', 24], ['cy', 24], ['r', 19], ['class', 'route-arc is-' + chip.tone],
+         ['stroke-dasharray', `${(seg - gap).toFixed(2)} ${(c - seg + gap).toFixed(2)}`],
+         ['stroke-dashoffset', (-(i * seg) - gap / 2).toFixed(2)], ['transform', 'rotate(-90 24 24)']]
+          .forEach(([k, v]) => arc.setAttribute(k, v));
+        return arc;
+      }));
+      $('routeCoreNum').textContent = `${chips.filter(chip => chip.tone === 'ok').length}/${n}`;
     }
     function renderRouteCard(data) {
       const card = $('routeCard');
@@ -2950,46 +2991,54 @@
       const report = data.report;
       const more = $('routeMore'), detail = $('routeDetail'), list = $('routeLines');
       if (!report) {
-        $('routePolicy').textContent = '';
-        $('routeAge').textContent = '';
-        list.replaceChildren(Object.assign(document.createElement('li'), {
-          className: 'route-line', textContent: '还没收到路由器的线路报告（每 2 分钟上报一次）。',
-        }));
+        $('routePolicy').textContent = '等待路由器上报';
+        $('routeAge').textContent = '每 2 分钟一次';
+        $('routeChips').textContent = '';
+        $('routeArcs').textContent = '';
+        $('routeCoreNum').textContent = '—';
+        list.textContent = '';
         more.hidden = true; detail.hidden = true; detail.textContent = '';
         return;
       }
       const age = routeAgeText(report, Math.max(0, (data.now || 0) - (data.received_at || 0)));
+      const chips = routeChips(report);
+      card.dataset.state = age.stale ? 'stale' : chips.some(chip => chip.tone === 'bad') ? 'bad'
+        : chips.some(chip => chip.tone === 'warn') ? 'warn' : 'ok';
       $('routePolicy').textContent = routePolicyText(report);
       $('routeAge').textContent = age.text;
-      $('routeAge').classList.toggle('is-stale', age.stale);
-      card.classList.toggle('is-stale', age.stale);
-      list.replaceChildren(...routeLines(report).map(line => {
-        const li = document.createElement('li');
-        li.className = 'route-line' + (line.tone ? ' is-' + line.tone : '');
-        const label = document.createElement('b');
-        label.textContent = line.label;
-        li.append(label, line.text);
+      drawRouteCore(chips);
+      $('routeChips').replaceChildren(...chips.map(chip => {
+        const li = routeEl('li', 'route-chip is-' + chip.tone);
+        li.append(routeEl('i', 'route-dot'), routeEl('span', 'route-chip-name', chip.name), routeEl('span', 'route-chip-path', chip.path));
+        if (chip.delay) li.append(routeEl('span', 'route-chip-ms', chip.delay));
+        if (chip.old) li.append(routeEl('em', 'route-chip-old', `+${chip.old} 旧`));
         return li;
       }));
-      detail.replaceChildren(...routeDetailRows(report).map(row => {
-        const item = document.createElement('div');
-        item.className = 'route-region';
-        [['route-region-name', row.name], ['', row.plan], ['', row.now], ['', row.conns]].forEach(([cls, text]) => {
-          const span = document.createElement('span');
-          if (cls) span.className = cls;
-          span.textContent = text;
-          item.append(span);
-        });
-        return item;
+      // 只把「有情况」的说出来：照计划的地区已经在胶囊里了。
+      list.replaceChildren(...routeLines(report).filter(line => line.tone).map(line => {
+        const li = routeEl('li', 'route-line is-' + line.tone);
+        li.append(routeEl('b', '', line.tone === 'old' ? `${line.region} · ${line.label}` : line.label), line.text);
+        return li;
       }));
-      if (report.next_switch || report.changed_at) {
-        const foot = document.createElement('p');
-        foot.className = 'route-foot';
-        const changed = routeWhen(report.changed_at, report.at);
-        foot.textContent = [changed && `${changed} 切到${ROUTE_MODE[report.mode] || report.mode}`,
-                            report.next_switch && `下次定时切换 ${report.next_switch}`].filter(Boolean).join(' · ');
-        detail.append(foot);
-      }
+      const tiles = routeEl('div', 'route-tiles');
+      tiles.append(...routeDetailRows(report).map(row => {
+        const tile = routeEl('div', 'route-region is-' + row.tone);
+        const head = routeEl('div', 'route-region-head');
+        head.append(routeEl('span', 'route-region-name', row.name), routeEl('span', 'route-badge', row.path), routeEl('span', 'route-region-plan', row.plan));
+        const stat = routeEl('div', 'route-region-stat');
+        stat.append(routeEl('strong', '', row.delay), routeEl('span', 'route-region-leaf', row.leaf));
+        const bar = routeEl('div', 'route-conn-bar');
+        row.conns.forEach(c => { const part = routeEl('i', 'is-' + c.path); part.style.flexGrow = String(c.count); bar.append(part); });
+        const legend = routeEl('div', 'route-conn-legend', row.total ? '' : '暂无连接');
+        row.conns.forEach(c => legend.append(routeEl('span', 'is-' + c.path, `${c.label} ${c.count}`)));
+        tile.append(head, stat, bar, legend);
+        return tile;
+      }));
+      detail.replaceChildren(tiles);
+      const changed = routeWhen(report.changed_at, report.at);
+      const foot = [changed && `${changed} 切到${ROUTE_MODE[report.mode] || report.mode}`,
+                    report.next_switch && `下次定时切换 ${report.next_switch}`].filter(Boolean).join(' · ');
+      if (foot) detail.append(routeEl('p', 'route-foot', foot));
       more.hidden = false;
       more.setAttribute('aria-expanded', String(ROUTE.open));
       detail.hidden = !ROUTE.open;

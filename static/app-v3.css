@@ -2483,40 +2483,149 @@ html.chat-on .content { width: 100%; max-width: none; margin: 0; padding: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .chat-loading::before { animation: none; } }
 .chat-loading[hidden] { display: none; }
-/* 监控页顶上的 home-vps 线路卡：和提示条同一种条带，压在监控框上沿；框吃剩下的高度。
-   平时两行（策略 + 新连接），有旧连接或临时接管才多出几行；再多也不超过视口的 40%，自己滚。 */
+/* ===== 监控页顶上的 home-vps 线路卡：一块浮在监控框上方的 HUD 玻璃卡，和监控站的面板、星核同一套语言 =====
+   左：小星核（每个地区一段弧，颜色即状态）；中：策略标题 + 各地区发光胶囊；右：同步时间 + 明细。
+   照计划时只有这一条；临时走备用、旧连接没走完时，下面才多出带色条的说明。再多也不超过视口 40%，自己滚。
+   配色只用星核那几种：青 = 照计划，琥珀 = 临时走同出口备用 / 旧连接，玫红 = 落到机场，紫 = 链式。 */
 .route-card {
-  flex-shrink: 0; max-height: 40%; overflow-y: auto; overscroll-behavior: contain;
-  padding: 8px 16px 9px; border-bottom: 1px solid var(--border); background: var(--surface-2);
+  --rc-ok: var(--sf-cyan, #5ee7ff); --rc-warn: #f5b74a; --rc-bad: var(--sf-magenta, #f472d0); --rc-chain: var(--sf-violet, #a78bfa);
+  --rc-line: var(--sf-line, rgb(94 231 255 / .16));
+  position: relative; flex-shrink: 0; max-height: 40%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  margin: 10px 12px 0; padding: 12px 16px; border: 1px solid var(--rc-line); border-radius: 16px;
+  background:
+    linear-gradient(115deg, rgb(94 231 255 / .07), transparent 38%, rgb(167 139 250 / .07)),
+    var(--surface);
+  box-shadow: 0 18px 44px -26px rgb(0 0 0 / .8), 0 0 0 1px rgb(255 255 255 / .02) inset, 0 1px 0 rgb(255 255 255 / .06) inset;
   color: var(--text-2); font-size: 13px; line-height: 1.55;
 }
-.route-card[hidden] { display: none; }
-.route-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
-.route-eyebrow { color: var(--text-3); font-size: 12px; }
-.route-policy { color: var(--text); font-weight: 600; }
-.route-age { margin-left: auto; color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
-.route-age.is-stale { color: var(--warning); }
-.route-more {
-  min-height: 28px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 999px;
-  background: transparent; color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer;
+html[data-theme="light"]:not(.wall-on) .route-card { --rc-warn: #b7791f; box-shadow: 0 10px 30px -22px rgb(15 23 42 / .5); }
+/* 顶边一道从青到紫、两头淡出的光，像监控站面板的上沿高光 */
+.route-card::before {
+  content: ""; position: absolute; left: 18px; right: 18px; top: -1px; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--rc-ok) 22%, var(--rc-chain) 70%, transparent); opacity: .7;
 }
-.route-more:hover, .route-more:focus-visible { background: var(--surface-hover); color: var(--text); }
-.route-more[aria-expanded="true"] { background: var(--surface-hover); color: var(--text); }
+.route-card[data-state="warn"]::before { background: linear-gradient(90deg, transparent, var(--rc-warn) 30%, var(--rc-chain) 75%, transparent); }
+.route-card[data-state="bad"]::before { background: linear-gradient(90deg, transparent, var(--rc-bad) 30%, var(--rc-warn) 75%, transparent); }
+.route-card[data-state="stale"]::before { background: linear-gradient(90deg, transparent, var(--text-3) 30%, transparent); opacity: .5; }
+.route-card[hidden] { display: none; }
+html.wall-on .route-card {
+  border-color: rgb(94 231 255 / .16);
+  /* 不再叠一层毛玻璃：外面监控面板已经是玻璃了，这里用够实的底色保证字读得清 */
+  background: linear-gradient(115deg, rgb(94 231 255 / .08), transparent 38%, rgb(167 139 250 / .08)), rgb(10 12 18 / .72);
+}
+
+.route-bar { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-areas: "core title chips side"; align-items: center; gap: 10px 18px; }
+.route-core { grid-area: core; position: relative; width: 48px; height: 48px; display: grid; place-items: center; }
+.route-core svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; }
+.route-core-ticks { stroke: var(--rc-ok); stroke-width: 1; stroke-dasharray: 1 3.42; opacity: .45; transform-origin: 24px 24px; animation: route-spin 40s linear infinite; }
+.route-arc { stroke-width: 3; stroke-linecap: round; stroke: var(--rc-ok); filter: drop-shadow(0 0 3px var(--rc-ok)); }
+.route-arc.is-warn { stroke: var(--rc-warn); filter: drop-shadow(0 0 3px var(--rc-warn)); }
+.route-arc.is-bad { stroke: var(--rc-bad); filter: drop-shadow(0 0 3px var(--rc-bad)); }
+.route-card[data-state="stale"] .route-arc { stroke: var(--text-3); filter: none; }
+.route-core b { position: relative; color: var(--text); font: 700 12px/1 var(--mono); letter-spacing: -.02em; }
+@keyframes route-spin { to { transform: rotate(360deg); } }
+
+.route-title { grid-area: title; display: flex; flex-direction: column; min-width: 0; }
+.route-eyebrow { color: var(--rc-ok); font: 600 10px/1.4 var(--mono); letter-spacing: .18em; text-shadow: 0 0 8px var(--sf-glow, transparent); opacity: .9; }
+.route-policy { color: var(--text); font-size: 15px; font-weight: 650; letter-spacing: .01em; white-space: nowrap; }
+
+.route-chips { grid-area: chips; display: flex; flex-wrap: wrap; gap: 6px 8px; margin: 0; padding: 0; list-style: none; min-width: 0; }
+.route-chip {
+  --tone: var(--rc-ok);
+  display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px 0 9px;
+  border: 1px solid color-mix(in srgb, var(--tone) 32%, transparent); border-radius: 999px;
+  background: color-mix(in srgb, var(--tone) 9%, transparent); color: var(--text-2); font-size: 12px; white-space: nowrap;
+}
+.route-chip.is-warn { --tone: var(--rc-warn); }
+.route-chip.is-bad { --tone: var(--rc-bad); }
+.route-dot { width: 7px; height: 7px; flex-shrink: 0; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone) 18%, transparent), 0 0 8px var(--tone); }
+.route-chip-name { color: var(--text); font-weight: 600; }
+.route-chip-path { color: var(--tone); font-weight: 600; }
+.route-chip-ms { color: var(--text-3); font: 11px/1 var(--mono); }
+.route-chip-old { margin-left: 2px; padding: 2px 6px; border-radius: 999px; background: color-mix(in srgb, var(--rc-warn) 18%, transparent); color: var(--rc-warn); font: 600 10.5px/1.2 var(--mono); font-style: normal; }
+
+.route-side { grid-area: side; display: flex; align-items: center; gap: 10px; justify-self: end; }
+.route-age { display: inline-flex; align-items: center; gap: 6px; color: var(--text-3); font: 11px/1 var(--mono); letter-spacing: .04em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.route-age::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--rc-ok); box-shadow: 0 0 6px var(--rc-ok); animation: route-pulse 2.4s ease-in-out infinite; }
+.route-card[data-state="stale"] .route-age { color: var(--rc-warn); }
+.route-card[data-state="stale"] .route-age::before { background: var(--rc-warn); box-shadow: none; animation: none; }
+@keyframes route-pulse { 50% { opacity: .35; } }
+.route-more {
+  min-height: 28px; padding: 0 12px; border: 1px solid var(--rc-line); border-radius: 999px;
+  background: rgb(94 231 255 / .05); color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer;
+  transition: background-color .16s, color .16s, border-color .16s;
+}
+.route-more:hover, .route-more:focus-visible, .route-more[aria-expanded="true"] { border-color: color-mix(in srgb, var(--rc-ok) 50%, transparent); background: rgb(94 231 255 / .12); color: var(--text); }
 .route-more[hidden] { display: none; }
 @media (hover: none) and (pointer: coarse) { .route-more { min-height: 36px; padding: 0 14px; } }
-.route-lines { display: grid; gap: 1px; margin: 3px 0 0; padding: 0; list-style: none; }
-.route-line b { color: var(--text); font-weight: 600; }
-.route-line.is-warn, .route-line.is-warn b { color: var(--warning); }
-.route-card.is-stale .route-lines { opacity: .62; }
-.route-detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 6px 16px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border-strong); }
+
+/* 有情况时的说明：左边一道色条，琥珀 = 新连接在走备用，紫 = 旧连接还在别的线路上 */
+.route-lines { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.route-lines:not(:empty) { margin-top: 10px; }
+.route-line {
+  --tone: var(--rc-chain);
+  padding: 6px 12px; border-left: 2px solid var(--tone); border-radius: 0 10px 10px 0;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 12%, transparent), transparent 85%);
+}
+.route-line.is-warn { --tone: var(--rc-warn); }
+.route-line b { color: var(--tone); font-weight: 650; }
+.route-card[data-state="stale"] :is(.route-lines, .route-chips) { opacity: .6; }
+
+/* 明细：每个地区一块小面板（和监控站里面一层的卡片同样的暗底 + 细边），连接分布用分段条 */
+.route-detail { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--rc-line); }
+.route-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 10px; }
 .route-detail[hidden] { display: none; }
-.route-region { display: flex; flex-direction: column; min-width: 0; font-size: 12px; }
-.route-region > span { overflow-wrap: anywhere; }
-.route-region-name { color: var(--text); font-size: 13px; font-weight: 600; }
-.route-foot { grid-column: 1 / -1; margin: 0; color: var(--text-3); font-size: 12px; }
+.route-region {
+  --tone: var(--rc-ok);
+  display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 10px 12px;
+  border: 1px solid rgb(255 255 255 / .06); border-radius: 12px; background: rgb(0 0 0 / .18);
+}
+html[data-theme="light"]:not(.wall-on) .route-region { border-color: var(--border); background: var(--surface-2); }
+.route-region.is-warn { --tone: var(--rc-warn); }
+.route-region.is-bad { --tone: var(--rc-bad); }
+.route-region-head { display: flex; align-items: center; gap: 8px; }
+.route-region-name { color: var(--text); font-size: 13px; font-weight: 650; }
+.route-badge { padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--tone) 15%, transparent); color: var(--tone); font-size: 11px; font-weight: 600; }
+.route-region-plan { margin-left: auto; color: var(--text-3); font-size: 11px; }
+.route-region-stat { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.route-region-stat strong { color: var(--text); font: 700 18px/1 var(--mono); letter-spacing: -.02em; }
+.route-region-leaf { min-width: 0; overflow: hidden; color: var(--text-3); font: 11px/1.3 var(--mono); text-overflow: ellipsis; white-space: nowrap; }
+.route-conn-bar { display: flex; gap: 2px; height: 5px; border-radius: 3px; background: rgb(255 255 255 / .06); overflow: hidden; }
+.route-conn-bar i { flex: 0 0 auto; flex-basis: 0; min-width: 4px; background: var(--rc-ok); box-shadow: 0 0 6px var(--rc-ok); }
+.route-conn-bar i.is-chain { background: var(--rc-chain); box-shadow: 0 0 6px var(--rc-chain); }
+.route-conn-bar i.is-airport { background: var(--rc-bad); box-shadow: 0 0 6px var(--rc-bad); }
+.route-conn-legend { display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--text-3); font: 11px/1.4 var(--mono); }
+.route-conn-legend span::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 2px; background: var(--rc-ok); vertical-align: 1px; }
+.route-conn-legend .is-chain::before { background: var(--rc-chain); }
+.route-conn-legend .is-airport::before { background: var(--rc-bad); }
+.route-foot { margin: 10px 0 0; color: var(--text-3); font: 11px/1.4 var(--mono); letter-spacing: .04em; }
+
+/* 窄一点：胶囊换到第二行铺满；手机：胶囊两列对齐，策略字号收一点 */
+@media (max-width: 1099px) {
+  .route-bar { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "core title side" "chips chips chips"; }
+}
+@media (max-width: 599px) {
+  .route-card { margin: 8px 8px 0; padding: 10px 12px; border-radius: 14px; }
+  .route-core { width: 40px; height: 40px; }
+  .route-core b { font-size: 11px; }
+  .route-policy { font-size: 14px; white-space: normal; }
+  .route-card:not([data-state="stale"]) .route-age { display: none; }   /* 手机上只在断了时才占位置 */
+  .route-side { flex-wrap: wrap; justify-content: flex-end; }
+  .route-chips { display: grid; grid-template-columns: 1fr 1fr; }
+  .route-chip { min-width: 0; }
+  .route-chip-ms { margin-left: auto; }
+}
+/* 无限循环的动效：减弱动态、手机宽度、触屏（折叠屏内屏也宽过 768）一律停掉，别让外层侧栏跟着重绘 */
+@media (prefers-reduced-motion: reduce), (max-width: 767px), (hover: none) and (pointer: coarse) {
+  .route-core-ticks, .route-age::before { animation: none; }
+}
+@media (forced-colors: active) {
+  .route-card::before { display: none; }
+  .route-dot, .route-arc, .route-conn-bar i { forced-color-adjust: none; }
+}
 /* 开了壁纸（桌面宽度）：聊天 / 笔记的玻璃面板见「浮动玻璃侧栏」一节；面板里的提示条、框底透明。 */
 @media (min-width: 761px) {
-  html.wall-on .chat-note, html.wall-on .route-card { background: rgba(255, 255, 255, .04); border-bottom-color: rgba(255, 255, 255, .09); }
+  html.wall-on .chat-note { background: rgba(255, 255, 255, .04); border-bottom-color: rgba(255, 255, 255, .09); }
   html.wall-on .chat-stage { background: transparent; }
 }
 /* 手机底栏放不下时的「更多」（.tabs.has-more 由 syncAdminViews 决定；桌面和侧栏永远不出现）。 */

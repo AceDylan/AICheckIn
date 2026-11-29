@@ -123,6 +123,16 @@ class RouteCardMarkupTest(unittest.TestCase):
         cls.html = client.get("/").get_data(as_text=True)
         cls.css = client.get("/static/app-v3.css").get_data(as_text=True)
 
+    def test_card_has_the_hud_parts(self):
+        for part in ('id="routeArcs"', 'id="routeCoreNum"', 'id="routeChips"', 'HOME-VPS · ROUTE'):
+            self.assertIn(part, self.html)
+        # 照计划的地区只进胶囊，说明行只留「有情况」的
+        self.assertIn("routeLines(report).filter(line => line.tone)", self.html)
+
+    def test_looping_motion_stops_on_touch_and_reduced_motion(self):
+        rule = self.css[self.css.index("@media (prefers-reduced-motion: reduce), (max-width: 767px), (hover: none) and (pointer: coarse) {\n  .route-core-ticks"):]
+        self.assertIn(".route-core-ticks, .route-age::before { animation: none; }", rule[:200])
+
     def test_card_sits_above_the_monitor_frame(self):
         view = self.html[self.html.index('id="view-fleet"'):]
         self.assertLess(view.index('id="routeCard"'), view.index('id="fleetStage"'))
@@ -224,17 +234,34 @@ class RouteCardTextTest(unittest.TestCase):
         self.assertEqual(self.run_js("routeWhen('2026-11-29T01:00:03+08:00', R.at)", data), "01:00")
 
     def test_stale_snapshot_is_flagged(self):
-        self.assertEqual(self.run_js("routeAgeText(R, 90)", report()), {"stale": False, "text": "13:52 更新"})
+        self.assertEqual(self.run_js("routeAgeText(R, 90)", report()), {"stale": False, "text": "同步 13:52"})
         self.assertEqual(self.run_js("routeAgeText(R, 900)", report()),
-                         {"stale": True, "text": "15 分钟没收到报告，下面是 13:52 的状态"})
+                         {"stale": True, "text": "15 分钟没收到报告 · 停在 13:52"})
 
     def test_detail_rows(self):
         data = report()
         data["regions"][1]["conns"] = {"self": 15, "chain": 1, "airport": 0}
         row = self.run_js("routeDetailRows(R)[1]", data)
-        self.assertEqual(row, {"name": "日本", "plan": "计划自建", "now": "新连接 → 自建 · BEST | 日本 01 · 42ms",
-                               "conns": "现有连接：自建 15 · 链式 1"})
+        self.assertEqual(row, {"name": "日本", "tone": "ok", "path": "自建", "plan": "计划自建", "leaf": "BEST | 日本 01",
+                               "delay": "42ms", "total": 16,
+                               "conns": [{"path": "self", "label": "自建", "count": 15, "pct": 93.8},
+                                         {"path": "chain", "label": "链式", "count": 1, "pct": 6.3}]})
 
+    def test_chips_carry_tone_and_leftovers(self):
+        data = report()
+        data["regions"][1]["old"] = [{"path": "chain", "count": 2, "cause": "fallback", "since": "13:02"}]
+        data["regions"][2].update(now="chain", pin="takeover", takeover={"reason": "down", "since": "13:02"})
+        data["regions"][3].update(now="airport", pin="auto")
+        chips = self.run_js("routeChips(R)", data)
+        self.assertEqual([(c["name"], c["tone"], c["path"], c["old"]) for c in chips],
+                         [("新加坡", "ok", "自建", 0), ("日本", "ok", "自建", 2), ("美国", "warn", "链式", 0), ("香港", "bad", "机场", 0)])
+        self.assertEqual(chips[0]["delay"], "42ms")
+
+    def test_old_lines_name_their_region(self):
+        data = report()
+        data["regions"][1]["old"] = [{"path": "chain", "count": 1, "cause": "fallback", "since": "13:02"}]
+        old = [line for line in self.run_js("routeLines(R)", data) if line["tone"] == "old"]
+        self.assertEqual(old[0]["region"], "日本")
 
 if __name__ == "__main__":
     unittest.main()
