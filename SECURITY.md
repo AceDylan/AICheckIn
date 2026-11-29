@@ -81,6 +81,7 @@
 | 首页待办、倒数日、便签的读写（`/api/todos*`、`/api/deck*`） | ❌（`/api/configs` 里也不下发） | ✅ |
 | 首页日历、到期提醒（浏览器里现算，只用上面已经公开的字段；已同步的放假安排随 `/api/configs` 下发） | ✅ | ✅ |
 | 同步放假安排：去中国政府网检查 / 确认保存（`/api/holidays/check`、`/api/holidays/apply`） | ❌ | ✅ |
+| 监控页的 home-vps 线路卡：读最新快照（`GET /api/route-status`） | ❌ | ✅ |
 
 **未设置 `GYQD_ADMIN_PASSWORD` 时上表整列放开**——这是给本地 / 内网部署留的口子，
 公网部署务必设置。
@@ -97,6 +98,7 @@
 - 仍然开放的只有应用外壳（`/`、`/static/*`、`/sw.js`）、`/api/health`
   （容器 HEALTHCHECK 在调，堵掉会让容器被反复重启）与 `/api/auth`、`/api/logout`；
   另有 `/vault/open`（「笔记」框的第一页）、`/monitor/open`（「监控」框的第一页，规则相同），它自己把关：未解锁只回一张「请先解锁」的说明页，不签票；
+  路由器上报线路快照的 `POST /api/route-status` 也不看会话：只认 `HUB_ROUTE_REPORT_SECRET` 的 Bearer 密钥，白名单收字段、最大 32 KB，写的只是一份状态快照；
 - 确实要把首页当公开导航页给路人看的，显式设 `HUB_PUBLIC_LIBRARY=1`。旧开关 `GYQD_PRIVATE=1` 仍然强制私密
   （压过 `HUB_PUBLIC_LIBRARY`）；`GYQD_PRIVATE=0` 不再有任何作用——部署里的 `.env` 多半原样留着这一行，
   继续认它就等于「默认公开」；
@@ -328,6 +330,7 @@
 | `HUB_VAULT_EMBED_SECRET` | 空 | 「笔记」标签页：与 WebObsidian（`WEBOBSIDIAN_HUB_EMBED_SECRET`）共享的密钥，≥ 32 字符，替已解锁的管理员登录笔记。部署时现场生成，**绝不入库**。空 = 没有这个标签页 |
 | `HUB_MONITOR_URL` | 空 | 「监控」标签页：CF-Server-Monitor 的完整源。空 = 没有这个标签页，`/monitor/open` 回 404 |
 | `HUB_MONITOR_EMBED_SECRET` | 空 | 「监控」标签页：与 Worker 共享的免登录密钥，少于 32 个字符视为没配。不要与另外两把共用 |
+| `HUB_ROUTE_REPORT_SECRET` | 空 | 监控页的 home-vps 线路卡：家里路由器上报快照用的 Bearer 密钥（路由器 `/root/HUB_REPORT_TOKEN.txt` 同一个值），少于 32 个字符视为没配。只能写入一份白名单字段的状态快照，不能改任何东西。空 = 没有这张卡，`/api/route-status` 两个方法都 404 |
 
 ---
 

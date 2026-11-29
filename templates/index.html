@@ -421,6 +421,17 @@
 
         <!-- ===== 监控：CF-Server-Monitor 嵌在这里（样式与「AI 聊天」共用） ===== -->
         <section class="view" id="view-fleet" aria-label="服务器监控">
+          <!-- home-vps 线路卡：路由器每轮看门狗后上报一次（/api/route-status），这里只显示、不切换线路。没配上报密钥时整块不出现。 -->
+          <div class="route-card" id="routeCard" role="region" aria-label="home-vps 线路状态" hidden>
+            <div class="route-head">
+              <span class="route-eyebrow">home-vps 线路</span>
+              <strong class="route-policy" id="routePolicy"></strong>
+              <span class="route-age" id="routeAge"></span>
+              <button type="button" class="route-more" id="routeMore" aria-expanded="false" aria-controls="routeDetail" hidden>明细</button>
+            </div>
+            <ul class="route-lines" id="routeLines"></ul>
+            <div class="route-detail" id="routeDetail" hidden></div>
+          </div>
           <div class="chat-stage" id="fleetStage">
             <div class="chat-loading" id="fleetLoading">正在打开监控…</div>
           </div>
@@ -1784,7 +1795,7 @@
       else if (name === 'settings') loadDiagnostics();
       else if (name === 'chat') openChat();
       else if (name === 'vault') { openVault(); focusVaultFrame(); }
-      else if (name === 'fleet') openFleet();
+      else if (name === 'fleet') { openFleet(); loadRouteCard(); }
       else if (name === 'bookmarks') scheduleAutoFresh();
     }
     function currentViewName() {
@@ -2762,6 +2773,7 @@
       const url = FLEET.url || (signOut && STATE.monitor_embed && STATE.monitor_embed.url) || '';
       FLEET.url = '';
       if (signOut) signOutVault(url);   // 同一条退出路：对面只结束由本站登录的会话
+      if (signOut) clearRouteCard();   // 锁定后别把上一份线路状态留在页面里
     }
     function openFleet(force) {
       if (!fleetEmbedAvailable() || (FLEET.url && !force)) {
@@ -2838,6 +2850,167 @@
         showFleetFrame('未能免登录');
       }
     });
+
+    // ===== 监控页顶上的 home-vps 线路卡（只显示，不切换线路） =====
+    // 路由器每轮看门狗（2 分钟）后报一份快照，这里翻成几句话：现在按什么策略、新连接走哪条、
+    // 还有没断的旧连接为什么不在这条上——看到「链式」时分得清是「现在还在走备用」还是「只剩旧连接没结束」。
+    const ROUTE_PATH = { self: '自建', chain: '链式', airport: '机场', unknown: '未知线路' };
+    const ROUTE_MODE = { night: '自建优先', day: '链式优先' };
+    const ROUTE_BASIS = { workday: '工作日策略', makeup: '调休上班日策略', rest: '休息日策略', holiday: '节假日策略',
+                          evening: '晚间策略', manual: '手动切换', unknown: '当前策略' };
+    const ROUTE_REASON = { delay: '探测失败', slow: '速度偏低', down: '不可用', flap: '反复断开', other: '异常' };
+    const ROUTE_STALE_S = 6 * 60;   // 2 分钟报一次：连着漏两三轮才算断了
+    // 快照里的时间都是路由器的北京时间（+08:00），直接取字面上的时:分，不按浏览器时区换算。
+    function routeHm(iso) { const m = /T(\d\d:\d\d)/.exec(String(iso || '')); return m ? m[1] : ''; }
+    // 不是快照当天的时刻带上日期（「11-28 18:00」），免得把昨晚的切换看成今天的。
+    function routeWhen(iso, ref) {
+      const day = (v) => String(v || '').slice(0, 10), hm = routeHm(iso);
+      return hm && day(iso) !== day(ref) ? `${day(iso).slice(5)} ${hm}` : hm;
+    }
+    function routePolicyText(report) {
+      const mode = ROUTE_MODE[report.mode] || report.mode;
+      const keep = report.basis === 'manual' && report.next_switch ? `（保持到 ${report.next_switch}）` : '';
+      return `${ROUTE_BASIS[report.basis] || ROUTE_BASIS.unknown}：${mode}${keep}`;
+    }
+    function routeNewText(r, report) {
+      const plan = ROUTE_PATH[r.plan], now = ROUTE_PATH[r.now] || ROUTE_PATH.unknown;
+      if (r.now === r.plan) return { warn: false, text: `已走${now}` };
+      if (r.now === 'airport') return { warn: true, text: '走机场：自建和链式都不可用，出口 IP 和平时不同' };
+      if (r.pin === 'manual') {
+        return { warn: true, text: `走${now}：出口被手动固定，保持到下一次定时切换${report.next_switch ? `（${report.next_switch}）` : ''}` };
+      }
+      if (r.pin === 'takeover' && r.takeover) {
+        const since = r.takeover.since ? ` ${r.takeover.since} 起` : '';
+        return { warn: true, text: `临时走${now}：${plan}${since}${ROUTE_REASON[r.takeover.reason] || '异常'}，看门狗确认恢复后自动切回` };
+      }
+      return { warn: true, text: `临时走${now}：${plan}刚被判不可用，看门狗 2 分钟内复测，恢复后自动切回` };
+    }
+    function routeOldText(r, old, report) {
+      const tail = `会继续走${ROUTE_PATH[old.path]}，直到断开或重连。`;
+      if (old.cause === 'switch') {
+        const at = routeWhen(report.changed_at, report.at);
+        return `这是${at ? ` ${at} ` : ''}切到${ROUTE_MODE[report.mode] || report.mode}之前建立的旧连接，${tail}`;
+      }
+      if (old.cause === 'airport') return `这是自建和链式都不可用时建立的旧连接，出口 IP 和平时不同，${tail}`;
+      if (old.cause === 'before') return `这是改走${ROUTE_PATH[r.now] || ROUTE_PATH.unknown}之前建立的连接，${tail}`;
+      return `这是${ROUTE_PATH[r.plan]}暂时不可用时建立的旧连接，${tail}`;
+    }
+    // 快照 → 卡片上的几行 [{ label, text, tone }]：有情况的地区各自展开（新连接一行 + 每类旧连接一行），
+    // 一切照计划的地区并成一行，免得四个地区都正常时占四行、把下面的监控挤小。
+    function routeLines(report) {
+      const lines = [], calm = [];
+      (report.regions || []).forEach(r => {
+        if (r.now === r.plan && !(r.old || []).length) { calm.push(r); return; }
+        const fresh = routeNewText(r, report);
+        lines.push({ label: `${r.name}新连接：`, text: fresh.text, tone: fresh.warn ? 'warn' : '' });
+        (r.old || []).forEach(old => lines.push({
+          label: `还有 ${old.count} 条走${ROUTE_PATH[old.path]}：`, text: routeOldText(r, old, report), tone: 'old',
+        }));
+      });
+      const byPath = {};
+      calm.forEach(r => { (byPath[r.plan] = byPath[r.plan] || []).push(r.name); });
+      Object.keys(byPath).forEach(path => {
+        const names = byPath[path].join('、');
+        lines.push(calm.length === (report.regions || []).length
+          ? { label: '新连接：', text: `${names}都已走${ROUTE_PATH[path]}`, tone: '' }
+          : { label: '其他地区：', text: `${names}新连接已走${ROUTE_PATH[path]}`, tone: '' });
+      });
+      return lines;
+    }
+    // 「明细」：每个地区一行——计划线路、新连接此刻的节点与延迟、现有连接按线路的条数。
+    function routeDetailRows(report) {
+      return (report.regions || []).map(r => {
+        const counts = ['self', 'chain', 'airport'].filter(p => (r.conns || {})[p]).map(p => `${ROUTE_PATH[p]} ${r.conns[p]}`);
+        return {
+          name: r.name,
+          plan: `计划${ROUTE_PATH[r.plan]}`,
+          now: `新连接 → ${ROUTE_PATH[r.now] || ROUTE_PATH.unknown}${r.leaf ? ` · ${r.leaf}` : ''}${r.delay ? ` · ${r.delay}ms` : ''}`,
+          conns: counts.length ? `现有连接：${counts.join(' · ')}` : '现有连接：无',
+        };
+      });
+    }
+    function routeAgeText(report, age) {
+      const at = routeHm(report.at);
+      if (age > ROUTE_STALE_S) return { stale: true, text: `${Math.round(age / 60)} 分钟没收到报告，下面是 ${at || '上次'} 的状态` };
+      return { stale: false, text: at ? `${at} 更新` : '' };
+    }
+    // 线路卡：渲染与轮询（上面是纯函数，测试直接拿去跑）
+    // 不另开定时器：每分钟跟着首页时钟（tickHeroClock）问一次，只在监控页开着、页面可见时才真的去取。
+    const ROUTE = { busy: false, open: false };
+    function routeCardAvailable() { return !!STATE.route_card && fleetEmbedAvailable(); }
+    function clearRouteCard() {
+      $('routeCard').hidden = true;
+      $('routeLines').textContent = '';
+      $('routeDetail').textContent = '';
+    }
+    function renderRouteCard(data) {
+      const card = $('routeCard');
+      if (!data || !data.ok || !routeCardAvailable()) { clearRouteCard(); return; }
+      card.hidden = false;
+      const report = data.report;
+      const more = $('routeMore'), detail = $('routeDetail'), list = $('routeLines');
+      if (!report) {
+        $('routePolicy').textContent = '';
+        $('routeAge').textContent = '';
+        list.replaceChildren(Object.assign(document.createElement('li'), {
+          className: 'route-line', textContent: '还没收到路由器的线路报告（每 2 分钟上报一次）。',
+        }));
+        more.hidden = true; detail.hidden = true; detail.textContent = '';
+        return;
+      }
+      const age = routeAgeText(report, Math.max(0, (data.now || 0) - (data.received_at || 0)));
+      $('routePolicy').textContent = routePolicyText(report);
+      $('routeAge').textContent = age.text;
+      $('routeAge').classList.toggle('is-stale', age.stale);
+      card.classList.toggle('is-stale', age.stale);
+      list.replaceChildren(...routeLines(report).map(line => {
+        const li = document.createElement('li');
+        li.className = 'route-line' + (line.tone ? ' is-' + line.tone : '');
+        const label = document.createElement('b');
+        label.textContent = line.label;
+        li.append(label, line.text);
+        return li;
+      }));
+      detail.replaceChildren(...routeDetailRows(report).map(row => {
+        const item = document.createElement('div');
+        item.className = 'route-region';
+        [['route-region-name', row.name], ['', row.plan], ['', row.now], ['', row.conns]].forEach(([cls, text]) => {
+          const span = document.createElement('span');
+          if (cls) span.className = cls;
+          span.textContent = text;
+          item.append(span);
+        });
+        return item;
+      }));
+      if (report.next_switch || report.changed_at) {
+        const foot = document.createElement('p');
+        foot.className = 'route-foot';
+        const changed = routeWhen(report.changed_at, report.at);
+        foot.textContent = [changed && `${changed} 切到${ROUTE_MODE[report.mode] || report.mode}`,
+                            report.next_switch && `下次定时切换 ${report.next_switch}`].filter(Boolean).join(' · ');
+        detail.append(foot);
+      }
+      more.hidden = false;
+      more.setAttribute('aria-expanded', String(ROUTE.open));
+      detail.hidden = !ROUTE.open;
+    }
+    function loadRouteCard() {
+      if (!routeCardAvailable()) { clearRouteCard(); return; }
+      if (ROUTE.busy) return;
+      ROUTE.busy = true;
+      fetch('/api/route-status', { headers: adminHeaders() })
+        .then(resp => resp.ok ? resp.json() : null)
+        .then(renderRouteCard)
+        .catch(() => { /* 断网时保留上一次的内容，下一轮再试 */ })
+        .finally(() => { ROUTE.busy = false; });
+    }
+    $('routeMore').addEventListener('click', () => {
+      ROUTE.open = !ROUTE.open;
+      $('routeMore').setAttribute('aria-expanded', String(ROUTE.open));
+      $('routeDetail').hidden = !ROUTE.open;
+    });
+    function routeTick() { if (currentViewName() === 'fleet' && !document.hidden && routeCardAvailable()) loadRouteCard(); }
+
     function closeNavMore() {
       $('navMoreMenu').hidden = true;
       $('navMore').setAttribute('aria-expanded', 'false');
@@ -8765,6 +8938,7 @@
       $('heroWeekday').textContent = WEEKDAYS[now.getDay()];
       deckTick();   // 过了零点，日历 / 倒数日跟着换一天
       refreshAgo();   // 「3 分钟前」这类相对时间跟着走
+      routeTick();   // 监控页开着时顺手刷新 home-vps 线路卡（回到页面时也走这里）
     }
     // 对准下一个整分再响一次，而不是固定周期轮询：一分钟只醒一次，分钟一跳就更新。
     // （页面里刻意不出现周期定时器——死链检查的测试把它当作「没有后台自动探测」的护栏。）

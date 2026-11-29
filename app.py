@@ -2757,6 +2757,8 @@ HSTS_ENABLED = os.environ.get("GYQD_HSTS", "0") == "1"
 _PRIVATE_OPEN_ENDPOINTS = frozenset({
     "index", "static", "service_worker", "health", "api_auth", "api_logout", "api_configs",
     "vault_open", "monitor_open",
+    # 路由器上报线路快照：自己验 Bearer 密钥（不是会话），见 api_route_status_report。
+    "api_route_status_report",
 })
 
 
@@ -3450,6 +3452,7 @@ def api_configs():
             "holidays": {"plans": {}},
             # 未解锁：连「有没有 AI 聊天 / 笔记服务、它们在哪」都不说。
             "chat": None, "vault": None, "vault_embed": None, "monitor_embed": None,
+            "route_card": False,
         })
     schedule = store.get("schedule") or {}
     refresh = store.get("refresh") or {}
@@ -3533,6 +3536,8 @@ def api_configs():
         "vault_embed": public_vault_embed() if vault_embed_enabled() and unlocked else None,
         # 「监控」标签页：同样只给已解锁的人，票据走 /monitor/open。
         "monitor_embed": public_monitor_embed() if monitor_embed_enabled() and unlocked else None,
+        # 监控页顶上的 home-vps 线路卡：有没有配上报密钥（快照本身另走 GET /api/route-status）。
+        "route_card": route_report_enabled() and unlocked,
     }))
 
 
@@ -7135,6 +7140,181 @@ def monitor_open():
     target = request.args.get("target") or ""
     target = target if _MONITOR_FRAME_NAME.fullmatch(target) else ""
     return page("ok", 200, ticket=issue_monitor_ticket(issuer, MONITOR_URL), target=target)
+
+
+# ---- 「监控」页顶上的 home-vps 线路卡：只显示，不切换 ----
+#
+# 家里路由器（openclash-ops 的 ops.py report）每轮看门狗后把一份精简快照 POST 到 /api/route-status，
+# 带 Authorization: Bearer <HUB_ROUTE_REPORT_SECRET>（路由器那边同一把，≥ 32 字符；没配 = 没有这张卡）。
+# 本站只按白名单收字段、原样存进 data/route_status.json，解锁的人在监控页 GET 回去；措辞全在页面里。
+# 反方向不存在：本站没有任何能改路由的接口，也不保存路由器的地址或凭据。
+ROUTE_REPORT_SECRET = os.environ.get("HUB_ROUTE_REPORT_SECRET", "").strip()
+ROUTE_REPORT_MAX_BYTES = 32 * 1024
+ROUTE_PATHS = ("self", "chain", "airport")
+ROUTE_BASES = ("workday", "makeup", "rest", "holiday", "evening", "manual", "unknown")
+ROUTE_PINS = ("plan", "takeover", "auto", "manual")
+ROUTE_REASONS = ("delay", "slow", "down", "flap", "other")
+ROUTE_CAUSES = ("fallback", "switch", "airport", "before")
+_ROUTE_KEY = re.compile(r"[a-z]{2,8}")
+_ROUTE_HHMM = re.compile(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]")
+_ROUTE_CTRL = re.compile(r"[\x00-\x1f\x7f]")
+_route_lock = threading.Lock()
+
+if ROUTE_REPORT_SECRET and len(ROUTE_REPORT_SECRET) < CHAT_SECRET_MIN_LEN:
+    sys.stderr.write("[gyqd-web] 警告：HUB_ROUTE_REPORT_SECRET 少于 {0} 个字符，已忽略，监控页不显示线路卡\n"
+                     .format(CHAT_SECRET_MIN_LEN))
+
+
+def route_report_enabled():
+    return len(ROUTE_REPORT_SECRET) >= CHAT_SECRET_MIN_LEN
+
+
+def _route_status_path():
+    return Path(DATA_DIR) / "route_status.json"
+
+
+def _route_text(value, limit):
+    if not isinstance(value, str):
+        raise ValueError("字段应为文本")
+    text = _ROUTE_CTRL.sub("", value).strip()
+    if len(text) > limit:
+        raise ValueError("文本过长")
+    return text
+
+
+def _route_count(value, low=0):
+    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= 100000:
+        raise ValueError("计数不合法")
+    return value
+
+
+def _route_choice(value, allowed):
+    if value not in allowed:
+        raise ValueError("取值不合法")
+    return value
+
+
+def _route_time(value):
+    """ISO 时间（带时区）；None 表示路由器那边也不知道。"""
+    if value is None:
+        return None
+    text = _route_text(value, 40)
+    if datetime.datetime.fromisoformat(text).tzinfo is None:
+        raise ValueError("时间缺少时区")
+    return text
+
+
+def _route_hhmm(value):
+    text = _route_text(value or "", 5)
+    if text and not _ROUTE_HHMM.fullmatch(text):
+        raise ValueError("时刻应为 HH:MM")
+    return text
+
+
+def _clean_route_region(raw):
+    if not isinstance(raw, dict):
+        raise ValueError("地区应为对象")
+    key = _route_text(raw.get("key"), 8)
+    if not _ROUTE_KEY.fullmatch(key):
+        raise ValueError("地区代号不合法")
+    takeover = raw.get("takeover")
+    if takeover is not None:
+        if not isinstance(takeover, dict):
+            raise ValueError("接管记录应为对象")
+        takeover = {"reason": _route_choice(takeover.get("reason"), ROUTE_REASONS),
+                    "since": _route_hhmm(takeover.get("since"))}
+    conns_raw = raw.get("conns")
+    if not isinstance(conns_raw, dict):
+        raise ValueError("连接计数应为对象")
+    old_raw = raw.get("old")
+    if not isinstance(old_raw, list) or len(old_raw) > 6:
+        raise ValueError("旧连接列表不合法")
+    old = []
+    for item in old_raw:
+        if not isinstance(item, dict):
+            raise ValueError("旧连接应为对象")
+        old.append({"path": _route_choice(item.get("path"), ROUTE_PATHS),
+                    "count": _route_count(item.get("count"), 1),
+                    "cause": _route_choice(item.get("cause"), ROUTE_CAUSES),
+                    "since": _route_hhmm(item.get("since"))})
+    delay = raw.get("delay")
+    return {
+        "key": key,
+        "name": _route_text(raw.get("name"), 12) or key,
+        "plan": _route_choice(raw.get("plan"), ROUTE_PATHS),
+        "now": _route_choice(raw.get("now"), ROUTE_PATHS + ("unknown",)),
+        "pin": _route_choice(raw.get("pin"), ROUTE_PINS),
+        "takeover": takeover,
+        "leaf": _route_text(raw.get("leaf") or "", 64),
+        "delay": None if delay is None else _route_count(delay),
+        "conns": {path: _route_count(conns_raw.get(path, 0)) for path in ROUTE_PATHS},
+        "old": old,
+    }
+
+
+def clean_route_report(payload):
+    """路由器报上来的快照 → 只含白名单字段的副本。任何一处不合格就整份不收（ValueError）。"""
+    if not isinstance(payload, dict) or payload.get("v") != 1:
+        raise ValueError("不认识的快照版本")
+    regions = payload.get("regions")
+    if not isinstance(regions, list) or not 1 <= len(regions) <= 8:
+        raise ValueError("地区列表不合法")
+    return {
+        "v": 1,
+        "at": _route_time(payload.get("at")),
+        "mode": _route_choice(payload.get("mode"), ("day", "night")),
+        "basis": _route_choice(payload.get("basis"), ROUTE_BASES),
+        "changed_at": _route_time(payload.get("changed_at")),
+        "next_switch": _route_text(payload.get("next_switch") or "", 16),
+        "regions": [_clean_route_region(region) for region in regions],
+    }
+
+
+def read_route_status():
+    try:
+        data = json.loads(_route_status_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) and isinstance(data.get("report"), dict) else None
+
+
+def _route_bearer_ok():
+    header = request.headers.get("Authorization", "")
+    scheme, _, token = header.partition(" ")
+    return scheme.lower() == "bearer" and hmac.compare_digest(token.strip().encode("utf-8"),
+                                                              ROUTE_REPORT_SECRET.encode("utf-8"))
+
+
+@app.post("/api/route-status")
+def api_route_status_report():
+    """路由器上报快照。只认 Bearer 密钥，不看会话；私密模式放行这一个端点（见 _PRIVATE_OPEN_ENDPOINTS）。"""
+    if not route_report_enabled():
+        return jsonify({"ok": False, "error": "接口不存在"}), 404
+    if not _route_bearer_ok():
+        return jsonify({"ok": False, "error": "密钥不对"}), 403
+    if (request.content_length or 0) > ROUTE_REPORT_MAX_BYTES:
+        return jsonify({"ok": False, "error": "快照过大"}), 413
+    try:
+        report = clean_route_report(request.get_json(silent=True))
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    text = json.dumps({"report": report, "received_at": int(time.time())}, ensure_ascii=False)
+    with _route_lock:
+        _write_text_atomic(_route_status_path(), text)
+    return jsonify({"ok": True})
+
+
+@app.get("/api/route-status")
+def api_route_status():
+    """监控页的线路卡：最近一份快照 + 本站收到它的时间（页面据此判断是不是断了）。"""
+    guard = _guard_admin()
+    if guard:
+        return guard
+    if not route_report_enabled():
+        return jsonify({"ok": False, "error": "接口不存在"}), 404
+    stored = read_route_status() or {}
+    return jsonify({"ok": True, "report": stored.get("report"), "received_at": stored.get("received_at"),
+                    "now": int(time.time())})
 
 
 @app.get("/vault/open")

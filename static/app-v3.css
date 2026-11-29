@@ -2483,9 +2483,40 @@ html.chat-on .content { width: 100%; max-width: none; margin: 0; padding: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .chat-loading::before { animation: none; } }
 .chat-loading[hidden] { display: none; }
+/* 监控页顶上的 home-vps 线路卡：和提示条同一种条带，压在监控框上沿；框吃剩下的高度。
+   平时两行（策略 + 新连接），有旧连接或临时接管才多出几行；再多也不超过视口的 40%，自己滚。 */
+.route-card {
+  flex-shrink: 0; max-height: 40%; overflow-y: auto; overscroll-behavior: contain;
+  padding: 8px 16px 9px; border-bottom: 1px solid var(--border); background: var(--surface-2);
+  color: var(--text-2); font-size: 13px; line-height: 1.55;
+}
+.route-card[hidden] { display: none; }
+.route-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
+.route-eyebrow { color: var(--text-3); font-size: 12px; }
+.route-policy { color: var(--text); font-weight: 600; }
+.route-age { margin-left: auto; color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.route-age.is-stale { color: var(--warning); }
+.route-more {
+  min-height: 28px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 999px;
+  background: transparent; color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer;
+}
+.route-more:hover, .route-more:focus-visible { background: var(--surface-hover); color: var(--text); }
+.route-more[aria-expanded="true"] { background: var(--surface-hover); color: var(--text); }
+.route-more[hidden] { display: none; }
+@media (hover: none) and (pointer: coarse) { .route-more { min-height: 36px; padding: 0 14px; } }
+.route-lines { display: grid; gap: 1px; margin: 3px 0 0; padding: 0; list-style: none; }
+.route-line b { color: var(--text); font-weight: 600; }
+.route-line.is-warn, .route-line.is-warn b { color: var(--warning); }
+.route-card.is-stale .route-lines { opacity: .62; }
+.route-detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 6px 16px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border-strong); }
+.route-detail[hidden] { display: none; }
+.route-region { display: flex; flex-direction: column; min-width: 0; font-size: 12px; }
+.route-region > span { overflow-wrap: anywhere; }
+.route-region-name { color: var(--text); font-size: 13px; font-weight: 600; }
+.route-foot { grid-column: 1 / -1; margin: 0; color: var(--text-3); font-size: 12px; }
 /* 开了壁纸（桌面宽度）：聊天 / 笔记的玻璃面板见「浮动玻璃侧栏」一节；面板里的提示条、框底透明。 */
 @media (min-width: 761px) {
-  html.wall-on .chat-note { background: rgba(255, 255, 255, .04); border-bottom-color: rgba(255, 255, 255, .09); }
+  html.wall-on .chat-note, html.wall-on .route-card { background: rgba(255, 255, 255, .04); border-bottom-color: rgba(255, 255, 255, .09); }
   html.wall-on .chat-stage { background: transparent; }
 }
 /* 手机底栏放不下时的「更多」（.tabs.has-more 由 syncAdminViews 决定；桌面和侧栏永远不出现）。 */
