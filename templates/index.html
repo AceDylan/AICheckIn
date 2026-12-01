@@ -3241,28 +3241,46 @@
       // 已经在聊天页时 switchView 也会走到 openChat()，所以两种情况都只调它一次。
       if (currentViewName() === 'chat') openChat(true); else switchView('chat');
     }
+    // 速记的幂等键（后端 clean_capture_key）：一次「提交」一把，随请求头 Idempotency-Key 发出。同一次提交失败 / 超时后
+    // 再点沿用（手机上没收到回执再点一次，不会写成两条）；改了字、或者成功之后再发，是新的一次，换新键——用户真的发两次相同的字就是两条。
+    const CAPTURE = { key: '', text: '', source: '' };
+    const CAPTURE_WAIT_MS = 15000;   // 后端等笔记服务最多 5 秒：15 秒还没回执就让人可以放心再点
+    function captureKey() {
+      try { if (typeof crypto.randomUUID === 'function') return crypto.randomUUID(); } catch (_) { /* 非安全上下文没有 randomUUID */ }
+      const bytes = new Uint8Array(16);
+      try { crypto.getRandomValues(bytes); } catch (_) { bytes.forEach((_, i) => { bytes[i] = Math.floor(Math.random() * 256); }); }
+      return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+    }
     async function askToVault() {
       const text = $('askText').value.trim();
       if (!text) { $('askHint').textContent = '先写点什么。'; return; }
       if (!vaultAvailable() || ASK.busy) return;
+      if (!CAPTURE.key || CAPTURE.text !== text || CAPTURE.source !== ASK.source) Object.assign(CAPTURE, { key: captureKey(), text, source: ASK.source });
       ASK.busy = true;
       $('askVault').disabled = true;
       $('askHint').textContent = '正在写入笔记…';
       let data;
+      const abort = typeof AbortController === 'function' ? new AbortController() : null;
+      const timer = setTimeout(() => { if (abort) abort.abort(); }, CAPTURE_WAIT_MS);
       try {
         const resp = await fetch('/api/vault/capture', {
-          method: 'POST', headers: adminHeaders(), body: JSON.stringify({ text, source: ASK.source }),
+          method: 'POST', headers: adminHeaders({ 'Idempotency-Key': CAPTURE.key }), body: JSON.stringify({ text, source: ASK.source }),
+          signal: abort ? abort.signal : undefined,
         });
         data = await resp.json();
-      } catch (_) { data = { ok: false, error: '连不上服务器' }; }
+      } catch (_) { data = { ok: false, error: '没收到回执' }; }
+      clearTimeout(timer);
       ASK.busy = false;
       $('askVault').disabled = false;
       if (data && data.ok) {
+        CAPTURE.key = '';
         closeAsk();
-        if (vaultEmbedAvailable()) toastAction(`已存入「${data.path}」`, '查看', () => openVaultNote(data.path), 6000);
-        else toast(`已存入「${data.path}」`);
+        const said = data.deduped ? `之前那次已经存进「${data.path}」，这次没有重复写入` : `已存入「${data.path}」`;
+        if (vaultEmbedAvailable()) toastAction(said, '查看', () => openVaultNote(data.path), 6000);
+        else toast(said);
       }
-      else $('askHint').textContent = (data && data.error) || '写入失败';
+      // 输入框里的字原样留着；同一次提交再点沿用同一把键，对面只会写一次。
+      else $('askHint').textContent = `${String((data && data.error) || '写入失败').replace(/[。.]\s*$/, '')}。可以再点一次「存入笔记」，不会重复写入。`;
     }
 
     function askAboutLink(gid, lid) {

@@ -2489,8 +2489,8 @@ def _vault_opener():
     return urllib.request.build_opener(_NoRedirect)
 
 
-def vault_call(method, path, payload=None, params=""):
-    """向 Agent API 发一次请求。返回 (状态码, 字典)；连不上回 (0, {})。
+def vault_call(method, path, payload=None, params="", headers=None):
+    """向 Agent API 发一次请求。返回 (状态码, 字典)；连不上回 (0, {})。headers：额外的请求头（速记的 Idempotency-Key）。
 
     key 只进请求头：地址会进对面的访问日志，请求头不会。超时是硬性的——
     这台机器上跑的是 gunicorn 的 8 个线程，一次卡死的出站调用就少一个能干活的线程。
@@ -2499,7 +2499,9 @@ def vault_call(method, path, payload=None, params=""):
     # 不做这一步，一个带中文的路径会让 urllib 直接抛 UnicodeEncodeError。
     url = VAULT_URL + "/api/v1" + quote(path, safe="/%") + (("?" + params) if params else "")
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
+    extra = headers or {}
     headers = {"X-API-Key": VAULT_API_KEY, "Accept": "application/json"}
+    headers.update({k: v for k, v in extra.items() if k.lower() not in ("x-api-key", "accept", "content-type")})
     if data is not None:
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=data, method=method, headers=headers)
@@ -2524,11 +2526,64 @@ def vault_append(path, text):
 
     返回 (成功?, 出错时给人看的一句话)。
     """
+    ok, err, _ = vault_append_once(path, text, "")
+    return ok, err
+
+
+def vault_append_once(path, text, key):
+    """同上，带这次提交的幂等键（见 clean_capture_key）：原样放进请求头 Idempotency-Key，同一把键对面只写一次，
+    重复的请求回 200 且带 deduped:true；旧版 WebObsidian 不认这个头，照常追加。key 为空就不带。
+
+    返回 (成功?, 出错时给人看的一句话, 对面是不是说「这次是重复的、没再写」)。
+    """
     safe = vault_writable_path(path)
     if not safe:
-        return False, "笔记路径不合法"
-    status, _ = vault_call("PATCH", "/notes/" + quote(safe, safe="/"), {"append": text})
-    return (True, "") if 200 <= status < 300 else (False, _vault_error(status))
+        return False, "笔记路径不合法", False
+    extra = {"headers": {"Idempotency-Key": key}} if key else {}
+    status, body = vault_call("PATCH", "/notes/" + quote(safe, safe="/"), {"append": text}, **extra)
+    if not 200 <= status < 300:
+        return False, _vault_error(status), False
+    return True, "", body.get("deduped") is True
+
+
+# 速记的幂等键：浏览器每次「提交」生成一把（crypto.randomUUID()，不可用时退回随机 hex），同一次提交失败 / 超时后
+# 重试沿用，改了字或成功之后再发换新的。格式不对就当没带（照旧追加，不拒绝）。
+_CAPTURE_KEY_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+# 本站也记住最近的键（单进程多线程，见 Dockerfile 的 --workers 1）：
+#   - 同一把键已经写成功过：直接回上次的结果（deduped），不再打扰对面——「写成了、回执在手机上丢了、再点一次」
+#     这种重复，旧版 WebObsidian 也防得住；
+#   - 同一把键第一次落在哪篇笔记，重试就一直写那篇：跨过零点的重试不会换到第二天的笔记，对面也就认得出是同一条。
+# 只记 CAPTURE_KEYS_MAX 把、各留 CAPTURE_KEY_TTL 秒；重启后就忘了，剩下的交给对面按键去重。
+CAPTURE_KEYS_MAX = 512
+CAPTURE_KEY_TTL = 24 * 3600
+_capture_keys = {}
+_capture_keys_lock = threading.Lock()
+
+
+def clean_capture_key(raw):
+    key = str(raw or "").strip()
+    return key if _CAPTURE_KEY_RE.match(key) else ""
+
+
+def capture_key_claim(key, path):
+    """登记一把键：返回 (这次该写哪篇, 上次已经写成功的结果或 None)。"""
+    now = time.time()
+    with _capture_keys_lock:
+        for old in [k for k, v in _capture_keys.items() if now - v["at"] > CAPTURE_KEY_TTL]:
+            _capture_keys.pop(old, None)
+        seen = _capture_keys.get(key)
+        if seen:
+            return seen["path"], (seen if seen["ok"] else None)
+        while len(_capture_keys) >= CAPTURE_KEYS_MAX:
+            _capture_keys.pop(next(iter(_capture_keys)))
+        _capture_keys[key] = {"path": path, "ok": False, "at": now}
+        return path, None
+
+
+def capture_key_done(key):
+    with _capture_keys_lock:
+        if key in _capture_keys:
+            _capture_keys[key]["ok"] = True
 
 
 def vault_overwrite(path, text):
@@ -7371,7 +7426,11 @@ def _guard_vault():
 
 @app.post("/api/vault/capture")
 def api_vault_capture():
-    """速记进收件箱：追加到「收件箱/<今天>.md」。路径后端定，前端只给正文和来源。"""
+    """速记进收件箱：追加到「收件箱/<今天>.md」。路径后端定，前端只给正文和来源。
+
+    请求头 Idempotency-Key（可选）：这次提交的幂等键，原样转给 WebObsidian；同一把键的重试不会写成两条
+    （见 clean_capture_key / capture_key_claim）。重复的那次回 deduped:true。
+    """
     guard = _guard_vault()
     if guard:
         return guard
@@ -7384,10 +7443,21 @@ def api_vault_capture():
     path = vault_capture_note()
     if not path:
         return jsonify({"ok": False, "error": "收件箱配置不合法"}), 500
-    ok, err = vault_append(path, vault_capture_block(text, source if source in _VAULT_SOURCES else ""))
+    block = vault_capture_block(text, source if source in _VAULT_SOURCES else "")
+    key = clean_capture_key(request.headers.get("Idempotency-Key"))
+    if not key:
+        ok, err = vault_append(path, block)
+        if not ok:
+            return jsonify({"ok": False, "error": err}), 502
+        return jsonify({"ok": True, "path": path, "url": vault_note_url(path)})
+    path, done = capture_key_claim(key, path)
+    if done:
+        return jsonify({"ok": True, "path": path, "url": vault_note_url(path), "deduped": True})
+    ok, err, deduped = vault_append_once(path, block, key)
     if not ok:
         return jsonify({"ok": False, "error": err}), 502
-    return jsonify({"ok": True, "path": path, "url": vault_note_url(path)})
+    capture_key_done(key)
+    return jsonify({"ok": True, "path": path, "url": vault_note_url(path), "deduped": deduped})
 
 
 @app.get("/api/vault/search")

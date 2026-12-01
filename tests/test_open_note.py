@@ -257,7 +257,8 @@ class OpenNoteShapeTest(unittest.TestCase):
         self.assertIn("if (!consumeNoteParam()) consumeShareParams();", self.html)
 
     def test_a_capture_offers_to_show_the_note(self):
-        self.assertIn("toastAction(`已存入「${data.path}」`, '查看', () => openVaultNote(data.path)", self.html)
+        self.assertIn("const said = data.deduped ? `之前那次已经存进「${data.path}」，这次没有重复写入` : `已存入「${data.path}」`;", self.html)
+        self.assertIn("toastAction(said, '查看', () => openVaultNote(data.path), 6000)", self.html)
 
 
 if __name__ == "__main__":
