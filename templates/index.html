@@ -414,6 +414,12 @@
 
         <!-- ===== 笔记：WebObsidian 嵌在这里（样式与「AI 聊天」共用） ===== -->
         <section class="view" id="view-vault" aria-label="笔记">
+          <!-- 切换没完成时的提示（框里那篇有没存上的修改，Hub 没换框）：见 vaultSwitchBlocked。平时不占地方。 -->
+          <div class="chat-note vault-note" id="vaultNote" role="alert" hidden>
+            <span id="vaultNoteText"></span>
+            <button class="btn ghost sm" id="vaultNoteRetry" type="button">重试</button>
+            <button class="icon-btn chat-note-close" id="vaultNoteClose" type="button" title="关闭提示" aria-label="关闭提示"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+          </div>
           <div class="chat-stage" id="vaultStage">
             <div class="chat-loading" id="vaultLoading">正在打开笔记…</div>
           </div>
@@ -2560,11 +2566,17 @@
     // ready：哪张笔记框里的 WebObsidian 说过「可以直接交给我开笔记」；ask：正等它回话的那一篇（见 openVaultNote）。
     // covered：上次告诉笔记框「键盘盖住了你底部多少像素」（见 tellVaultKeyboard）。
     // shown：加载层已撤（框里的 WebObsidian 说过 ready，或按兜底算好了），与 AI 聊天的 CHAT.ready 同义。
-    const VAULT_EMBED = { url: '', to: '', hop: null, seq: 0, ready: null, ask: null, asks: 0, covered: 0, shown: false, fallback: 0 };
+    // draft：框里那篇有没有没存上的修改（对面 ready 后报一次、变了再报）：{ dirty, blocked, path }；null = 没报过
+    // （旧版 WebObsidian 不报，按「不知道」走老路）。flush：正等对面回「存好了没有」的那一次（见 flushVault）。
+    const VAULT_EMBED = { url: '', to: '', hop: null, seq: 0, ready: null, ask: null, asks: 0, covered: 0, shown: false, fallback: 0,
+                          draft: null, flush: null, flushes: 0 };
     const VAULT_SILENT_MS = 2500;
     const VAULT_ASK_MS = 2500;   // 等对面回「打开了」的上限；读一篇笔记一般几十毫秒，手机慢网也够
+    const VAULT_FLUSH_MS = 1500;   // Hub 要换框前等对面「存好了」的上限：存一篇笔记跨机一般几百毫秒
+    const VAULT_LOCK_FLUSH_MS = 800;   // 锁定 / 会话过期：安全优先，最多给它这么久存一下，然后照常拆框退出
     function vaultEmbedAvailable() { return !!(STATE.vault_embed && STATE.vault_embed.url) && canEdit(); }
-    function vaultFrame() { return $('vaultStage') ? $('vaultStage').querySelector('iframe') : null; }
+    // 锁定时正在存最后一笔的旧框（藏起来、不接收操作）不算笔记框，见 closeVault。
+    function vaultFrame() { return $('vaultStage') ? $('vaultStage').querySelector('iframe:not([data-retiring])') : null; }
     function vaultOrigin() {
       try { return VAULT_EMBED.url ? new URL(VAULT_EMBED.url).origin : ''; } catch (_) { return ''; }
     }
@@ -2581,22 +2593,37 @@
       VAULT_EMBED.hop = null;
     }
     // signOut：锁定 / 会话过期时顺带让对面也退出；换一个新框（打开另一篇笔记）时不用。
+    // 锁定 / 会话过期不能被草稿挡住：框里报过有没存上的修改时，框立刻藏起来、不再接收操作，只给它
+    // VAULT_LOCK_FLUSH_MS 存一下（对面另有本机草稿兜底），回话或到点就拆框、请对面退出——先退出的话它就存不上了。
     function closeVault(signOut) {
       const frame = vaultFrame();
-      if (frame) frame.remove();
+      const url = VAULT_EMBED.url || (signOut && STATE.vault_embed && STATE.vault_embed.url) || '';
+      const saving = signOut && vaultDraftAtRisk() ? flushVault(VAULT_LOCK_FLUSH_MS) : null;
+      if (frame && saving) {
+        if (VAULT_EMBED.flush) VAULT_EMBED.flush.parting = true;
+        frame.dataset.retiring = '1';
+        frame.style.visibility = 'hidden';
+        frame.setAttribute('inert', '');
+        // 这期间又解锁、开了新的笔记框（VAULT_EMBED.url 又有了）：别把新登录的会话一起退掉。
+        saving.then(() => { frame.remove(); if (!VAULT_EMBED.url) signOutVault(url); });
+      } else if (frame) frame.remove();
+      if (!saving) dropVaultFlush();
       dropVaultHop();
       dropVaultAsk();
+      hideVaultNote();
       VAULT_EMBED.ready = null;
       VAULT_EMBED.shown = false;
+      VAULT_EMBED.draft = null;
       clearTimeout(VAULT_EMBED.fallback);
-      const url = VAULT_EMBED.url || (signOut && STATE.vault_embed && STATE.vault_embed.url) || '';
       VAULT_EMBED.url = '';
-      if (signOut) signOutVault(url);
+      if (signOut && !saving) signOutVault(url);
     }
     function openVault(force) {
       const to = VAULT_EMBED.to;
       VAULT_EMBED.to = '';
       if (!vaultEmbedAvailable() || (VAULT_EMBED.url && !force && !to)) return;
+      // 要换掉的框里有没存上的修改：先请它存，存好了再换；存不了就不换、说清楚（换了草稿就没了）。
+      if (vaultDraftAtRisk()) { swapVaultAfterFlush(force, to); return; }
       const base = STATE.vault_embed.url;
       $('vaultLoading').hidden = false;
       closeVault();
@@ -2616,6 +2643,7 @@
       frame.addEventListener('load', () => {
         if (frameIsBlank(frame)) return;   // 刚插进来的空框自己也报一次 load
         if (VAULT_EMBED.ready === frame) VAULT_EMBED.ready = null;   // 框里换了一页（会话过期重登……），等新页面自己再说
+        if (vaultFrame() === frame) VAULT_EMBED.draft = null;   // 草稿状态也一样：旧页面报的不作数
         dropVaultHop();
         focusVaultFrame();
         vaultFrameLoaded(frame);
@@ -2707,10 +2735,16 @@
       dropVaultAsk();
       const frame = vaultFrame(), origin = vaultOrigin();
       if (!frame || VAULT_EMBED.ready !== frame || !origin || !frame.contentWindow) return false;
-      const ask = { id: ++VAULT_EMBED.asks, to, timer: 0 };
+      const ask = { id: ++VAULT_EMBED.asks, to, path, timer: 0 };
       try { frame.contentWindow.postMessage({ source: 'hub', type: 'open-note', id: ask.id, path }, origin); }
       catch (_) { return false; }
-      ask.timer = setTimeout(() => { if (VAULT_EMBED.ask === ask) reopenVaultAt(to); }, VAULT_ASK_MS);
+      // 没回话：已知框里有没存上的修改就不换框（换了草稿就没了），说清楚；干净或不知道（旧版不报草稿）照旧换新框。
+      ask.timer = setTimeout(() => {
+        if (VAULT_EMBED.ask !== ask) return;
+        if (!vaultDraftAtRisk()) { reopenVaultAt(to); return; }
+        dropVaultAsk();
+        vaultSwitchBlocked(() => openVaultNote(path), VAULT_EMBED.draft.path, VAULT_EMBED.draft.blocked);
+      }, VAULT_ASK_MS);
       VAULT_EMBED.ask = ask;
       return true;
     }
@@ -2724,6 +2758,68 @@
       VAULT_EMBED.to = to;
       openVault(true);
     }
+    // ----- 笔记框里没存上的修改 -----
+    // 协议（WebObsidian 同步实现，两边都向后兼容）：
+    //   对面 → Hub {type:'draft', dirty, blocked, path}：ready 后报一次，dirty / blocked 变了再报；旧版不报 = 不知道。
+    //   open-note 的回话多了 reason（'save-blocked' = 当前那篇有改动且存不了，它没切换，草稿和编辑器都留着）和 holding（那篇的路径）。
+    //   Hub → 对面 {type:'flush', id}：请它把当前修改存掉，回 {type:'flush', id, ok, dirty}。
+    // Hub 只在「对面明说过有没存上的修改」时才拦着不换框；不知道（旧版）时照旧换——对面新版另有本机草稿兜底，但不靠它。
+    function vaultDraftAtRisk() {
+      const d = VAULT_EMBED.draft;
+      return !!(d && (d.dirty || d.blocked) && VAULT_EMBED.ready && VAULT_EMBED.ready === vaultFrame());
+    }
+    // 请对面存一下：Promise → true（存好了）/ false（存不了、超时、框不在了）/ null（被后来的一次顶掉，调用方别再插手）。
+    function flushVault(ms) {
+      const frame = vaultFrame(), origin = vaultOrigin();
+      dropVaultFlush();
+      if (!frame || VAULT_EMBED.ready !== frame || !origin || !frame.contentWindow) return Promise.resolve(false);
+      return new Promise(resolve => {
+        const job = { id: ++VAULT_EMBED.flushes, win: frame.contentWindow, origin, resolve, timer: 0 };
+        VAULT_EMBED.flush = job;
+        job.timer = setTimeout(() => settleVaultFlush(job, false), ms);
+        try { frame.contentWindow.postMessage({ source: 'hub', type: 'flush', id: job.id }, origin); }
+        catch (_) { settleVaultFlush(job, false); }
+      });
+    }
+    function settleVaultFlush(job, ok) {
+      if (job.done) return;
+      job.done = true;
+      if (VAULT_EMBED.flush === job) VAULT_EMBED.flush = null;
+      clearTimeout(job.timer);
+      job.resolve(ok);
+    }
+    // 锁定时那一次（parting）不被顶掉：它到点自己收尾，拆掉旧框。
+    function dropVaultFlush() { const job = VAULT_EMBED.flush; if (job && !job.parting) settleVaultFlush(job, null); }
+    // Hub 自己要换框（打开另一篇时对面没打开、重新登录……）而框里有没存上的修改：存好了再换，存不了就留在原框、说清楚。
+    function swapVaultAfterFlush(force, to) {
+      const frame = vaultFrame();
+      flushVault(VAULT_FLUSH_MS).then(ok => {
+        if (ok === null || vaultFrame() !== frame) return;   // 又有新的一次 / 框已经拆了（锁定……）：不再插手
+        const retry = () => { VAULT_EMBED.to = to; openVault(force); };
+        if (!ok) { vaultSwitchBlocked(retry, VAULT_EMBED.draft && VAULT_EMBED.draft.path, VAULT_EMBED.draft && VAULT_EMBED.draft.blocked); return; }
+        retry();
+      });
+    }
+    // 切换没完成：框不换、留在笔记页，提示条说清楚是哪篇、为什么，给一个「重试」。
+    const VAULT_NOTE = { retry: null };
+    function noteTitle(path) {
+      const clean = cleanNotePath(path);
+      return clean ? clean.split('/').pop().replace(/\.md$/i, '') : '当前笔记';
+    }
+    function vaultSwitchBlocked(retry, holding, conflict) {
+      if (currentViewName() !== 'vault') switchView('vault');
+      const why = conflict === false ? '暂时没能保存' : '保存冲突';
+      $('vaultNoteText').textContent = `切换未完成：《${noteTitle(holding)}》有未保存的修改（${why}），请先在笔记里处理`;
+      VAULT_NOTE.retry = typeof retry === 'function' ? retry : null;
+      $('vaultNoteRetry').hidden = !VAULT_NOTE.retry;
+      $('vaultNote').hidden = false;
+    }
+    function hideVaultNote() {
+      VAULT_NOTE.retry = null;
+      $('vaultNote').hidden = true;
+    }
+    $('vaultNoteClose').addEventListener('click', hideVaultNote);
+    $('vaultNoteRetry').addEventListener('click', () => { const retry = VAULT_NOTE.retry; hideVaultNote(); if (retry) retry(); });
     // 手机上编辑笔记时，WebObsidian 把格式栏贴在键盘上沿——它靠量自己的可视视口，可在框里量不到：虚拟键盘
     // 只缩顶层页面（本站）的可视视口，框的视口不变，格式栏就一直压在键盘底下。这里替它量：框的下沿比本站
     // 可视视口的下沿多出来的那段，就是被键盘挡住的部分，发给框（只发给配置的 WebObsidian 源，数没变不重发）。
@@ -2739,23 +2835,41 @@
       try { frame.contentWindow.postMessage({ source: 'hub', type: 'keyboard', covered }, origin); } catch (_) { /* 格式栏留在原处 */ }
     }
     if (window.visualViewport) for (const type of ['resize', 'scroll']) window.visualViewport.addEventListener(type, tellVaultKeyboard);
-    // 笔记框里的 WebObsidian 回话：「准备好了」「打开了 / 没打开」。只认当前这张笔记框、且来自配置的
-    // WebObsidian 源；聊天框和别的窗口发来的一概不理。
+    // 笔记框里的 WebObsidian 回话：「准备好了」「打开了 / 没打开」「草稿状态」「存好了没有」。只认当前这张笔记框、
+    // 且来自配置的 WebObsidian 源；聊天框和别的窗口发来的一概不理。锁定时正在存最后一笔的旧框只认它那条 flush 回话。
     window.addEventListener('message', (e) => {
-      const frame = vaultFrame();
-      if (!frame || e.source !== frame.contentWindow || !e.origin || e.origin !== vaultOrigin()) return;
       const data = e.data;
       if (!data || typeof data !== 'object' || data.source !== 'webobsidian') return;
+      const job = VAULT_EMBED.flush;
+      if (data.type === 'flush' && job && e.source === job.win && e.origin === job.origin && data.id === job.id) {
+        const saved = data.ok === true && data.dirty !== true;
+        if (saved && VAULT_EMBED.draft && job.win === (vaultFrame() || {}).contentWindow) VAULT_EMBED.draft = { dirty: false, blocked: false, path: VAULT_EMBED.draft.path };
+        settleVaultFlush(job, saved);
+        return;
+      }
+      const frame = vaultFrame();
+      if (!frame || e.source !== frame.contentWindow || !e.origin || e.origin !== vaultOrigin()) return;
       if (data.type === 'ready') {
         VAULT_EMBED.ready = frame; VAULT_EMBED.covered = 0; tellVaultKeyboard();
         if (VAULT_EMBED.shown) tellFrameEnter('vault'); else showVaultFrame();
         return;
       }
+      if (data.type === 'draft') {
+        VAULT_EMBED.draft = { dirty: data.dirty === true, blocked: data.blocked === true, path: cleanNotePath(data.path) };
+        if (!VAULT_EMBED.draft.dirty && !VAULT_EMBED.draft.blocked) hideVaultNote();   // 那篇存上了：提示自己收起
+        return;
+      }
       const ask = VAULT_EMBED.ask;
       if (data.type !== 'open-note' || !ask || data.id !== ask.id) return;
-      if (data.ok !== true) { reopenVaultAt(ask.to); return; }
       dropVaultAsk();
-      focusVaultFrame();
+      if (data.ok === true) { hideVaultNote(); focusVaultFrame(); return; }
+      // 对面当前那篇有改动、存不了，它没切换：框不换（草稿和编辑器都在里面），说清楚、给个「重试」。
+      if (data.reason === 'save-blocked') {
+        vaultSwitchBlocked(() => openVaultNote(ask.path), cleanNotePath(data.holding) || (VAULT_EMBED.draft && VAULT_EMBED.draft.path), true);
+        return;
+      }
+      // 没找到 / 出错 / 旧版不说原因：换新框经 /vault/open 再开（框里有没存上的修改时 openVault 会先请它存，见 swapVaultAfterFlush）。
+      reopenVaultAt(ask.to);
     });
 
 

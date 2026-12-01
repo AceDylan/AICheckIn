@@ -22,6 +22,7 @@ import http.server
 import json
 import os
 import secrets
+import sys
 import threading
 import time
 
@@ -29,7 +30,7 @@ from common import *   # noqa: F401,F403
 from common import _free_port
 
 RESULTS = []
-MODE = {"halo": "ready", "halo_delay": 1500, "vault_delay": 900, "fleet_delay": 900}
+MODE = {"halo": "ready", "halo_delay": 1500, "vault_delay": 900, "fleet_delay": 900, "vault_draft": ""}
 ORB = {"left": "50%", "top": "34%"}   # 假 HaloWebUI 新对话光圈的位置（框内）
 
 
@@ -110,9 +111,26 @@ class _Halo(_Peer):
         self.wfile.write(body)
 
 
+# 新版 WebObsidian 的草稿协议（见 index.html「笔记框里没存上的修改」）：blocked = 当前那篇存不了（保存冲突），
+# 问它开别的笔记就回 save-blocked；mute-dirty = 有没存的修改、问它开笔记却不回话。两种都把收到的 open-note / flush 记下来。
+_VAULT_DRAFT = """
+window.__opens = 0; window.__flushes = 0;
+addEventListener('message', e => {
+  const d = e.data; if (!d || d.source !== 'hub') return;
+  if (d.type === 'flush') window.__flushes++;
+  if (d.type !== 'open-note') return;
+  window.__opens++;
+  if (%(blocked)s) post({ type: 'open-note', id: d.id, ok: false, reason: 'save-blocked', holding: '项目/计划.md' });
+});
+setTimeout(() => post({ type: 'draft', dirty: true, blocked: %(blocked)s, path: '项目/计划.md' }), %(delay)d + 50);
+"""
+
+
 class _Vault(_Peer):
     def do_GET(self):
         body = "setTimeout(() => post({ type: 'ready' }), %d);" % MODE["vault_delay"]
+        if MODE["vault_draft"]:
+            body += _VAULT_DRAFT % {"blocked": "true" if MODE["vault_draft"] == "blocked" else "false", "delay": MODE["vault_delay"]}
         self._html("vault-home", _FRAME_SCRIPT % {"source": "webobsidian", "hub": self.hub_origin, "body": body})
 
     def do_POST(self):   # /auth/hub/sso：不验票，直接 303 到首页（验票由 WebObsidian 自己的测试负责）
@@ -460,6 +478,35 @@ def vault_entry(b, halo, vault):
     ctx.close()
 
 
+def vault_draft(b, halo, vault):
+    """框里那篇有没存上的修改时，Hub 不能换框（换了草稿就没了）：对面回 save-blocked、或干脆不回话都一样。"""
+    for mode, label, wait in (("blocked", "保存冲突（save-blocked）", 500), ("mute-dirty", "没回话且有草稿", 3000)):
+        MODE.update(vault_delay=500, vault_draft=mode)
+        ctx, page, errors = open_hub(b, 1440, 900)
+        page.click('.tab[data-view="vault"]')
+        settled(page)
+        page.wait_for_timeout(500)
+        names = page.evaluate("() => [...document.querySelectorAll('#vaultStage iframe')].map(f => f.name)")
+        page.evaluate("() => openVaultNote('项目/另一篇.md')")
+        page.wait_for_timeout(wait)
+        after = page.evaluate("() => [...document.querySelectorAll('#vaultStage iframe')].map(f => f.name)")
+        check("笔记·%s：框没被换（草稿还在原来那张框里）" % label, len(names) == 1 and after == names, (names, after))
+        frame = peer_frame(page, vault)
+        check("笔记·%s：对面确实收到了开笔记的请求" % label, frame is not None and frame.evaluate("() => window.__opens") == 1)
+        note = page.evaluate("""() => { const n = document.getElementById('vaultNote'), b = n.getBoundingClientRect();
+            return { text: n.hidden ? '' : n.textContent.trim(), h: b.height, view: document.querySelector('.view.active').id }; }""")
+        check("笔记·%s：留在笔记页、出现「切换未完成」提示条，点名那一篇" % label,
+              note["view"] == "view-vault" and note["h"] > 20 and "切换未完成" in note["text"] and "《计划》" in note["text"], note)
+        if mode == "blocked":
+            page.click("#vaultNoteRetry")
+            page.wait_for_timeout(400)
+            check("笔记·保存冲突：点「重试」再问一次、仍不换框", frame.evaluate("() => window.__opens") == 2
+                  and page.evaluate("() => [...document.querySelectorAll('#vaultStage iframe')].map(f => f.name)") == names)
+        check("笔记·%s：页面没有脚本错误" % label, not errors, errors[:3])
+        ctx.close()
+    MODE.update(vault_draft="")
+
+
 def fleet_core(page, fleet):
     frame = peer_frame(page, fleet)
     fb = page.evaluate("() => { const b = document.querySelector('#fleetStage iframe').getBoundingClientRect(); return [b.left, b.top]; }")
@@ -549,17 +596,21 @@ def main():
     start_server()
     with sync_playwright() as p:
         b = launch(p)
-        for fn in (desktop, skip_and_old, touch_and_fold, prefs, vault_entry):
+        only = set(sys.argv[1:])   # 只跑几段：python tests/browser/verify_gate.py vault_draft hot_switch
+        for fn in (desktop, skip_and_old, touch_and_fold, prefs, vault_entry, vault_draft):
+            if only and fn.__name__ not in only:
+                continue
             print("==", fn.__name__, flush=True)
             try:
                 fn(b, halo, vault)
             except Exception as exc:
                 check(fn.__name__ + " 运行完毕", False, repr(exc))
-        print("== fleet_entry", flush=True)
-        try:
-            fleet_entry(b, fleet)
-        except Exception as exc:
-            check("fleet_entry 运行完毕", False, repr(exc))
+        if not only or "fleet_entry" in only:
+            print("== fleet_entry", flush=True)
+            try:
+                fleet_entry(b, fleet)
+            except Exception as exc:
+                check("fleet_entry 运行完毕", False, repr(exc))
         b.close()
     failed = [r for r in RESULTS if not r["ok"]]
     print(f"\n{len(RESULTS)} checks, {len(failed)} failed, {time.time() - t0:.0f}s")

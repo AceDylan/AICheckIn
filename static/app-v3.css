@@ -2468,6 +2468,10 @@ html.chat-on .content { width: 100%; max-width: none; margin: 0; padding: 0; }
 }
 .chat-note > span { flex: 1; min-width: 0; padding-top: 3px; }
 .chat-note-close { flex-shrink: 0; }
+/* 笔记框切换没完成（框里那篇有没存上的修改）：琥珀色的一条，带「重试」。 */
+.vault-note { align-items: center; color: var(--text); border-bottom-color: color-mix(in srgb, #fbbf24 55%, var(--border)); box-shadow: inset 3px 0 0 #fbbf24; }
+.vault-note > span { padding-top: 0; }
+.vault-note .btn { flex-shrink: 0; }
 .chat-stage { position: relative; flex: 1; min-height: 0; background: var(--bg); }
 /* 框里的 prefers-color-scheme 取的是这个元素自己的 color-scheme（Chrome 129+ / Firefox 105+），不是系统设置。
    不声明就会继承外层：开了壁纸的工作区固定 dark，HaloWebUI「跟随系统」时就被带成深色。
