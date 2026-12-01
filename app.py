@@ -2636,24 +2636,79 @@ def vault_todo_markdown(items):
     return "\n".join(lines) + "\n"
 
 
+class _TodoMirror:
+    """待办镜像的后台写手：只有一个线程、按顺序写，待写的永远只留最新一份快照。
+
+    以前每次变动起一个线程整篇覆盖：连着改几下时后发的可能先到，镜像就停在旧状态。现在新快照直接顶掉
+    还没写的那份，写手写完一份再取下一份，最后落盘的一定是最后一次的状态。闲下来 IDLE_S 秒线程自己退出，
+    下次有活再起。
+    """
+
+    IDLE_S = 30
+
+    def __init__(self):
+        self._cond = threading.Condition()
+        self._pending = None    # (序号, 快照)：还没写的最新一份
+        self._seq = 0           # 交进来的最新序号
+        self._done = 0          # 已经处理完（写成、写败都算）的序号；被顶掉的旧快照随之算完
+        self._worker = None
+
+    def submit(self, snapshot):
+        with self._cond:
+            self._seq += 1
+            self._pending = (self._seq, snapshot)
+            if self._worker is None:
+                self._worker = threading.Thread(target=self._run, name="gyqd-vault-mirror", daemon=True)
+                self._worker.start()
+            self._cond.notify_all()
+            return _MirrorTicket(self, self._seq)
+
+    def _run(self):
+        while True:
+            with self._cond:
+                if self._pending is None and not self._cond.wait_for(lambda: self._pending is not None, self.IDLE_S):
+                    self._worker = None
+                    return
+                seq, snapshot = self._pending
+                self._pending = None
+            try:
+                ok, err = vault_overwrite(vault_todo_note(), vault_todo_markdown(snapshot))
+                if not ok:
+                    sys.stderr.write("[gyqd-web] 待办镜像写入失败：{0}\n".format(err))
+            except Exception as exc:  # noqa: BLE001 - 镜像失败只进日志，写手不能因此停掉
+                sys.stderr.write("[gyqd-web] 待办镜像写入失败：{0}\n".format(type(exc).__name__))
+            with self._cond:
+                self._done = seq
+                self._cond.notify_all()
+
+    def wait(self, seq, timeout=None):
+        with self._cond:
+            return self._cond.wait_for(lambda: self._done >= seq, timeout)
+
+
+class _MirrorTicket:
+    """mirror_todos_later 的回执：join() 等到这一份（或顶掉它的更新的一份）处理完。"""
+
+    def __init__(self, mirror, seq):
+        self._mirror, self._seq = mirror, seq
+
+    def join(self, timeout=None):
+        return self._mirror.wait(self._seq, timeout)
+
+
+_todo_mirror = _TodoMirror()
+
+
 def mirror_todos_later(items):
     """待办变了就在后台把镜像重写一遍（HUB_VAULT_TODO_MIRROR=1 才开）。
 
-    丢后台线程、不等结果、失败只进日志：Hub 才是真相源，笔记那边差一次不影响任何事，
-    但一个卡住的出站调用会让「加一条待办」也跟着卡住。返回那个线程（测试要 join）。
+    交给唯一的后台写手、不等结果、失败只进日志：Hub 才是真相源，笔记那边差一次不影响任何事，
+    但一个卡住的出站调用会让「加一条待办」也跟着卡住。连着改几次只保证最后一次落盘（见 _TodoMirror）。
+    返回一个可以 join 的回执（测试要等它）。
     """
     if not (VAULT_TODO_MIRROR and vault_enabled()):
         return None
-    snapshot = [dict(t) for t in items]
-
-    def run():
-        ok, err = vault_overwrite(vault_todo_note(), vault_todo_markdown(snapshot))
-        if not ok:
-            sys.stderr.write("[gyqd-web] 待办镜像写入失败：{0}\n".format(err))
-
-    thread = threading.Thread(target=run, name="gyqd-vault-mirror", daemon=True)
-    thread.start()
-    return thread
+    return _todo_mirror.submit([dict(t) for t in items])
 
 
 def log_vault_state():

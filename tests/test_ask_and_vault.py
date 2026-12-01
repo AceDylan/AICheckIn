@@ -739,6 +739,7 @@ class VaultEndpointsTest(HubCase):
         resp = self.client.post("/api/todos", json={"text": "照样要加上"})
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.get_json()["todos"][0]["text"], "照样要加上")
+        app_module._todo_mirror.wait(app_module._todo_mirror._seq, 5)   # 后台那次写完再收尾，别串到下一个用例
 
 
 # ---------------------------------------------------------------------------
