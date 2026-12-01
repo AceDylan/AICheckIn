@@ -3443,6 +3443,31 @@ html.scene-still .hub-film::after { animation: none; }
 .hub-iris.is-still :is(.hub-iris__ring, .hub-iris__trail, .hub-iris__bloom, .hub-iris__wave) { display: none; }
 .hub-iris.is-still * { animation: none !important; transition: none !important; }
 
+/* ---------- 科幻层 V：热切换（外壳 v94） ----------
+   已就绪的嵌入框 ⇄ 嵌入框（聊天 / 笔记 / 监控，halo-motion.js 的 hotStart）：嵌入页上暗幕一合一开（约 200ms，全暗时换页），
+   一圈细光环从中央扩开、一道扫光掠过、中间闪一下目的地的呼号。只盖嵌入页（侧栏 / 底栏不动），只动 opacity / transform，
+   播完即删；「开」那一半起层就不接收指针，框里的东西马上能点。 */
+.hub-hot { position: fixed; z-index: 59; overflow: hidden; contain: strict; cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
+.hub-hot.is-open { pointer-events: none; }
+.hub-hot__veil { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at 50% 50%, rgb(8 14 28 / .9), rgb(2 3 10 / .97) 72%); }
+.hub-hot__ring {
+  position: absolute; left: 50%; top: 50%; width: 240px; height: 240px; margin: -120px 0 0 -120px; border-radius: 50%; opacity: 0;
+  border: 1px solid rgb(150 238 255 / .9); box-shadow: 0 0 22px rgb(94 231 255 / .4), inset 0 0 22px rgb(167 139 250 / .3);
+}
+.hub-hot__ring::before { content: ""; position: absolute; inset: 14px; border-radius: 50%; border: 1px dashed rgb(94 231 255 / .5); }
+.hub-hot__scan {
+  position: absolute; left: 0; right: 0; top: 0; height: 2px; opacity: 0;
+  background: linear-gradient(90deg, transparent, rgb(94 231 255 / .9) 30%, #e6fbff 50%, rgb(94 231 255 / .9) 70%, transparent);
+  box-shadow: 0 0 12px rgb(94 231 255 / .6);
+}
+.hub-hot__tag {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); opacity: 0; white-space: nowrap;
+  font: 600 11px/1 var(--font-mono, ui-monospace, monospace); letter-spacing: .32em; color: #e6fbff; text-shadow: 0 0 10px rgb(94 231 255 / .6);
+}
+/* 触屏：光环、扫光、呼号都不带光晕（少画模糊，显存吃紧的折叠屏内屏也稳） */
+.hub-hot:not(.is-desk) :is(.hub-hot__ring, .hub-hot__scan) { box-shadow: none; }
+.hub-hot:not(.is-desk) .hub-hot__tag { text-shadow: none; }
+
 /* ---------- 收藏库分组：页面顶上的分段条（电脑、折叠屏内屏、手机同一套） ----------
    侧栏只放一级入口；分组原来挂在「收藏库」下面一长串，侧栏一边长一边短、换页还忽隐忽现。现在和「签到中心」的
    概览 / 服务配置 / 运行记录一样放在页内：一条细框托盘，图标只用分组色的线条，当前分组 = 分组色浅底 + 细边。

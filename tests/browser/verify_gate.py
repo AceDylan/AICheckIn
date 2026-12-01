@@ -40,8 +40,11 @@ def check(name, ok, detail=""):
 
 
 _FRAME_SCRIPT = """<script>
-window.__enters = 0; window.__beacons = 0;
-addEventListener('message', e => { if (e.data && e.data.source === 'hub' && e.data.type === 'enter') window.__enters++; });
+window.__enters = 0; window.__beacons = 0; window.__log = []; window.__clicks = 0;
+addEventListener('message', e => {
+  const d = e.data; if (!d || d.source !== 'hub' || (d.type !== 'enter' && d.type !== 'leave')) return;
+  window.__log.push(d.type); if (d.type === 'enter') window.__enters++;
+});
 const post = (m) => parent.postMessage(Object.assign({ source: '%(source)s' }, m), '%(hub)s');
 %(body)s
 </script>"""
@@ -79,7 +82,7 @@ class _Peer(http.server.BaseHTTPRequestHandler):
 
     def _html(self, title, script):
         body = ('<!doctype html><meta charset="utf-8"><title>%s</title><body style="margin:0;background:white;font:14px sans-serif">'
-                '<h1>%s</h1>%s' % (title, title, script)).encode("utf-8")
+                '<h1>%s</h1><button class="fake-btn" onclick="window.__clicks++">probe</button>%s' % (title, title, script)).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Security-Policy", "frame-ancestors 'self' " + self.hub_origin)
@@ -507,6 +510,123 @@ def vault_draft(b, halo, vault):
     MODE.update(vault_draft="")
 
 
+# 点一个标签，到「目标页能点」为止的耗时：目标页成了当前页、舞台中央点下去落在目标框上（没有层挡着）。
+# 同时记下这一路上出现过热切换层还是光圈接力层，以及层全部拆干净的时刻。
+HOT_PROBE = """([view, stageId]) => new Promise(resolve => {
+  const tab = document.querySelector('.tab[data-view="' + view + '"]'), stage = document.getElementById(stageId);
+  const t0 = performance.now(); let operable = 0, sawHot = false, sawIris = false;
+  tab.click();
+  const tick = () => {
+    const now = performance.now();
+    sawHot = sawHot || !!document.querySelector('.hub-hot'); sawIris = sawIris || !!document.querySelector('.hub-iris');
+    const active = document.querySelector('.view.active');
+    if (!operable && active && active.id === 'view-' + view) {
+      const b = stage.getBoundingClientRect(), hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+      if (hit && hit.tagName === 'IFRAME' && stage.contains(hit)) operable = now - t0;
+    }
+    const clear = !document.querySelector('.hub-hot') && !document.querySelector('.hub-iris');
+    if ((operable && clear) || now - t0 > 6000) resolve({ operable: Math.round(operable), end: Math.round(now - t0), sawHot, sawIris });
+    else requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+})"""
+STAGES = {"chat": "chatStage", "vault": "vaultStage", "fleet": "fleetStage"}
+
+
+def probe(page, view):
+    return page.evaluate(HOT_PROBE, [view, STAGES[view]])
+
+
+def frame_log(page, origin):
+    frame = peer_frame(page, origin)
+    return frame.evaluate("() => window.__log.slice()") if frame else None
+
+
+def frame_clickable(page, origin):
+    """框里的按钮点得动：真鼠标点在它上面，框里的计数加一（没有层挡着、框是可见的那张）。"""
+    frame = peer_frame(page, origin)
+    if frame is None:
+        return False
+    before = frame.evaluate("() => window.__clicks")
+    try:
+        frame.click(".fake-btn", timeout=1500)
+    except Exception:
+        return False
+    return frame.evaluate("() => window.__clicks") == before + 1
+
+
+def median(values):
+    values = sorted(values)
+    return values[len(values) // 2] if values else None
+
+
+def hot_switch(b, halo, vault, fleet):
+    """框 ⇄ 框热切换（外壳 v94）：两个框都就绪时只闪断一下（150–250ms 可操作），冷进入 / 从首页进仍是完整接力；
+    快速往返以后状态一致：只有一页显示、层拆干净、框里点得动，监控框收到的最后一条与它可不可见一致。"""
+    peers = {"chat": halo, "vault": vault, "fleet": fleet}
+    for label, w, h, mobile in (("电脑", 1440, 900, False), ("折叠屏内屏（触屏）", 771, 835, True)):
+        MODE.update(halo="ready", halo_delay=700, vault_delay=500, fleet_delay=500, vault_draft="")
+        ctx, page, errors = open_hub(b, w, h, mobile=mobile)
+        # 冷进入：首页 → 聊天，聊天 → 笔记（笔记框还没开），笔记 → 监控（监控框还没开）：都还是完整的光圈接力
+        cold = [probe(page, v) for v in ("chat", "vault", "fleet")]
+        check("%s·冷进入（首页 → 聊天、框 → 还没开的框）：仍是完整光圈接力，不走热切换" % label,
+              all(r["sawIris"] and not r["sawHot"] and r["end"] > 1500 for r in cold), cold)
+        tier = page.evaluate("() => { const o = document.createElement('div'); document.body.append(o); o.remove(); return matchMedia('(hover: none) and (pointer: coarse)').matches; }")
+        check("%s·触屏判定与预期一致" % label, tier == mobile, tier)
+        # 热切换：三个框都就绪后在框之间来回切
+        runs, route = [], ["vault", "chat", "fleet", "chat", "vault", "fleet", "vault", "chat", "fleet"]
+        bad_seq = []
+        for i, view in enumerate(route):
+            before = len(frame_log(page, fleet) or [])
+            r = probe(page, view)
+            page.wait_for_timeout(60)
+            runs.append(r)
+            came_from = "fleet" if i == 0 else route[i - 1]   # 冷进入最后停在监控
+            # 回到监控：恰好一条 enter；离开监控：恰好一条 leave；和监控无关的切换：监控框什么也不收
+            want = ["enter"] if view == "fleet" else ["leave"] if came_from == "fleet" else []
+            got = (frame_log(page, fleet) or [])[before:]
+            if got != want:
+                bad_seq.append((came_from, view, got))
+        times = [r["operable"] for r in runs]
+        ends = [r["end"] for r in runs]
+        print("   %s 热切换：点击 → 可操作 中位 %sms（%s），层拆完 中位 %sms" % (label, median(times), times, median(ends)), flush=True)
+        check("%s·热切换：每次都走热切换层、没有光圈接力" % label, all(r["sawHot"] and not r["sawIris"] for r in runs), runs)
+        check("%s·热切换：点击到可操作中位数 ≤ 400ms（目标 150–250ms，共享小机器放宽）" % label, median(times) is not None and 0 < median(times) <= 400, times)
+        check("%s·热切换：层在 600ms 内拆干净（中位）" % label, median(ends) <= 600, ends)
+        check("%s·热切换：离开监控恰好一条 leave、回到监控恰好一条 enter" % label, not bad_seq, bad_seq)
+        check("%s·热切换：切完马上能点框里的东西" % label, frame_clickable(page, peers[route[-1]]))
+
+        # 快速往返：过渡没播完就再点（快速取消），最后停在监控 / 停在笔记
+        for final, path in (("fleet", ["vault", "chat", "fleet", "vault", "fleet"]), ("vault", ["chat", "fleet", "chat", "fleet", "vault"])):
+            page.evaluate("""async (path) => { for (const v of path) { document.querySelector('.tab[data-view="' + v + '"]').click(); await new Promise(r => setTimeout(r, 35)); } }""", path)
+            page.wait_for_timeout(450)
+            state = page.evaluate("""() => ({ active: [...document.querySelectorAll('.view.active')].map(v => v.id),
+                layers: document.querySelectorAll('.hub-hot, .hub-iris').length })""")
+            check("%s·快速往返停在%s：只有这一页显示、层拆干净" % (label, final), state == {"active": ["view-" + final], "layers": 0}, state)
+            check("%s·快速往返停在%s：马上能点框里的东西" % (label, final), frame_clickable(page, peers[final]))
+            last = (frame_log(page, fleet) or [None])[-1]
+            check("%s·快速往返停在%s：监控框最后收到的是 %s" % (label, final, "enter" if final == "fleet" else "leave"),
+                  last == ("enter" if final == "fleet" else "leave"), frame_log(page, fleet)[-6:])
+            if final != "fleet":
+                check("%s·快速往返停在%s：可见的框最后收到的是 enter" % (label, final), (frame_log(page, peers[final]) or [None])[-1] == "enter")
+        # 回首页、再从首页进一个已就绪的框：仍是完整接力（招牌动作不动）
+        page.click('.tab[data-view="bookmarks"]')
+        settled(page)
+        r = probe(page, "chat")
+        check("%s·从首页进已就绪的框：仍是完整光圈接力" % label, r["sawIris"] and not r["sawHot"] and r["end"] > 1500, r)
+        check("%s·热切换：页面没有脚本错误" % label, not errors, errors[:3])
+        ctx.close()
+
+    # 减弱动态效果：框 ⇄ 框直接切，不起任何层
+    MODE.update(halo="ready", halo_delay=700, vault_delay=500)
+    ctx, page, errors = open_hub(b, 1440, 900, reduced_motion="reduce")
+    for v in ("chat", "vault"):
+        probe(page, v)
+    r = probe(page, "chat")
+    check("减弱动态效果·框 ⇄ 框：直接切（没有热切换层也没有接力层），马上可操作", not r["sawHot"] and not r["sawIris"] and 0 < r["operable"] <= 400, r)
+    ctx.close()
+
+
 def fleet_core(page, fleet):
     frame = peer_frame(page, fleet)
     fb = page.evaluate("() => { const b = document.querySelector('#fleetStage iframe').getBoundingClientRect(); return [b.left, b.top]; }")
@@ -605,6 +725,12 @@ def main():
                 fn(b, halo, vault)
             except Exception as exc:
                 check(fn.__name__ + " 运行完毕", False, repr(exc))
+        if not only or "hot_switch" in only:
+            print("== hot_switch", flush=True)
+            try:
+                hot_switch(b, halo, vault, fleet)
+            except Exception as exc:
+                check("hot_switch 运行完毕", False, repr(exc))
         if not only or "fleet_entry" in only:
             print("== fleet_entry", flush=True)
             try:

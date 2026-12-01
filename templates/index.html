@@ -1215,7 +1215,7 @@
       if (!FRAME_VIEWS.includes(name)) { if (gate) gate.leave(name, from); return; }
       const lines = frameShown(name) ? frameGateLines(name)
         : [[name === 'chat' ? '建立链路 HUB ⇄ HALO' : name === 'vault' ? '建立链路 HUB ⇄ VAULT' : '建立链路 HUB ⇄ FLEET', 'SYNC']];
-      if (!gate || !gate.enter(name, { ready: frameShown(name), tab, lines, beacon: frameBeacon, onOpen: () => tellFrameEnter(name) })) tellFrameEnter(name);
+      if (!gate || !gate.enter(name, { ready: frameShown(name), from, tab, lines, beacon: frameBeacon, onOpen: () => tellFrameEnter(name) })) tellFrameEnter(name);
     }
     // 框里的光圈在本页的位置（光圈接力的起落点）：HaloWebUI 新对话页中间那颗、监控首页的星核。问框里的应用（wait：最多等它多久画出来），
     // 它回框内坐标，这里加上框的位置。没有光圈（开着某个对话 / 详情页）、超时：null，接力就用舞台中央。
@@ -1824,7 +1824,10 @@
       // 已经在监控页时再点一下：回到监控首页（框里可能停在管理后台，那边没有回首页的入口）。
       if (tab.dataset.view === 'fleet' && currentViewName() === 'fleet') { fleetGoHome(); return; }
       const update = () => { switchView(tab.dataset.view); if (tab.dataset.view === 'bookmarks') openLibPage('@home'); };
-      if (window.HaloMotion) window.HaloMotion.change(update, tab.dataset.view, { tab, beacon: frameBeacon }); else update();
+      // 热切换：从一个嵌入框去另一个已经就绪的嵌入框，在点下去的这一刻（第一段遮罩之前）就定下来，只闪断一下，
+      // 不播整段光圈接力（见 halo-motion.js 的 hotStart）。冷启动、从首页进、回首页仍走完整接力。
+      const hot = FRAME_VIEWS.includes(currentViewName()) && FRAME_VIEWS.includes(tab.dataset.view) && frameShown(tab.dataset.view);
+      if (window.HaloMotion) window.HaloMotion.change(update, tab.dataset.view, { tab, beacon: frameBeacon, hot }); else update();
     }));
     document.querySelectorAll('[data-checkin-page]').forEach(btn => btn.addEventListener('click', () => {
       switchView('checkin/' + btn.dataset.checkinPage);
@@ -2851,7 +2854,7 @@
       if (!frame || e.source !== frame.contentWindow || !e.origin || e.origin !== vaultOrigin()) return;
       if (data.type === 'ready') {
         VAULT_EMBED.ready = frame; VAULT_EMBED.covered = 0; tellVaultKeyboard();
-        if (VAULT_EMBED.shown) tellFrameEnter('vault'); else showVaultFrame();
+        if (!VAULT_EMBED.shown) showVaultFrame(); else if (currentViewName() === 'vault') tellFrameEnter('vault');   // 看不见的框不告诉它「有人进来了」
         return;
       }
       if (data.type === 'draft') {
@@ -2900,10 +2903,8 @@
       if (signOut) clearRouteCard();   // 锁定后别把上一份线路状态留在页面里
     }
     function openFleet(force) {
-      if (!fleetEmbedAvailable() || (FLEET.url && !force)) {
-        if (FLEET.url) tellFrameEnter('fleet');
-        return;
-      }
+      // 框已经开着：enter 由 switchView 那边恰好发一次（光圈接力点亮时 / 热切换换页时 / 没有转场时当场），这里不再重复。
+      if (!fleetEmbedAvailable() || (FLEET.url && !force)) return;
       const base = STATE.monitor_embed.url;
       $('fleetLoading').hidden = false;
       closeFleet();

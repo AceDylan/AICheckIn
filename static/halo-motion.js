@@ -33,7 +33,7 @@
     root.style.setProperty('--cine-direction', direction);
     placePill();
     // 光圈接力在播时不放：暗幕底下看不见，还会让光圈的落点（框里光圈的位置）在量的那一刻偏开
-    if (previous !== tab.dataset.view && !transition && !iris) animate(view, [{ opacity: 0, transform: `translateX(${direction * 8}px) scale(.985)` }, { opacity: 1, transform: 'none' }]);
+    if (previous !== tab.dataset.view && !transition && !iris && !hot) animate(view, [{ opacity: 0, transform: `translateX(${direction * 8}px) scale(.985)` }, { opacity: 1, transform: 'none' }]);
     previous = tab.dataset.view;
   };
   const change = (update, name) => {
@@ -640,7 +640,7 @@
     ir.el.remove();
   };
   const irisStart = (to, opts) => {
-    irisFinish();
+    irisFinish(); hotEnd();
     const tier = irisTier(), still = stillScene();
     const el = document.createElement('div');
     el.className = `hub-iris is-${tier} to-${to}` + (still ? ' is-still' : '');
@@ -754,11 +754,76 @@
   };
   window.addEventListener('resize', () => { if (iris && iris.tier !== irisTier()) irisFinish(); }, { passive: true });
   document.addEventListener('visibilitychange', () => { if (document.hidden) irisFinish(); });
+
+  // ===== 热切换：框 ⇄ 框（外壳 v94）=====
+  // 出发页和目的页都是嵌入框（聊天 / 笔记 / 监控），目的框也已经就绪（index.html 在点下去的那一刻判断，传 hot）：
+  // 不播完整的光圈接力（四段 2.3–2.6 秒），只在舞台上闪断一下——暗幕一合（全暗时换页）一开，同时一圈细光环
+  // 从中央扩开、一道扫光掠过、中间闪一下目的地的呼号。约 200ms 播完，换完页就能点框里的东西。
+  // 只盖舞台（侧栏 / 底栏不动），只动 opacity / transform，播完即拆，不留常驻合成层（折叠屏内屏显存吃紧）。
+  // 冷进入、从首页进、回首页仍是完整的光圈接力。减弱动态效果 / 省流量：直接切。
+  const HOT_T = { desk: [80, 140], touch: [70, 120] };   // [合, 开]，毫秒
+  const HOT_TAG = { chat: 'HALO · WEBUI', vault: 'NEURAL · VAULT', fleet: 'SERVER · FLEET' };
+  let hot = null, hotSwapping = false;
+  // 热切换里换页：期间 index.html 调 gate.enter 直接得到 false，当场把 enter 告诉框（恰好一次）。
+  const hotRun = (update) => { hotSwapping = true; try { inUpdate(update)(); } finally { hotSwapping = false; } };
+  // 收尾：还没换的页先换上（合的那一下又点了别处 / 点在舞台上 = 快速取消），层拆掉。
+  const hotEnd = (h = hot) => {
+    if (!h) return;
+    if (hot === h) hot = null;
+    h.timers.forEach(clearTimeout);
+    const update = h.update; h.update = null;
+    if (update) hotRun(update);
+    h.el.remove();
+  };
+  // switched：页面已经换好（浏览器后退、聊天里点开笔记）——只放「开」的那一半。
+  const hotStart = (to, update, switched = false) => {
+    hotEnd();
+    if (stillScene() || document.hidden || typeof document.body.animate !== 'function') { if (update) hotRun(update); return; }
+    const tier = irisTier(), [tClose, tOpen] = HOT_T[tier === 'desk' ? 'desk' : 'touch'];
+    // 盖住整个嵌入页（监控页顶上的线路卡、笔记页的提示条也在里面）：几个嵌入页的版面一样大。
+    const b = rectOf(document.querySelector('.view.active')) || { left: 0, top: 0, width: innerWidth, height: innerHeight };
+    const el = document.createElement('div');
+    el.className = `hub-hot is-${tier} to-${to}`;
+    el.setAttribute('aria-hidden', 'true');
+    Object.assign(el.style, { left: b.left + 'px', top: b.top + 'px', width: b.width + 'px', height: b.height + 'px' });
+    el.innerHTML = `<i class="hub-hot__veil"></i><i class="hub-hot__ring"></i><i class="hub-hot__scan"></i><b class="hub-hot__tag">${HOT_TAG[to] || ''}</b>`;
+    document.body.append(el);
+    const [veil, ring, scan, tag] = el.children;
+    const h = { to, el, update: update || null, timers: [] };
+    hot = h;
+    el.addEventListener('click', () => hotEnd(h));
+    const opening = () => {
+      if (hot !== h) return;
+      const pending = h.update; h.update = null;
+      if (pending) hotRun(pending);   // 全暗时换页
+      el.classList.add('is-open');    // 从这一刻起层不接收指针：框里的东西立刻能点
+      const t = { duration: tOpen, fill: 'forwards' };
+      veil.animate([{ opacity: switched ? .82 : 1 }, { opacity: 0 }], { ...t, easing: 'cubic-bezier(0, 0, .2, 1)' });
+      ring.animate([{ opacity: 1, transform: 'scale(.6)' }, { opacity: 0, transform: 'scale(1.7)' }], { ...t, easing: 'cubic-bezier(.2, .6, .3, 1)' });
+      scan.animate([{ opacity: .9, transform: 'translateY(0)' }, { opacity: 0, transform: `translateY(${Math.round(b.height)}px)` }], { ...t, easing: 'cubic-bezier(.4, 0, .6, 1)' });
+      tag.animate([{ opacity: 1 }, { opacity: 0 }], { ...t, easing: 'ease-in' });
+      h.timers.push(setTimeout(() => hotEnd(h), tOpen + 20));
+    };
+    if (switched) { opening(); return; }
+    // ① 合：暗幕压下来、光环收进中央、呼号亮起
+    veil.animate([{ opacity: 0 }, { opacity: 1 }], { duration: tClose, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' });
+    ring.animate([{ opacity: 0, transform: 'scale(.3)' }, { opacity: 1, transform: 'scale(.6)' }], { duration: tClose, easing: 'ease-in', fill: 'forwards' });
+    tag.animate([{ opacity: 0 }, { opacity: 1 }], { duration: tClose, easing: 'ease-in', fill: 'forwards' });
+    h.timers.push(setTimeout(opening, tClose));
+  };
+  window.addEventListener('resize', () => { if (hot && !hot.el.classList.contains('is-open')) hotEnd(); }, { passive: true });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) hotEnd(); });
+
   const gate = {
     // 换页时 index.html 调：进聊天 / 笔记。正在为它播的这一轮就挂上就绪状态与开门回调；
     // 没有（浏览器后退、框重开）就从这里起一轮。返回 false = 不播，调用方自己告诉框。
+    // 已经换好的框 ⇄ 框（from 是框、目的框已就绪）：不起接力，只放热切换「开」的那一半，也返回 false。
     enter: (name, opts = {}) => {
-      if (irisSkipping || !sceneAllowed() || document.hidden) return false;
+      if (irisSkipping || hotSwapping || !sceneAllowed() || document.hidden) return false;
+      if (!(iris && iris.to === name && !iris.attached) && opts.ready && FRAME_VIEWS.includes(opts.from) && FRAME_VIEWS.includes(name)) {
+        irisFinish(); hotStart(name, null, true);
+        return false;
+      }
       const ir = iris && iris.to === name && !iris.attached ? iris : irisStart(name, { tab: opts.tab, beacon: opts.beacon });
       ir.attached = true;
       ir.onOpen = opts.onOpen || null;
@@ -784,12 +849,20 @@
     },
   };
 
-  // 切页时星场跃迁一下（和 View Transition 同时发生）。首页 ⇄ 聊天 / 笔记、聊天 ⇄ 笔记由光圈接力接手（不叠 View Transition 和切镜）。
+  // 切页时星场跃迁一下（和 View Transition 同时发生）。首页 ⇄ 聊天 / 笔记 / 监控、冷进入的框由光圈接力接手（不叠 View Transition 和切镜），
+  // 已就绪的框 ⇄ 框走上面的热切换。
   const plainChange = change;
   const scifiChange = (update, name, opts = {}) => {
     if (iris && iris.to === name && iris.update) return;   // 同一个目的地连点：接着播
-    irisFinish();   // 上一段还没播完：直接收尾（该换的页先换上）
+    if (hot && hot.to === name && hot.update) return;
+    irisFinish(); hotEnd();   // 上一段还没播完：直接收尾（该换的页先换上）
     if (name === previous || !sceneAllowed()) { if (name !== previous) hubWarp(650); plainChange(update, name); return; }
+    // 框 ⇄ 框、目的框已就绪（opts.hot，index.html 在点下去时判断）：热切换，不播整段接力
+    if (opts.hot && !document.hidden && FRAME_VIEWS.includes(name) && FRAME_VIEWS.includes(previous)) {
+      transition?.skipTransition();
+      hotStart(name, update);
+      return;
+    }
     if (!document.hidden && (FRAME_VIEWS.includes(name) || (name === 'bookmarks' && FRAME_VIEWS.includes(previous)))) {
       transition?.skipTransition();
       irisStart(name, { update, from: previous, tab: opts.tab, beacon: opts.beacon });
