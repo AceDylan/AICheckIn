@@ -234,9 +234,18 @@ class RouteCardTextTest(unittest.TestCase):
         self.assertEqual(self.run_js("routeWhen('2026-11-29T01:00:03+08:00', R.at)", data), "01:00")
 
     def test_stale_snapshot_is_flagged(self):
-        self.assertEqual(self.run_js("routeAgeText(R, 90)", report()), {"stale": False, "text": "同步 13:52"})
+        self.assertEqual(self.run_js("routeAgeText(R, 30)", report()), {"stale": False, "text": "同步 13:52"})
+        self.assertEqual(self.run_js("routeAgeText(R, 90)", report()), {"stale": False, "text": "同步 13:52 · 1 分钟前"})
         self.assertEqual(self.run_js("routeAgeText(R, 900)", report()),
-                         {"stale": True, "text": "15 分钟没收到报告 · 停在 13:52"})
+                         {"stale": True, "text": "数据已过期 · 最后同步 13:52（15 分钟前）"})
+        self.assertEqual(self.run_js("routeAgeText(R, 3 * 3600 + 5)", report())["text"], "数据已过期 · 最后同步 13:52（3 小时前）")
+        self.assertEqual(self.run_js("routeAgeText(Object.assign({}, R, { at: '' }), 900)", report())["text"],
+                         "数据已过期 · 最后同步 时间未知（15 分钟前）")
+
+    def test_age_keeps_counting_on_the_local_clock(self):
+        # 服务端说这份报告收到 60 秒了；本机又过了 10 分钟（期间取数全失败）：年龄 = 60 + 600
+        self.assertEqual(self.run_js("routeAgeAt({ now: 1060, received_at: 1000 }, 5000, 5000 + 600000)", {}), 660)
+        self.assertEqual(self.run_js("routeAgeAt({ now: 1060, received_at: 1000 }, 5000, 4000)", {}), 60)   # 本机钟往回拨：不倒退
 
     def test_detail_rows(self):
         data = report()
@@ -262,6 +271,98 @@ class RouteCardTextTest(unittest.TestCase):
         data["regions"][1]["old"] = [{"path": "chain", "count": 1, "cause": "fallback", "since": "13:02"}]
         old = [line for line in self.run_js("routeLines(R)", data) if line["tone"] == "old"]
         self.assertEqual(old[0]["region"], "日本")
+
+ROUTE_SCENARIO = r"""
+VIEWS.push('fleet');
+const fv = el('view-fleet');
+fv.id = 'view-fleet';
+fv.classList.toggle = function (cls, on) { if (cls === 'active' && on) activeView = 'fleet'; origToggle.call(this, cls, on); };
+for (const id of ['routeArcs', 'routeChips', 'routeLines', 'routeDetail']) el(id).replaceChildren = () => {};
+el('routeDetail').append = () => {};
+const origCreate = document.createElement;
+document.createElement = (tag) => { const e = origCreate(tag); e.append = () => {}; return e; };
+document.createElementNS = () => { const e = makeEl(''); e.append = () => {}; return e; };
+let clock = 1764600000000, mode = 'ok', received = 1000;
+Date.now = () => clock;
+const realFetch = globalThis.fetch;
+globalThis.fetch = function (url, opts) {
+  if (String(url) !== '/api/route-status') return realFetch(url, opts);
+  if (mode === 'down') return Promise.reject(new TypeError('Failed to fetch'));
+  if (mode !== 'ok') return Promise.resolve({ ok: false, status: Number(mode), json: () => Promise.resolve({ ok: false }) });
+  const now = received + 60;
+  return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, report: __REPORT__, received_at: received, now }) });
+};
+__SCRIPT__
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+setTimeout(async () => {
+  const out = {};
+  const snap = (label) => { out[label] = { hidden: el('routeCard').hidden, age: el('routeAge').textContent, state: el('routeCard').dataset.state || '' }; };
+  const minutes = async (n) => { clock += n * 60000; routeTick(); await sleep(5); };
+  switchView('fleet'); await sleep(5); snap('fresh');
+  mode = 'down'; await minutes(4); snap('offline 5 min');
+  await minutes(2); snap('offline 7 min');
+  mode = '502'; await minutes(1); snap('gateway error 8 min');
+  mode = 'ok'; received += 9 * 60; await minutes(1); snap('back online');
+  mode = '403'; await minutes(1); snap('session expired');
+  mode = 'ok'; await minutes(1); snap('unlocked again');
+  closeFleet(true); snap('locked');
+  out.forgot = ROUTE.last === null;
+  out.errors = __CALLS.errors;
+  console.log(JSON.stringify(out));
+}, 60);
+"""
+
+
+@unittest.skipIf(NODE is None, "未安装 node，跳过线路卡计时验证")
+class RouteCardAgeTest(unittest.TestCase):
+    """整页脚本在 node 里跑：取数失败 / 断网时卡片不清空、年龄按本机时间往前走、过了 6 分钟明说「数据已过期」。"""
+
+    @classmethod
+    def setUpClass(cls):
+        from tests.test_script_boot import CONFIGS_RESPONSE, RESPONSES, STUB, _inline_script
+        responses = copy.deepcopy(RESPONSES)
+        responses["/api/configs"] = dict(copy.deepcopy(CONFIGS_RESPONSE), monitor_embed={"url": MONITOR}, route_card=True)
+        with open(STUB, encoding="utf-8") as fh:
+            stub = fh.read()
+        harness = "\n".join([stub, "globalThis.__RESPONSES = %s;" % json.dumps(responses),
+                             ROUTE_SCENARIO.replace("__SCRIPT__", _inline_script())
+                             .replace("__REPORT__", json.dumps(report(), ensure_ascii=False))])
+        with tempfile.NamedTemporaryFile("w", suffix=".cjs", delete=False, encoding="utf-8") as fh:
+            fh.write(harness)
+            path = fh.name
+        try:
+            proc = subprocess.run([NODE, path], capture_output=True, text=True, timeout=60)
+        finally:
+            os.unlink(path)
+        if proc.returncode != 0:
+            raise AssertionError(proc.stderr[-2000:])
+        cls.out = json.loads(proc.stdout.strip().splitlines()[-1])
+
+    def test_script_runs_without_errors(self):
+        self.assertEqual(self.out["errors"], [])
+
+    def test_a_fresh_report_shows_its_sync_time(self):
+        self.assertEqual(self.out["fresh"], {"hidden": False, "age": "同步 13:52 · 1 分钟前", "state": "ok"})
+
+    def test_offline_the_card_stays_and_the_age_keeps_moving(self):
+        self.assertEqual(self.out["offline 5 min"], {"hidden": False, "age": "同步 13:52 · 5 分钟前", "state": "ok"})
+
+    def test_past_the_threshold_it_says_the_data_is_stale(self):
+        self.assertEqual(self.out["offline 7 min"],
+                         {"hidden": False, "age": "数据已过期 · 最后同步 13:52（7 分钟前）", "state": "stale"})
+        self.assertEqual(self.out["gateway error 8 min"],
+                         {"hidden": False, "age": "数据已过期 · 最后同步 13:52（8 分钟前）", "state": "stale"})
+
+    def test_a_new_report_clears_the_stale_flag(self):
+        self.assertEqual(self.out["back online"]["state"], "ok")
+        self.assertEqual(self.out["back online"]["age"], "同步 13:52 · 1 分钟前")
+
+    def test_losing_access_or_locking_clears_the_card(self):
+        self.assertTrue(self.out["session expired"]["hidden"])
+        self.assertFalse(self.out["unlocked again"]["hidden"])
+        self.assertTrue(self.out["locked"]["hidden"])
+        self.assertTrue(self.out["forgot"])
+
 
 if __name__ == "__main__":
     unittest.main()

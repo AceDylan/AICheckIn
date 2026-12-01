@@ -1822,7 +1822,8 @@
     // 「更多」没有 data-view，它开的是菜单（见 navMore）。
     document.querySelectorAll('.tab').forEach(tab => tab.dataset.view && tab.addEventListener('click', () => {
       // 已经在监控页时再点一下：回到监控首页（框里可能停在管理后台，那边没有回首页的入口）。
-      if (tab.dataset.view === 'fleet' && currentViewName() === 'fleet') { fleetGoHome(); return; }
+      // 正在切去别处、还没换上（快速往返）：这一下是「回监控」，交给下面的转场。
+      if (tab.dataset.view === 'fleet' && currentViewName() === 'fleet' && !window.HaloMotion?.pending?.()) { fleetGoHome(); return; }
       const update = () => { switchView(tab.dataset.view); if (tab.dataset.view === 'bookmarks') openLibPage('@home'); };
       // 热切换：从一个嵌入框去另一个已经就绪的嵌入框，在点下去的这一刻（第一段遮罩之前）就定下来，只闪断一下，
       // 不播整段光圈接力（见 halo-motion.js 的 hotStart）。冷启动、从首页进、回首页仍走完整接力。
@@ -3065,16 +3066,26 @@
         };
       });
     }
+    function routeAgo(age) {
+      const s = Math.max(0, Math.floor(age));
+      return s < 60 ? '刚刚' : s < 3600 ? `${Math.floor(s / 60)} 分钟前` : s < 86400 ? `${Math.floor(s / 3600)} 小时前` : `${Math.floor(s / 86400)} 天前`;
+    }
+    // 报告的年龄（秒）：拿到它那一刻服务端算的年龄（now − received_at）+ 之后本机走过的毫秒——轮询失败、断网也照样往前走。
+    function routeAgeAt(data, gotMs, nowMs) {
+      return Math.max(0, (data.now || 0) - (data.received_at || 0)) + Math.max(0, nowMs - gotMs) / 1000;
+    }
     function routeAgeText(report, age) {
       const at = routeHm(report.at);
-      if (age > ROUTE_STALE_S) return { stale: true, text: `${Math.round(age / 60)} 分钟没收到报告 · 停在 ${at || '上次'}` };
-      return { stale: false, text: at ? `同步 ${at}` : '' };
+      if (age > ROUTE_STALE_S) return { stale: true, text: `数据已过期 · 最后同步 ${at || '时间未知'}（${routeAgo(age)}）` };
+      return { stale: false, text: at ? (age < 60 ? `同步 ${at}` : `同步 ${at} · ${routeAgo(age)}`) : '' };
     }
     // 线路卡：渲染与轮询（上面是纯函数，测试直接拿去跑）
     // 不另开定时器：每分钟跟着首页时钟（tickHeroClock）问一次，只在监控页开着、页面可见时才真的去取。
-    const ROUTE = { busy: false, open: false };
+    // last：最近一次成功拿到的响应（取数失败、断网时卡片照旧显示它）；got：拿到它时本机的 Date.now()。
+    const ROUTE = { busy: false, open: false, last: null, got: 0 };
     function routeCardAvailable() { return !!STATE.route_card && fleetEmbedAvailable(); }
     function clearRouteCard() {
+      ROUTE.last = null;
       $('routeCard').hidden = true;
       $('routeLines').textContent = '';
       $('routeChips').textContent = '';
@@ -3106,6 +3117,7 @@
       const report = data.report;
       const more = $('routeMore'), detail = $('routeDetail'), list = $('routeLines');
       if (!report) {
+        ROUTE.last = data;
         $('routePolicy').textContent = '等待路由器上报';
         $('routeAge').textContent = '每 2 分钟一次';
         $('routeChips').textContent = '';
@@ -3115,12 +3127,10 @@
         more.hidden = true; detail.hidden = true; detail.textContent = '';
         return;
       }
-      const age = routeAgeText(report, Math.max(0, (data.now || 0) - (data.received_at || 0)));
+      ROUTE.last = data; ROUTE.got = Date.now();
       const chips = routeChips(report);
-      card.dataset.state = age.stale ? 'stale' : chips.some(chip => chip.tone === 'bad') ? 'bad'
-        : chips.some(chip => chip.tone === 'warn') ? 'warn' : 'ok';
+      paintRouteAge();
       $('routePolicy').textContent = routePolicyText(report);
-      $('routeAge').textContent = age.text;
       drawRouteCore(chips);
       $('routeChips').replaceChildren(...chips.map(chip => {
         const li = routeEl('li', 'route-chip is-' + chip.tone);
@@ -3158,14 +3168,28 @@
       more.setAttribute('aria-expanded', String(ROUTE.open));
       detail.hidden = !ROUTE.open;
     }
+    // 年龄与「过期」只看最近一次成功的报告和本机走过的时间：每分钟（routeTick）、每次去取之前都重算一遍。
+    function paintRouteAge() {
+      const data = ROUTE.last, card = $('routeCard');
+      if (!data || !data.report || card.hidden) return;
+      const age = routeAgeText(data.report, routeAgeAt(data, ROUTE.got, Date.now())), chips = routeChips(data.report);
+      card.dataset.state = age.stale ? 'stale' : chips.some(chip => chip.tone === 'bad') ? 'bad'
+        : chips.some(chip => chip.tone === 'warn') ? 'warn' : 'ok';
+      $('routeAge').textContent = age.text;
+    }
     function loadRouteCard() {
       if (!routeCardAvailable()) { clearRouteCard(); return; }
+      paintRouteAge();   // 先按本机时间把年龄往前推：这次取不到也不会停在上一次的数字
       if (ROUTE.busy) return;
       ROUTE.busy = true;
       fetch('/api/route-status', { headers: adminHeaders() })
-        .then(resp => resp.ok ? resp.json() : null)
-        .then(renderRouteCard)
-        .catch(() => { /* 断网时保留上一次的内容，下一轮再试 */ })
+        .then(resp => {
+          if (resp.ok) return resp.json().then(renderRouteCard);
+          // 没解锁 / 没配上报（锁定、会话过期、部署改了）：清卡。别的失败（网关 5xx……）留着上一份，年龄接着走。
+          if (resp.status === 401 || resp.status === 403 || resp.status === 404) clearRouteCard();
+          else paintRouteAge();
+        })
+        .catch(() => paintRouteAge())   // 断网：保留上一次的内容，年龄照样往前走，下一轮再试
         .finally(() => { ROUTE.busy = false; });
     }
     $('routeMore').addEventListener('click', () => {

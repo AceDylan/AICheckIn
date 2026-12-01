@@ -870,5 +870,7 @@
     }
     hubWarp(650); plainChange(update, name);
   };
-  window.HaloMotion = { nav, change: scifiChange, page, homeEnter, cardToModal, warp: hubWarp, telemetry, gate };
+  // 还没换上的目的页（热切换 / 光圈接力的「合」那一段里）：index.html 据此判断「再点当前页」是不是真的在当前页上。
+  const pending = () => (hot && hot.update ? hot.to : iris && iris.update ? iris.to : '');
+  window.HaloMotion = { nav, change: scifiChange, page, homeEnter, cardToModal, warp: hubWarp, telemetry, gate, pending };
 })();
