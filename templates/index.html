@@ -186,6 +186,32 @@
               <div class="home-deck" id="homeDeck" hidden>
                 <div class="deck-tabs" id="deckTabs" role="group" aria-label="首页组件"></div>
                 <div class="deck-cards" id="deckCards">
+                  <section class="deck-card deck-calendar" id="deckCalendar" data-deck="calendar" aria-labelledby="deckCalendarTitle" hidden>
+                    <div class="deck-head">
+                      <h2 class="deck-title" id="deckCalendarTitle"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4M17 3v4M3 11h18M8 15h2M14 15h2"/></svg>日历</h2>
+                      <span class="deck-meta" id="deckCalendarMeta"></span>
+                      <button type="button" class="deck-icon-btn" data-deck-menu="calendar" aria-haspopup="menu" aria-expanded="false" title="移动或移除这个组件" aria-label="日历：移动或移除"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
+                      <button type="button" class="deck-icon-btn deck-fold" data-deck-fold="calendar" aria-expanded="true" aria-controls="deckCalendarBody" title="收起日历"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+                    </div>
+                    <div class="deck-body" id="deckCalendarBody">
+                      <div class="cal-next" id="calNext"></div>
+                      <div class="cal-bar">
+                        <div class="cal-month" id="calMonth" aria-live="polite"></div>
+                        <button type="button" class="cal-today" id="calToday" hidden>回到今天</button>
+                        <button type="button" class="deck-icon-btn" id="calPrev" title="上个月" aria-label="上个月"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></button>
+                        <button type="button" class="deck-icon-btn" id="calNextMonth" title="下个月" aria-label="下个月"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></button>
+                      </div>
+                      <!-- 整张月历只占一个 Tab 停靠点（点选的那一天），格子之间用方向键走。 -->
+                      <div class="cal-grid" id="calGrid" role="group" aria-labelledby="calMonth"></div>
+                      <div class="cal-detail" id="calDetail" aria-live="polite"></div>
+                      <!-- 放假安排收录到哪一年 + 「同步」入口，只给管理员。检查结果在下面这块里预览，点「保存」才写入。 -->
+                      <div class="cal-plan" id="calPlan" hidden>
+                        <span class="cal-plan-text" id="calPlanText"></span>
+                        <button type="button" class="deck-link" id="calPlanSync" aria-controls="calSync" title="去中国政府网查国务院办公厅公布的放假安排，预览后再决定是否保存">同步放假安排</button>
+                      </div>
+                      <div class="cal-sync" id="calSync" role="region" aria-label="同步放假安排" aria-live="polite" hidden></div>
+                    </div>
+                  </section>
                   <section class="deck-card deck-today" id="deckToday" data-deck="today" aria-labelledby="deckTodayTitle" hidden>
                     <div class="deck-head">
                       <h2 class="deck-title" id="deckTodayTitle"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4M17 3v4M3 11h18M8 15h2M14 15h2"/></svg>今日</h2>
@@ -208,12 +234,6 @@
                         <ul class="weather-places" id="weatherPlaces" aria-label="搜到的城市"></ul>
                         <div class="weather-form-actions"><span class="days-form-hint" id="weatherHint" aria-live="polite"></span><button type="button" class="btn ghost sm" id="weatherCancel">取消</button></div>
                       </form>
-                      <!-- 放假安排收录到哪一年 + 「同步」入口，只给管理员。检查结果在下面这块里预览，点「保存」才写入。 -->
-                      <div class="cal-plan" id="calPlan" hidden>
-                        <span class="cal-plan-text" id="calPlanText"></span>
-                        <button type="button" class="deck-link" id="calPlanSync" aria-controls="calSync" title="去中国政府网查国务院办公厅公布的放假安排，预览后再决定是否保存">同步放假安排</button>
-                      </div>
-                      <div class="cal-sync" id="calSync" role="region" aria-label="同步放假安排" aria-live="polite" hidden></div>
                     </div>
                   </section>
                   <section class="deck-card home-todo" id="homeTodo" data-deck="todo" aria-labelledby="todoTitle" hidden>
@@ -4251,7 +4271,7 @@
       return { icon: 'star', title: '从第一个网址开始', text: '网址按分组收纳，勾选「展示到首页」的会出现在这里。已有 JSON 导出或备份的话，也可以一次导入。', actions: [first, { label: '导入 JSON / 备份', ghost: true, onclick: "$('importCfg').click()" }] };
     }
     // ===== 首页组件 =====
-    // 今日 / 待办 / 戒烟打卡。哪些上首页、排什么顺序、谁收着，都是「这台设备怎么用」的事
+    // 日历 / 今日 / 待办 / 戒烟打卡。哪些上首页、排什么顺序、谁收着，都是「这台设备怎么用」的事
     // （手机和电脑可以各摆各的），和其它本机偏好一样记在 Cookie 里，读的时候按组件 id 白名单过滤：
     //  bh_home_deck       已添加的组件，按顺序用 . 连接；一个都不要记作 none
     //  bh_home_deck_fold  右侧一列（宽屏）里被收起的组件
@@ -4261,16 +4281,17 @@
     // 旧版首页只有待办一张卡片，偏好在 bh_home_todo（open / closed / off）里：新 Cookie 还没写过时按它推默认值，
     // 老用户升级后待办原来是藏着 / 收着的，现在还是。
     const DECK_KINDS = [
+      { id: 'calendar', el: 'deckCalendar', name: '日历', icon: 'calendar', desc: '月历、农历和下一个节日，标出放假与调休上班；管理员可同步放假安排' },
       { id: 'today', el: 'deckToday', name: '今日', icon: 'calendar', desc: '日期、农历、下一个节日，天气和今年过去多少并成一排小签' },
       { id: 'todo', el: 'homeTodo', name: '待办', icon: 'todo', desc: '接下来要做的事，可勾选、拖动排序' },
       { id: 'smoke', el: 'deckSmoke', name: '戒烟', icon: 'leaf', desc: '今天没抽烟就点一下；热力图记下每一天，显示已坚持几天' },
     ];
-    // 2026-12 起首页只留这三个：旧 Cookie 里的日历 / 天气 / 时间进度并成「今日」，倒数日、便签等丢掉，
+    // 2026-12 起首页只留这四个：旧 Cookie 里的天气 / 时间进度并成「今日」（日历照旧保留），倒数日、便签等丢掉，
     // 并把新加的戒烟打卡补在最后——升级后不用自己再去「组件」里挑。倒数日 / 便签 / 世界时钟的数据仍在 deck.json 里，只是不再显示。
-    const DECK_RETIRED = new Map([['calendar', 'today'], ['weather', 'today'], ['progress', 'today'], ['days', ''], ['memo', ''],
+    const DECK_RETIRED = new Map([['weather', 'today'], ['progress', 'today'], ['days', ''], ['memo', ''],
       ['expiry', ''], ['checkin', ''], ['balance', ''], ['clocks', '']]);
     const DECK_IDS = DECK_KINDS.map(k => k.id);
-    const DECK_DEFAULT = ['today', 'todo', 'smoke'];
+    const DECK_DEFAULT = ['calendar', 'today', 'todo', 'smoke'];
     const DECK = { today: 0, tabsHtml: '', menuFor: '', menuTop: 0 };
     function deckKind(id) { return DECK_KINDS.find(k => k.id === id); }
     // 读不到（没写过 / 被改成了别的格式）回 null，调用方据此回落到默认值；写过 none 则是一个空列表。
@@ -4326,6 +4347,7 @@
       if (!order.length) { closeDeckMenu(); return; }
       // 正在改某一条待办时不重绘它：搜索框每敲一个字都会走到这里，不能把编辑到一半的输入框冲掉。
       if (order.includes('todo')) { if (!TODO.editing) renderTodos(); }
+      if (order.includes('calendar')) renderCalendar();
       if (order.includes('today')) renderToday();
       if (order.includes('smoke')) renderSmoke();
       renderDeckTabs(order, open);
@@ -4343,9 +4365,13 @@
         sum.hidden = !show;
       }
     }
-    // 标签条（窄屏 / 手机）：每个组件一枚标签，带一句要紧的话（今天几号、几项待办、戒烟几天），不展开也看得到。
+    // 标签条（窄屏 / 手机）：每个组件一枚标签，带一句要紧的话（下一个节日、今天几号、几项待办、戒烟几天），不展开也看得到。
     // 内容没变就不重写：重写会把刚点过的那枚标签上的焦点丢掉。
     function deckSummary(id) {
+      if (id === 'calendar') {
+        const next = upcomingFestivals(DECK.today, 1)[0];
+        return !next ? '' : next.in ? `${next.name} ${next.in} 天` : `今天 ${next.name}`;
+      }
       if (id === 'today') {
         const t = dayOf(DECK.today), place = weatherPlace(), w = !deckLocked() && place && WEATHER.key === placeKey(place) && WEATHER.data;
         return `${t.m}月${t.d}日` + (w ? ` ${tempText(w.now.temp)} ${wmoInfo(w.now.code).text}` : '');
@@ -4608,14 +4634,14 @@
       window.addEventListener('pointercancel', onDeckSortCancel);
     });
 
-    // ===== 日期、农历与节日（「今日」用）=====
+    // ===== 首页组件：日历（日期、农历与节日的算法「今日」也用）=====
     // 全部在浏览器里现算，不请求任何外部服务：
     //  - 公历固定节日、母亲节 / 父亲节（第几个周日）、清明（节气公式）直接算；
     //  - 农历（春节 / 元宵 / 端午 / 七夕 / 中秋 / 重阳 / 腊八 / 除夕）查 LUNAR_INFO 这张 1900–2100 年的月历表，范围之外不显示农历。
     //    不用浏览器自带的 Intl 农历（chinese calendar）：它是按天文算法现算的，朔（初一）贴近午夜的月份会差一天——
     //    比如把 2027 年春节算成 2 月 7 日（实际是 2 月 6 日），各家浏览器的版本还不一样；
     //  - 「哪几天放假、哪几个周末调休上班」是国务院办公厅每年 11 月前后公布的，算不出来：页面内置已知年份（HOLIDAY_PLANS），
-    //    新一年的通知出来后，管理员点「今日」底部的「同步放假安排」，由服务端去中国政府网取、自检、预览后保存
+    //    新一年的通知出来后，管理员点日历底部的「同步放假安排」，由服务端去中国政府网取、自检、预览后保存
     //    （STATE.holidays，同一年以同步来的为准）。两边都没有的年份节日照常显示，只是格子上不标「休 / 班」。
     const HOLIDAY_PLANS = {
       // 国办发明电〔2025〕7 号：国务院办公厅关于 2026 年部分节假日安排的通知
@@ -4633,8 +4659,9 @@
     const LUNAR_DAYS = ['初一', '初二', '初三', '初四', '初五', '初六', '初七', '初八', '初九', '初十', '十一', '十二', '十三', '十四', '十五',
       '十六', '十七', '十八', '十九', '二十', '廿一', '廿二', '廿三', '廿四', '廿五', '廿六', '廿七', '廿八', '廿九', '三十'];
     const CAL_WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
-    // now 可以在测试里换掉；plan 是合并好的放假安排（holidayPlan 缓存）。
-    const CAL = { now: () => new Date(), plan: null };
+    const CAL_HEAD = ['一', '二', '三', '四', '五', '六', '日'];   // 周一起头
+    // now 可以在测试里换掉；view 是正在看的月份，picked 是点选的那一天（0 = 跟着今天走），plan 是合并好的放假安排（holidayPlan 缓存）。
+    const CAL = { now: () => new Date(), y: 0, m: 0, picked: 0, sig: '', plan: null };
     const NO_SYNCED_PLANS = Object.freeze({});
     const LUNAR = { starts: null, cache: new Map() };
 
@@ -4651,6 +4678,7 @@
       return m ? { y: Number(m[1]), m: Number(m[2]), d: Number(m[3]) } : null;
     }
     function todayNum() { const t = CAL.now(); return dayNum(t.getFullYear(), t.getMonth() + 1, t.getDate()); }
+    function monthLength(y, m) { return new Date(Date.UTC(y, m, 0)).getUTCDate(); }
 
     // 每年一个数：低 4 位 = 闰几月（0 不闰）；第 16 位 = 闰月大小（1 = 30 天）；中间 12 位从高到低 = 正月到腊月的大小（1 = 30 天）。
     // 起点是 1900-01-31（庚子年正月初一）。数据与香港天文台的公历农历对照一致（逐日核对过 1900–2100 共 73384 天）。
@@ -4773,17 +4801,132 @@
       const span = holidayPlan().off.get(f.n), names = span ? span.name.split('、') : [];
       return span && (names.includes(f.name) || (f.name === '除夕' && names.includes('春节'))) ? span : null;
     }
-    // ===== 今日：同步放假安排 =====
+    function calDayText(n, today) {
+      const t = dayOf(n), lu = lunarOf(n), plan = holidayPlan(), parts = [`${t.m}月${t.d}日 ${CAL_WEEKDAYS[t.w]}`];
+      if (lu) parts.push('农历' + lunarText(lu));
+      const fests = festivalsOf(n);
+      if (fests.length) parts.push(fests.join(' / '));
+      if (plan.off.has(n)) parts.push(`${plan.off.get(n).name}假期`);
+      else if (plan.work.has(n)) parts.push('调休上班');
+      parts.push(n === today ? '今天' : n > today ? `${n - today} 天后` : `${today - n} 天前`);
+      return parts.join(' · ');
+    }
+    // 卡片顶上那一块：今天过节 > 正在放假 > 下一个节日；下面再带两三个后面的节日，其中至少有一个是放假的。
+    function calNextHtml(today) {
+      const all = upcomingFestivals(today, 14), plan = holidayPlan();
+      if (!all.length) return '';
+      const head = all[0], inSpan = plan.off.get(today);
+      const dateText = (f) => { const t = dayOf(f.n); return `${t.m}月${t.d}日 ${CAL_WEEKDAYS[t.w]}`; };
+      const spanText = (s) => `放假 ${shortDay(s.from)}–${shortDay(s.to)} 共 ${s.to - s.from + 1} 天`;
+      let label, name, sub, count, unit, target;
+      if (head.in === 0) {
+        const span = festivalSpan(head);
+        [label, name, target] = ['今天', head.name, head.n];
+        sub = span ? `${spanText(span)} · 第 ${today - span.from + 1} 天` : dateText(head);
+        [count, unit] = ['', ''];
+      } else if (inSpan) {
+        [label, name, target] = ['放假中', `${inSpan.name}假期`, today];
+        sub = `${shortDay(inSpan.from)}–${shortDay(inSpan.to)} · 第 ${today - inSpan.from + 1} 天，共 ${inSpan.to - inSpan.from + 1} 天`;
+        [count, unit] = [String(inSpan.to - today), inSpan.to === today ? '最后一天' : '天后收假'];
+        if (inSpan.to === today) count = '';
+      } else {
+        const span = festivalSpan(head);
+        [label, name, target] = ['下一个节日', head.name, head.n];
+        sub = dateText(head) + (span ? ` · ${spanText(span)}` : '');
+        [count, unit] = [String(head.in), '天后'];
+      }
+      const rest = all.filter(f => f.in > 0 && (label === '放假中' || f !== head));
+      const more = rest.slice(0, 3);
+      const shownOff = (label === '下一个节日' && head.off) || more.some(f => f.off);
+      const nextOff = rest.find(f => f.off);
+      if (!shownOff && nextOff) more.splice(-1, 1, nextOff);
+      return `<button type="button" class="cal-next-main" data-cal-goto="${target}" title="在月历里看这一天">
+          <span class="cal-next-text"><span class="cal-next-label">${label}</span><strong class="cal-next-name">${escapeHtml(name)}</strong><span class="cal-next-sub">${escapeHtml(sub)}</span></span>
+          ${count || unit ? `<span class="cal-next-count">${count ? `<b>${count}</b>` : ''}<span>${unit}</span></span>` : ''}
+        </button>
+        ${more.length ? `<div class="cal-next-more">${more.map(f => `<button type="button" class="cal-chip${f.off ? ' is-off' : ''}" data-cal-goto="${f.n}" title="${escapeHtml(dateText(f))}${f.off ? ' · 法定节假日' : ''}">${escapeHtml(f.name)}<b>${f.in} 天</b></button>`).join('')}</div>` : ''}`;
+    }
+    function renderCalendar() {
+      const today = todayNum(), t = dayOf(today);
+      if (!CAL.y) { CAL.y = t.y; CAL.m = t.m; }
+      const picked = CAL.picked || today, plan = holidayPlan();
+      const sig = [today, CAL.y, CAL.m, picked, plan.rev, canEdit()].join('|');
+      if (sig === CAL.sig) return;   // 搜索框每敲一个字都会走到这里：没变就不重写，键盘焦点也就不会丢
+      CAL.sig = sig;
+      renderCalPlan(t.y);
+      $('deckCalendarMeta').textContent = `${t.m}月${t.d}日 ${CAL_WEEKDAYS[t.w]}` + (plan.work.has(today) ? ' · 调休上班' : plan.off.has(today) ? ' · 放假' : '');
+      $('calNext').innerHTML = calNextHtml(today);
+      $('calMonth').textContent = `${CAL.y}年${CAL.m}月`;
+      $('calToday').hidden = CAL.y === t.y && CAL.m === t.m && picked === today;
+      // 周一起头：补上月尾、下月头，凑成整周。
+      const first = dayNum(CAL.y, CAL.m, 1), lead = (dayOf(first).w + 6) % 7;
+      const cells = Math.ceil((lead + monthLength(CAL.y, CAL.m)) / 7) * 7;
+      let html = CAL_HEAD.map((w, k) => `<span class="cal-head${k > 4 ? ' is-weekend' : ''}" aria-hidden="true">${w}</span>`).join('');
+      for (let k = 0; k < cells; k++) {
+        const n = first - lead + k, c = dayOf(n), lu = lunarOf(n), fests = festivalsOf(n);
+        const state = plan.off.has(n) ? 'off' : plan.work.has(n) ? 'work' : '';
+        const sub = fests[0] || (lu ? (lu.d === 1 ? (lu.leap ? '闰' : '') + LUNAR_MONTHS[lu.m - 1] : LUNAR_DAYS[lu.d - 1]) : '');
+        const cls = ['cal-day', c.m !== CAL.m ? 'is-other' : '', n === today ? 'is-today' : '', n === picked ? 'is-picked' : '',
+          fests.length ? 'is-fest' : '', state ? 'is-' + state : '', (c.w === 0 || c.w === 6) && state !== 'work' ? 'is-weekend' : ''].filter(Boolean).join(' ');
+        html += `<button type="button" class="${cls}" data-cal-day="${n}" tabindex="${n === picked ? 0 : -1}" aria-pressed="${n === picked}" aria-label="${escapeHtml(calDayText(n, today))}">
+          <span class="cal-num">${c.d}</span><span class="cal-sub">${escapeHtml(sub)}</span>${state ? `<i class="cal-badge" aria-hidden="true">${state === 'off' ? '休' : '班'}</i>` : ''}</button>`;
+      }
+      $('calGrid').innerHTML = html;
+      $('calDetail').textContent = calDayText(picked, today);
+    }
+    // 点选某一天：月历翻到它所在的月份；focus = 键盘操作，画完把焦点放回那一格。
+    function pickCalDay(n, focus) {
+      const t = dayOf(n);
+      if (t.y < 1901 || t.y > 2100) return;
+      CAL.picked = n === todayNum() ? 0 : n;
+      CAL.y = t.y; CAL.m = t.m;
+      renderCalendar();
+      const cell = focus && $('calGrid').querySelector(`[data-cal-day="${n}"]`);
+      if (cell) cell.focus();
+    }
+    function shiftCalMonth(dir) {
+      const m = CAL.m + dir;
+      const y = CAL.y + (m < 1 ? -1 : m > 12 ? 1 : 0);
+      if (y < 1901 || y > 2100) return;
+      CAL.y = y; CAL.m = (m + 11) % 12 + 1;
+      renderCalendar();
+    }
+    $('calPrev').addEventListener('click', () => shiftCalMonth(-1));
+    $('calNextMonth').addEventListener('click', () => shiftCalMonth(1));
+    $('calToday').addEventListener('click', () => pickCalDay(todayNum(), true));
+    $('calNext').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-cal-goto]');
+      if (btn) pickCalDay(Number(btn.dataset.calGoto));
+    });
+    $('calGrid').addEventListener('click', (e) => {
+      const cell = e.target.closest('[data-cal-day]');
+      if (cell) pickCalDay(Number(cell.dataset.calDay), true);
+    });
+    // 月历里的键盘：方向键按天 / 按周走，Home / End 到周一 / 周日，PageUp / PageDown 翻月。整张月历只占一个 Tab 停靠点。
+    $('calGrid').addEventListener('keydown', (e) => {
+      const cell = e.target.closest('[data-cal-day]');
+      if (!cell || e.ctrlKey || e.metaKey || e.altKey) return;
+      const n = Number(cell.dataset.calDay), t = dayOf(n), mon = (t.w + 6) % 7;
+      const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7, Home: -mon, End: 6 - mon }[e.key];
+      let to = step === undefined ? null : n + step;
+      if (e.key === 'PageUp' || e.key === 'PageDown') {
+        const dir = e.key === 'PageUp' ? -1 : 1, m = t.m + dir, y = t.y + (m < 1 ? -1 : m > 12 ? 1 : 0), mm = (m + 11) % 12 + 1;
+        to = dayNum(y, mm, Math.min(t.d, monthLength(y, mm)));
+      }
+      if (to === null) return;
+      e.preventDefault();
+      pickCalDay(to, true);
+    });
+    // ===== 日历：同步放假安排 =====
     // 浏览器不直连中国政府网（跨域会被拦，页面 CSP 也只许连本站）：由服务端按白名单去取、解析、逐条自检，
     // 这里只展示预览——哪一年、哪篇通知（链接回原文）、放哪几天、和日历里现在的一不一样——点「保存」才写入。
     // 抓回来的原文从不进页面：页面里只有服务端校验过的日期和七个固定的节日名，渲染时照样全部转义。
     const HSYNC = { busy: '', open: false, result: null, error: '', canPaste: false, url: '' };
-    // 只给管理员；今年和明年都收录了就不占地方（正在同步时留着入口）。
     function renderCalPlan(year) {
-      const years = holidayPlan().years;
-      const show = STATE_LOADED && canEdit() && (HSYNC.open || !years[year] || !years[year + 1]);
+      const show = STATE_LOADED && canEdit();
       $('calPlan').hidden = !show;
       if (!show) { HSYNC.open = false; $('calSync').hidden = true; return; }
+      const years = holidayPlan().years;
       $('calPlanText').textContent = '放假安排：' + [year, year + 1].map(y => `${y} 年${years[y] ? '已收录' : '未收录'}`).join(' · ');
     }
     function holidaySummary(p) {
@@ -4869,6 +5012,7 @@
       STATE.holidays = data.holidays;
       Object.assign(HSYNC, { open: false, result: null, error: '' });
       renderCalSync();
+      renderCalendar();
       TODAY.sig = '';
       renderToday();
       const changed = Array.isArray(data.changed) ? data.changed : [];
@@ -5080,10 +5224,9 @@
       const current = !!(WEATHER.data && WEATHER.key === placeKey(place));
       if (!locked && !broken && place && !current && !WEATHER.loading && !WEATHER.error) maybeLoadWeather();
       const sig = JSON.stringify([today, Math.floor(yp.pct), holidayPlan().rev, locked, broken, place, current ? WEATHER.at : 0,
-        WEATHER.loading, WEATHER.error, WEATHER.formOpen, canEdit(), HSYNC.open]);
+        WEATHER.loading, WEATHER.error, WEATHER.formOpen, canEdit()]);
       if (sig === TODAY.sig) return;   // 搜索框每敲一个字都会走到这里：没变就不重写
       TODAY.sig = sig;
-      renderCalPlan(t.y);
       const edit = $('weatherEdit');
       edit.hidden = locked || !!broken || !canEdit() || !place;
       edit.setAttribute('aria-expanded', String(WEATHER.formOpen));
@@ -7894,6 +8037,7 @@
       { keys: ['Alt', '↑/↓'], desc: '焦点在首页某条待办上时，调整它的顺序；修改待办时 Enter 保存、Esc 取消' },
       { keys: ['↑/↓'], desc: '焦点在待办行首的排序把手上时：直接上下挪；Home / End 移到最前 / 最后，Enter 打开排序菜单' },
       { keys: ['←/→'], desc: '「编辑首页」时焦点在图标上：在分组内前后挪动；Enter 打开图标菜单，Delete 从首页移除，Esc 退出编辑' },
+      { keys: ['←/→', '↑/↓'], desc: '焦点在首页月历里：按天 / 按周走；Home / End 到周一 / 周日，PageUp / PageDown 翻月' },
       { keys: ['↑/↓', '←/→'], desc: '焦点在戒烟热力图里：上 / 下 = 前后一天，左 / 右 = 前后一周；回车或空格记上 / 撤回那一天' },
       { keys: ['↑/↓'], desc: '「首页组件」弹窗里焦点在排序把手上时：调整组件的先后' },
       { keys: ['Esc'], desc: '关闭弹窗；或清空当前搜索框' },
@@ -8083,7 +8227,7 @@
       add(edit && !locked && (STATE.bookmarks || []).some(b => enabledFields(b).length), '刷新看板数据', '站点看板 · 重新取余额与到期', 'pulse', 'refresh 刷新 shuaxin', () => { lib('monitor')(); $('refreshAllBm').click(); });
       add(true, light ? '切换到深色' : '切换到浅色', '外观 · 主题', light ? 'moon' : 'sun', 'theme dark light 主题 暗色 夜间 白天 深色 浅色 zhuti', () => setTheme(light ? 'dark' : 'light'));
       add(true, '外观…', '壁纸、遮罩与导航', 'image', 'appearance wallpaper 壁纸 遮罩 侧栏 bizhi', openHomeLook);
-      add(!locked, '首页组件…', '今日、待办、戒烟打卡', 'widgets', 'widgets deck 今日 日历 天气 待办 戒烟 打卡 zujian', openDeckModal);
+      add(!locked, '首页组件…', '日历、今日、待办、戒烟打卡', 'widgets', 'widgets deck 今日 日历 天气 待办 戒烟 打卡 zujian', openDeckModal);
       add(true, '键盘快捷键', '帮助', 'book', 'keyboard shortcuts keys 快捷键 帮助 help', openKeysModal);
       return cmds;
     }
@@ -8575,7 +8719,7 @@
       $('heroGreeting').textContent = greetingFor(now.getHours());
       $('heroDate').textContent = `${now.getMonth() + 1}月${now.getDate()}日`;
       $('heroWeekday').textContent = WEEKDAYS[now.getDay()];
-      deckTick();   // 过了零点，今日 / 戒烟打卡跟着换一天
+      deckTick();   // 过了零点，日历 / 今日 / 戒烟打卡跟着换一天
       refreshAgo();   // 「3 分钟前」这类相对时间跟着走
       routeTick();   // 监控页开着时顺手刷新 home-vps 线路卡（回到页面时也走这里）
     }

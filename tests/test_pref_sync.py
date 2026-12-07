@@ -88,7 +88,7 @@ class PrefSyncScriptTest(DeckScriptCase):
             assert.equal(localPref('bh_theme'), 'light');
             assert.deepEqual(__THEMES, ['dark', 'light']);                   // 先按本机画，数据到了不用刷新就换过来（桩不记 data-theme，记下设的值）
             assert.equal(localPref('bh_home_deck'), 'calendar.weather');
-            assert.deepEqual(shown(), ['today', 'smoke']);                   // 旧版的日历 + 天气并成「今日」，补上戒烟打卡
+            assert.deepEqual(shown(), ['calendar', 'today', 'smoke']);       // 旧版的日历照旧，天气并成「今日」，补上戒烟打卡
             assert.equal(currentEngine().id, 'bing');
             assert.deepEqual(__SENT, []);                                    // 和服务器一致：什么都不用发
         """, server={"bh_theme": "light", "bh_home_deck": "calendar.weather", "bh_engine": "bing"},

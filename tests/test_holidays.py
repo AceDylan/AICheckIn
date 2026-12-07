@@ -296,7 +296,7 @@ class HolidayApiTest(StoreIsolationMixin, unittest.TestCase):
 
 
 class HolidayScriptTest(DeckScriptCase):
-    """页面脚本：同步来的年份并进「今日」的节假日；预览、保存、失败的样子；访客看不到入口。"""
+    """页面脚本：同步来的年份并进日历和「今日」；预览、保存、失败的样子；访客看不到入口。"""
     PLAN_2027 = {
         "year": 2027,
         "off": [["元旦", "2027-01-01", "2027-01-03"], ["春节", "2027-02-05", "2027-02-12"], ["清明节", "2027-04-03", "2027-04-05"],
@@ -317,11 +317,12 @@ class HolidayScriptTest(DeckScriptCase):
             assert.ok(plan.off.has(dayNum(2025, 10, 6)));
             // 合并放假：中秋节当天照样认得出它的假期
             assert.equal(festivalSpan({ name: '中秋节', n: dayNum(2025, 10, 6) }).name, '国庆节、中秋节');
-            assert.equal($('calPlan').hidden, true);                           // 今年、明年都收录了：入口收起来
+            pickCalDay(dayNum(2027, 2, 20));
+            assert.ok($('calDetail').textContent.includes('调休上班'));
+            assert.equal($('calPlan').hidden, false);
+            assert.equal($('calPlanText').textContent, '放假安排：2026 年已收录 · 2027 年已收录');
             CAL.now = () => new Date(2027, 1, 20, 9); renderDeck();
-            assert.ok($('todayStrip').innerHTML.includes('今天调休上班'));      // 同步来的调休上班日进了「今日」
-            assert.equal($('calPlan').hidden, false);                          // 到了 2027 年，2028 年还没有：入口回来
-            assert.equal($('calPlanText').textContent, '放假安排：2027 年已收录 · 2028 年未收录');
+            assert.ok($('todayStrip').innerHTML.includes('今天调休上班'));      // 「今日」也认得同步来的调休上班日
             // 换了一份 STATE（重新加载后）才重算；同一份不重算。
             assert.equal(holidayPlan(), plan);
             STATE.holidays = { plans: {} };
@@ -362,7 +363,7 @@ class HolidayScriptTest(DeckScriptCase):
             assert.deepEqual(sent.shift(), ['/api/holidays/apply', 'POST', JSON.stringify({ token: 't1', url: '' })]);
             assert.equal($('calSync').hidden, true);
             assert.ok(holidayPlan().off.has(dayNum(2027, 2, 6)));
-            assert.equal($('calPlan').hidden, true);                           // 两年都齐了：入口收起来
+            assert.equal($('calPlanText').textContent, '放假安排：2026 年已收录 · 2027 年已收录');
         """, responses={
             "/api/holidays/check": preview, "/api/holidays/apply": applied})
 

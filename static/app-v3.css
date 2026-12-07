@@ -2027,7 +2027,7 @@ label.set-row { cursor: pointer; }
 }
 
 /* ==========================================================================
-   首页组件（今日 / 待办 / 戒烟打卡）
+   首页组件（日历 / 今日 / 待办 / 戒烟打卡）
    和监控小组件同一种卡片（实底 + 细边，不开毛玻璃）。起始页的第一件事是点开网站，组件不该把图标挤到折叠线以下：
    - 窄屏 / 手机：组件收成一行标签（每枚标签带一句要紧的话），点哪个展开哪个，同一时间只展开一张；
    - 宽屏：挪到图标右侧一列并吸顶，各卡片可以单独收起；这一列比窗口还高时自己滚动。
@@ -2037,7 +2037,7 @@ label.set-row { cursor: pointer; }
 .home-body { --deck-col: 300px; display: flex; flex-direction: column; gap: 26px; margin-top: clamp(24px, 4.5vh, 44px); }
 .home-main { min-width: 0; }
 .home-deck { width: min(100%, 560px); min-width: 0; margin-inline: auto; }
-.home-deck[hidden], .deck-card[hidden], .deck-state[hidden], .weather-form[hidden], .smoke-box[hidden] { display: none; }
+.home-deck[hidden], .deck-card[hidden], .deck-state[hidden], .weather-form[hidden], .smoke-box[hidden], .cal-today[hidden] { display: none; }
 /* 标签条：放得下就居中，放不下横向滑动（首尾的 auto 外边距在溢出时自动归零，不会把第一枚标签裁到屏幕外）。 */
 .deck-tabs { display: flex; gap: 8px; margin: -3px; padding: 3px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .deck-tabs::-webkit-scrollbar { display: none; }
@@ -2058,7 +2058,7 @@ label.set-row { cursor: pointer; }
 .deck-tab.active .deck-tab-meta { color: inherit; opacity: .7; }
 .deck-tab.is-manage { justify-content: center; width: 36px; padding: 0; border-style: dashed; }
 .deck-tab.is-manage .ic { color: var(--text-3); }
-.deck-tab:focus-visible, .deck-icon-btn:focus-visible, .deck-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.deck-tab:focus-visible, .deck-icon-btn:focus-visible, .deck-link:focus-visible, .cal-next-main:focus-visible, .cal-chip:focus-visible, .cal-today:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .deck-cards { display: flex; flex-direction: column; }
 .deck-card {
   padding: 16px; border: 1px solid var(--border); border-radius: 20px; background: var(--surface);
@@ -2084,6 +2084,51 @@ label.set-row { cursor: pointer; }
 .deck-body > .deck-state:first-child { margin-top: 0; }
 .deck-link { padding: 2px 0; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 12px; font-weight: 520; cursor: pointer; }
 .deck-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+
+/* ---------- 日历 ---------- */
+.cal-next-main { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border: 0; border-radius: 14px; background: var(--surface-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; box-shadow: inset 0 0 0 1px var(--border); transition: background-color .14s var(--ease); }
+.cal-next-main:hover { background: var(--surface-hover); }
+.cal-next-text { display: flex; flex: 1; flex-direction: column; gap: 1px; min-width: 0; }
+.cal-next-label { color: var(--text-2); font-size: 12px; font-weight: 520; letter-spacing: .02em; }
+.cal-next-name { font-size: 17px; font-weight: 620; line-height: 1.25; letter-spacing: .01em; }
+.cal-next-sub { color: var(--text-2); font-size: 12px; overflow-wrap: anywhere; }
+.cal-next-count { display: flex; flex: 0 0 auto; align-items: baseline; gap: 3px; color: var(--text-2); font-size: 12px; font-weight: 520; }
+.cal-next-count b { font-size: 30px; font-weight: 620; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.cal-next-more { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+.cal-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 0 8px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text-2); font: inherit; font-size: 11.5px; font-weight: 520; cursor: pointer; transition: background .14s ease, color .14s ease; }
+.cal-chip:hover { background: var(--surface-hover); color: var(--text); }
+.cal-chip b { color: var(--text); font-weight: 580; font-variant-numeric: tabular-nums; }
+.cal-chip.is-off::before { content: "休"; color: var(--success); font-size: 11px; font-weight: 620; }
+.cal-bar { display: flex; align-items: center; gap: 2px; margin-top: 12px; }
+.cal-month { flex: 1; min-width: 0; padding-left: 4px; font-size: 13px; font-weight: 580; font-variant-numeric: tabular-nums; }
+.cal-today { margin-right: 4px; padding: 3px 9px; border: 0; border-radius: 7px; background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 12px; font-weight: 520; cursor: pointer; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; margin-top: 4px; }
+.cal-head { padding: 4px 0; color: var(--text-3); font-size: 11px; font-weight: 520; text-align: center; }
+.cal-head.is-weekend { color: var(--text-2); }
+.cal-day {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 0; min-height: 40px; padding: 3px 0;
+  border: 0; border-radius: 9px; background: transparent; color: var(--text); font: inherit; cursor: pointer; transition: background .12s ease;
+}
+.cal-num { font-size: 13px; font-weight: 520; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.cal-sub { max-width: 100%; overflow: hidden; color: var(--text-3); font-size: 11px; line-height: 1.15; white-space: nowrap; }
+.cal-badge { position: absolute; top: 3px; right: 4px; font-size: 9px; font-style: normal; font-weight: 620; line-height: 1; }
+.cal-day:hover { background: var(--surface-hover); }
+.cal-day.is-other { opacity: .4; }
+.cal-day.is-fest .cal-sub { color: var(--accent); font-weight: 520; }
+.cal-day.is-off { background: color-mix(in srgb, var(--success) 13%, transparent); }
+.cal-day.is-off .cal-badge { color: var(--success); }
+.cal-day.is-work { background: var(--warning-soft); }
+.cal-day.is-work .cal-badge { color: var(--warning); }
+/* 调休上班那一格铺了琥珀底：农历小字用 --text-3 只有 4.2:1，提一档；浅色下「班」字也压深一点（9px）。 */
+.cal-day.is-work .cal-sub { color: var(--text-2); }
+html[data-theme="light"]:not(.wall-on) .cal-day.is-work:not(.is-picked) .cal-badge { color: color-mix(in srgb, var(--warning) 80%, #000); }
+.cal-day.is-today { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.cal-day.is-today .cal-num { color: var(--accent); }
+.cal-day.is-picked, .cal-day.is-picked:hover { background: var(--accent-strong); box-shadow: none; color: var(--accent-ink); }
+.cal-day.is-picked .cal-num, .cal-day.is-picked .cal-sub, .cal-day.is-picked .cal-badge { color: inherit; }
+.cal-day:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cal-detail { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); color: var(--text-2); font-size: 12px; line-height: 1.5; }
+@media (forced-colors: active) { .cal-day.is-picked { outline: 2px solid Highlight; } .cal-day.is-today { outline: 1px solid CanvasText; } }
 
 /* ---------- 今日 ---------- */
 /* 第一行日期最醒目；下面一排小签（天气 / 节日 / 今年过去多少）自己换行，窄到手机宽也不横向溢出。 */
@@ -2170,7 +2215,8 @@ html[data-theme="light"]:not(.wall-on) .smoke-check:not(.is-done) { color: #ffff
 .smoke-check.is-pop { animation: smoke-press .4s ease both; }
 @media (prefers-reduced-motion: reduce) { .smoke-cell.is-pop, .smoke-check.is-pop { animation: none; } .smoke-goal-bar i { transition: none; } }
 /* 触屏按指针判断、不按宽度：折叠屏内屏 771px 宽也是手指点。 */
-@media (pointer: coarse) { .smoke-check { min-height: 46px; } .today-chip { min-height: 32px; } }
+/* 触屏（含 771px 宽的折叠屏内屏）：按钮、日期格子够手指点。 */
+@media (pointer: coarse) { .smoke-check { min-height: 46px; } .today-chip, .cal-chip { min-height: 32px; } .cal-day { min-height: 44px; } }
 @media (forced-colors: active) { .smoke-cell { border: 1px solid CanvasText; } .smoke-cell[aria-pressed="true"] { background: Highlight; } }
 
 /* 放假安排同步（管理员；今年和明年都收录了就收起来） */
@@ -2288,11 +2334,13 @@ html[data-theme="light"]:not(.wall-on) .smoke-check:not(.is-done) { color: #ffff
   .deck-tab.is-manage { width: 40px; }
   .deck-icon-btn { flex-basis: 32px; width: 32px; height: 32px; }
   .today-chip { font-size: 13px; }
+  .cal-num { font-size: 14px; }
+  .cal-chip { font-size: 13px; }
   .memo-text { font-size: 16px; }   /* 16px：iOS 聚焦输入框时不自动放大页面 */
   .deck-pick { padding-right: 10px; }
   .deck-pick .deck-pick-grip { flex-basis: 28px; width: 28px; height: 36px; margin: 0; opacity: .7; }
 }
-@media (prefers-reduced-motion: reduce) { .deck-tab, .deck-fold .ic, .today-chip, .smoke-check, .deck-pick { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .deck-tab, .deck-fold .ic, .cal-day, .cal-next-main, .today-chip, .smoke-check, .deck-pick { transition: none; } }
 
 /* ==========================================================================
    首页待办（首页组件里的一张卡片：卡片外观、标题行、收起都在上面的「首页组件」里）
@@ -2622,12 +2670,12 @@ html[data-theme="light"]:not(.wall-on) .route-region { border-color: var(--borde
 /* 按压反馈：可按的小控件按下时缩到 97%。用独立的 scale 属性，不覆盖各自已有的 transform（悬停上浮、旋转箭头…）。
    整行网址、整张卡片这类大块不缩——大面积一缩像整片在晃。 */
 :is(.btn, .icon-btn, .chip, .deck-tab, .tab, .segmented button, .home-view-toggle button, .mode-toggle button,
-    .home-engine-btn, .home-tools-toggle, .smoke-check, .alert-chip, .lock-pill, .omni-trigger) {
+    .home-engine-btn, .home-tools-toggle, .smoke-check, .cal-chip, .alert-chip, .lock-pill, .omni-trigger) {
   transition: background-color .15s var(--ease), border-color .15s var(--ease), color .15s var(--ease),
               box-shadow .15s var(--ease), opacity .15s var(--ease), filter .15s var(--ease), scale .16s var(--ease);
 }
 :is(.btn, .icon-btn, .chip, .deck-tab, .tab, .segmented button, .home-view-toggle button, .mode-toggle button,
-    .home-engine-btn, .home-tools-toggle, .smoke-check, .alert-chip, .lock-pill, .omni-trigger):active:not(:disabled) { scale: .97; }
+    .home-engine-btn, .home-tools-toggle, .smoke-check, .cal-chip, .alert-chip, .lock-pill, .omni-trigger):active:not(:disabled) { scale: .97; }
 .tile-link:active .tile-avatar { scale: .95; }
 @media (prefers-reduced-motion: reduce) { :is(.btn, .icon-btn, .chip, .deck-tab, .tab, .tile-link .tile-avatar):active { scale: 1; } }
 

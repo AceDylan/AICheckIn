@@ -253,7 +253,7 @@ class TodoRenderTest(unittest.TestCase):
         self.run_js("""
             globalThis.matchMedia = () => ({ matches: true, addEventListener() {} });      // 宽屏：右侧一列
             assert.equal(legacyTodoPref(), 'off');
-            assert.deepEqual(deckOrder(), ['today', 'smoke']);
+            assert.deepEqual(deckOrder(), ['calendar', 'today', 'smoke']);
             assert.equal($('homeTodo').hidden, true);
             assert.equal($('deckToday').hidden, false);
             setCookie('bh_home_todo=closed'); renderDeck();
@@ -262,7 +262,7 @@ class TodoRenderTest(unittest.TestCase):
             assert.ok(!$('deckToday').classList.contains('is-folded'));
             setCookie('bh_home_todo=<script>'); renderDeck();      // 白名单之外的值一律当没设
             assert.equal(legacyTodoPref(), '');
-            assert.deepEqual(deckOrder(), ['today', 'todo', 'smoke']);
+            assert.deepEqual(deckOrder(), ['calendar', 'today', 'todo', 'smoke']);
             assert.ok(!$('homeTodo').classList.contains('is-folded'));
             // 新 Cookie 写过之后，旧 Cookie 不再作数。
             setCookie('bh_home_todo=off; bh_home_deck=todo; bh_home_deck_fold=none'); renderDeck();

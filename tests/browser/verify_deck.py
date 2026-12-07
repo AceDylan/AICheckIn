@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""首页组件的真实浏览器验证：桌面右侧一列 / 手机与折叠屏标签条、添加移除排序、今日一行、戒烟打卡、访客视角。"""
+"""首页组件的真实浏览器验证：桌面右侧一列 / 手机与折叠屏标签条、添加移除排序、日历与放假同步、今日一行、戒烟打卡、访客视角。"""
 import datetime
 
 from verify import *   # noqa: F401,F403  复用 check / main / reset / new_context
@@ -45,11 +45,34 @@ def desktop(b):
         api("/api/deck/smoke", "PUT", {"date": shanghai_today(day), "done": True})
 
     ctx, page = new_page(b, {"width": 1440, "height": 900})
-    check("desktop: default cards are today + todo + smoke in a side column", visible_cards(page) == ["today", "todo", "smoke"], visible_cards(page))
+    check("desktop: default cards are calendar + today + todo + smoke in a side column", visible_cards(page) == ["calendar", "today", "todo", "smoke"], visible_cards(page))
     geo = page.evaluate("""() => { const d = document.getElementById('homeDeck').getBoundingClientRect(), m = document.querySelector('.home-main').getBoundingClientRect();
         return { deckLeft: d.left, mainRight: m.right, tabs: getComputedStyle(document.getElementById('deckTabs')).display, pos: getComputedStyle(document.getElementById('homeDeck')).position }; }""")
     check("desktop: deck sits to the right of the icons, sticky, tab strip hidden", geo["deckLeft"] >= geo["mainRight"] and geo["tabs"] == "none" and geo["pos"] == "sticky", geo)
     check("desktop: no horizontal overflow", page.evaluate("() => document.documentElement.scrollWidth <= 1440"))
+
+    # 日历：下一个节日、翻月、选日子、键盘、回到今天；管理员能看到「同步放假安排」
+    head = page.inner_text("#calNext")
+    check("calendar: shows a next-festival headline with a day count", ("下一个节日" in head or "今天" in head or "放假中" in head) and len(head) > 6, head)
+    month = page.inner_text("#calMonth")
+    page.click("#calNextMonth")
+    check("calendar: next month button changes the month", page.inner_text("#calMonth") != month)
+    check("calendar: 'back to today' appears off the current month", page.is_visible("#calToday"))
+    cells = page.locator("#calGrid .cal-day:not(.is-other)")
+    cells.nth(9).click()
+    picked = page.evaluate("() => document.querySelector('#calGrid .is-picked').dataset.calDay")
+    check("calendar: clicking a day picks it and keeps focus on it", page.evaluate("() => document.activeElement.classList.contains('is-picked')"))
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("ArrowDown")
+    moved = page.evaluate("() => document.activeElement.dataset.calDay")
+    check("calendar: arrow keys walk by day / week", int(moved) == int(picked) + 8, (picked, moved))
+    check("calendar: exactly one tab stop in the grid", page.evaluate("() => document.querySelectorAll('#calGrid [tabindex=\"0\"]').length") == 1)
+    check("calendar: detail line follows the picked day", "天后" in page.inner_text("#calDetail") or "天前" in page.inner_text("#calDetail"))
+    page.click("#calToday")
+    check("calendar: back to today", page.inner_text("#calMonth") == month and not page.is_visible("#calToday")
+          and page.evaluate("() => document.activeElement.classList.contains('is-today')"))
+    check("calendar: admin sees the holiday-plan sync entry", page.is_visible("#calPlanSync") and "放假安排" in page.inner_text("#calPlanText"))
+    page.evaluate("() => { document.activeElement.blur(); }")
 
     # 今日：日期 + 农历一行，下面一排小签（节日 / 今年）；没设城市时给「选个城市」
     strip = page.text_content("#todayStrip")
@@ -90,23 +113,23 @@ def desktop(b):
     check("smoke: focus stays in the heatmap after re-render", page.evaluate("() => !!document.activeElement.closest('#smokeMap')"))
     page.evaluate("() => { document.activeElement.blur(); }")
 
-    # 组件弹窗：三种；移除 / 加回、排序
+    # 组件弹窗：四种；移除 / 加回、排序
     page.click("#homeDeckBtn")
-    check("manager: modal lists the three kinds", page.locator("#deckPicker .deck-pick").count() == 3)
+    check("manager: modal lists the four kinds", page.locator("#deckPicker .deck-pick").count() == 4)
     page.locator('[data-deck-pick="smoke"] [data-deck-move="-1"]').click()
-    check("manager: arrow button moves a card up", visible_cards(page) == ["today", "smoke", "todo"], visible_cards(page))
+    check("manager: arrow button moves a card up", visible_cards(page) == ["calendar", "today", "smoke", "todo"], visible_cards(page))
     page.locator('[data-deck-pick="today"] .switch').click()
-    check("manager: switching off removes the card", visible_cards(page) == ["smoke", "todo"], visible_cards(page))
+    check("manager: switching off removes the card", visible_cards(page) == ["calendar", "smoke", "todo"], visible_cards(page))
     page.locator('[data-deck-pick="today"] .switch').click()
-    check("manager: switching on adds it at the end", visible_cards(page) == ["smoke", "todo", "today"], visible_cards(page))
+    check("manager: switching on adds it at the end", visible_cards(page) == ["calendar", "smoke", "todo", "today"], visible_cards(page))
     cookie = page.evaluate("() => document.cookie")
-    check("manager: order persisted in the cookie", "bh_home_deck=smoke.todo.today" in cookie, cookie)
+    check("manager: order persisted in the cookie", "bh_home_deck=calendar.smoke.todo.today" in cookie, cookie)
     page.click("#deckReset")
-    check("manager: reset brings back today + todo + smoke", visible_cards(page) == ["today", "todo", "smoke"], visible_cards(page))
+    check("manager: reset brings back calendar + today + todo + smoke", visible_cards(page) == ["calendar", "today", "todo", "smoke"], visible_cards(page))
     page.click("#deckModalClose")
 
     # 卡片菜单 + 收起
-    page.locator('#deckToday [data-deck-menu]').click()
+    page.locator('#deckCalendar [data-deck-menu]').click()
     check("card menu: 'move up' disabled on the first card", page.locator('#deckMenu [data-deck-act="up"]').is_disabled())
     page.keyboard.press("Escape")
     page.locator('#deckSmoke [data-deck-fold]').click()
@@ -114,7 +137,7 @@ def desktop(b):
     check("fold: folded smoke card still shows the streak", folded["body"] and folded["sum"] == "5 天", folded)
     page.locator('#deckSmoke [data-deck-fold]').click()
     page.fill("#homeSearch", "git")
-    check("search: typing in the home search leaves the deck alone", visible_cards(page) == ["today", "todo", "smoke"])
+    check("search: typing in the home search leaves the deck alone", visible_cards(page) == ["calendar", "today", "todo", "smoke"])
     page.fill("#homeSearch", "")
     check("desktop: no console errors", page.errors == [], page.errors)
     ctx.close()
@@ -127,9 +150,9 @@ def desktop(b):
     check("light theme: check button text is light on the green", ink in ("rgb(255, 255, 255)",) or "今天已打卡" in page.inner_text("#smokeCheckText"), ink)
     ctx.close()
 
-    # 旧版 Cookie：日历 / 天气 / 时间进度 → 今日，补上戒烟
+    # 旧版 Cookie：日历照旧，天气 / 时间进度 → 今日，补上戒烟
     ctx, page = new_page(b, {"width": 1440, "height": 900}, cookies={"bh_home_deck": "calendar.weather.progress.todo.days"})
-    check("migration: old layout becomes today + todo + smoke", visible_cards(page) == ["today", "todo", "smoke"], visible_cards(page))
+    check("migration: old layout keeps the calendar, folds the rest into today, gains smoke", visible_cards(page) == ["calendar", "today", "todo", "smoke"], visible_cards(page))
     ctx.close()
 
     ctx, page = new_page(b, {"width": 1200, "height": 850}, cookies={"bh_home_nav": "full"})
@@ -143,7 +166,7 @@ def phone(b):
     reset()
     for vw, vh, name in ((390, 844, "phone"), (771, 835, "fold")):
         ctx, page = new_page(b, {"width": vw, "height": vh}, mobile=True)
-        check(name + ": only the tab strip shows by default", visible_cards(page) == [] and page.locator("#deckTabs .deck-tab").count() == 4)
+        check(name + ": only the tab strip shows by default", visible_cards(page) == [] and page.locator("#deckTabs .deck-tab").count() == 5)
         check(name + ": no horizontal overflow", page.evaluate("() => document.documentElement.scrollWidth") <= vw)
         page.locator('[data-deck-tab="smoke"]').tap()
         check(name + ": tapping a tab opens that card only", visible_cards(page) == ["smoke"])
@@ -151,6 +174,11 @@ def phone(b):
             g = document.querySelector('#smokeMap .smoke-grid').getBoundingClientRect(); return { cardRight: c.right, gridRight: g.right, btnH: b.height }; }""")
         check(name + ": heatmap fits the card and the button is a real touch target", box["gridRight"] <= box["cardRight"] and box["btnH"] >= 44, box)
         page.screenshot(path=SHOTS + "/v-%s-smoke.png" % name)
+        page.locator('[data-deck-tab="calendar"]').tap()
+        check(name + ": calendar card swaps in", visible_cards(page) == ["calendar"])
+        size = page.evaluate("() => { const c = document.querySelector('#calGrid .cal-day').getBoundingClientRect(), d = document.getElementById('deckCalendar').getBoundingClientRect(), g = document.getElementById('calGrid').getBoundingClientRect(); return [c.width, c.height, g.right <= d.right]; }")
+        check(name + ": calendar cells are finger-sized and the grid fits", size[1] >= 44 and size[0] >= 40 and size[2], size)
+        page.screenshot(path=SHOTS + "/v-%s-calendar.png" % name)
         page.locator('[data-deck-tab="today"]').tap()
         check(name + ": today card swaps in", visible_cards(page) == ["today"])
         page.screenshot(path=SHOTS + "/v-%s-today.png" % name)
@@ -161,6 +189,7 @@ def phone(b):
 def visitor(b):
     reset()
     ctx, page = new_page(b, {"width": 1440, "height": 900}, unlocked=False)
+    check("visitor: calendar works without unlocking", ("节" in page.inner_text("#calNext") or "今天" in page.inner_text("#calNext")) and not page.is_visible("#calPlan"))
     check("visitor: today works without unlocking", "周" in page.inner_text("#todayStrip") and "看天气" not in page.inner_text("#todayStrip"))
     texts = [page.inner_text(sel) for sel in ("#smokeState", "#todoState")]
     check("visitor: private cards show an unlock prompt instead of data", all("管理员可见" in t for t in texts), texts)
