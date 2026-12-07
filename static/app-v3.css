@@ -2189,6 +2189,13 @@ html[data-theme="light"]:not(.wall-on) .smoke-check:not(.is-done) { color: #ffff
 .smoke-goal b { color: var(--text); font-weight: 640; }
 .smoke-goal-bar { flex: 1; min-width: 40px; height: 5px; overflow: hidden; border-radius: 999px; background: var(--surface-hover); }
 .smoke-goal-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, color-mix(in srgb, var(--success) 45%, transparent), var(--success)); transition: width .4s ease; }
+.smoke-health { margin-top: 6px; color: var(--text-2); font-size: 11.5px; line-height: 1.45; }
+.smoke-metrics { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; margin-top: 4px; color: var(--text-3); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.smoke-cfg { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-hover); font-size: 12px; }
+.smoke-cfg[hidden] { display: none; }
+.smoke-cfg-field { display: flex; flex: 1 1 92px; flex-direction: column; gap: 3px; color: var(--text-3); font-size: 11px; }
+.smoke-cfg-field input { width: 100%; min-width: 0; min-height: 32px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-variant-numeric: tabular-nums; }
+.smoke-cfg-actions { display: flex; align-items: center; gap: 6px; }
 .smoke-map { margin-top: 12px; }
 .smoke-months, .smoke-grid { display: grid; grid-template-columns: 14px repeat(20, minmax(0, 1fr)); column-gap: 3px; }
 .smoke-months { height: 14px; color: var(--text-3); font-size: 10.5px; line-height: 14px; }
@@ -2217,6 +2224,7 @@ html[data-theme="light"]:not(.wall-on) .smoke-check:not(.is-done) { color: #ffff
 /* 触屏按指针判断、不按宽度：折叠屏内屏 771px 宽也是手指点。 */
 /* 触屏（含 771px 宽的折叠屏内屏）：按钮、日期格子够手指点。 */
 @media (pointer: coarse) { .smoke-check { min-height: 46px; } .today-chip, .cal-chip { min-height: 32px; } .cal-day { min-height: 44px; } }
+@media (pointer: coarse) { .smoke-cfg-field input, .smoke-cfg-actions .btn { min-height: 40px; font-size: 16px; } }
 @media (forced-colors: active) { .smoke-cell { border: 1px solid CanvasText; } .smoke-cell[aria-pressed="true"] { background: Highlight; } }
 
 /* 放假安排同步（管理员；今年和明年都收录了就收起来） */

@@ -283,6 +283,19 @@
                           <button type="button" class="smoke-check" id="smokeCheck" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span id="smokeCheckText">今天没抽烟</span></button>
                         </div>
                         <div class="smoke-goal" id="smokeGoal"></div>
+                        <div class="smoke-health" id="smokeHealth"></div>
+                        <div class="smoke-metrics" id="smokeMetrics">
+                          <span class="smoke-metrics-text" id="smokeMetricsText"></span>
+                          <button type="button" class="deck-link" id="smokeCfgBtn" aria-expanded="false" aria-controls="smokeCfgForm">设置烟价</button>
+                        </div>
+                        <form class="smoke-cfg" id="smokeCfgForm" autocomplete="off" hidden>
+                          <label class="smoke-cfg-field"><span>每天(根)</span><input type="number" id="smokeCigsInput" min="0" max="200" step="1" inputmode="numeric" placeholder="如 15" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other"></label>
+                          <label class="smoke-cfg-field"><span>每包(元)</span><input type="number" id="smokePriceInput" min="0" max="1000" step="0.5" inputmode="decimal" placeholder="如 25" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other"></label>
+                          <div class="smoke-cfg-actions">
+                            <button type="submit" class="btn btn-sm btn-primary" id="smokeCfgSave">保存</button>
+                            <button type="button" class="btn btn-sm" id="smokeCfgCancel">取消</button>
+                          </div>
+                        </form>
                         <div class="smoke-map" id="smokeMap" role="group" aria-label="戒烟打卡热力图：一格一天，颜色越深连续越久"></div>
                       </div>
                     </div>
@@ -5248,8 +5261,31 @@
     // 今天没抽烟就点一下。服务端只存打过卡的日期（deck.json 的 smoke.days，按这台设备的本地日历），
     // 连续天数、最长、累计和热力图都在这里现算。热力图一列一周（周一在上），颜色按「这一天是那一轮连续的第几天」加深：
     // 1–6 / 7–13 / 14–29 / 30 天以上。点错了再点一下撤回；过去的格子也能点，补记忘了点的那天；未来的格子不能点。
-    const SMOKE = { weeks: 20, sig: '', busy: false, pop: 0, focus: 0 };
+    const SMOKE = { weeks: 20, sig: '', busy: false, pop: 0, focus: 0, cfgOpen: false };
     const SMOKE_MILESTONES = [1, 3, 7, 14, 21, 30, 60, 90, 100, 180, 365, 500, 730, 1000];
+    const SMOKE_HEALTH_TIPS = [
+      [365, '已满 1 年：心血管相关风险显著降低'],
+      [180, '已满半年：呼吸道感染风险下降'],
+      [90, '已满 3 个月：肺功能明显好转'],
+      [60, '已满 2 个月：气喘减少，睡眠和精力更稳'],
+      [30, '已满 1 个月：咳嗽与胸闷减轻，肺纤毛加速修复'],
+      [21, '已满 3 周：日常习惯松动，烟瘾波峰变短'],
+      [14, '已满 2 周：血液循环与体力逐步改善'],
+      [7, '已满 1 周：味觉和嗅觉灵敏度开始恢复'],
+      [3, '已过 72 小时：尼古丁基本排出，呼吸更轻松'],
+      [1, '已过 24 小时：体内一氧化碳明显下降，血氧回升'],
+    ];
+    function smokeHealthTip(streak) {
+      const hit = SMOKE_HEALTH_TIPS.find(([d]) => streak >= d);
+      return hit ? hit[1] : '打卡第 1 天，24 小时内一氧化碳水平开始回落';
+    }
+    function smokeConfig() {
+      const s = (STATE.deck && STATE.deck.smoke) || {};
+      const cpd = Number(s.cigs_per_day) > 0 ? Math.round(Number(s.cigs_per_day)) : 0;
+      const price = Number(s.pack_price) > 0 ? Number(s.pack_price) : 0;
+      const cpp = Number(s.cigs_per_pack) > 0 ? Math.round(Number(s.cigs_per_pack)) : 20;
+      return { cpd, price, cpp };
+    }
     function smokeDaySet() {
       const list = STATE.deck && STATE.deck.smoke && Array.isArray(STATE.deck.smoke.days) ? STATE.deck.smoke.days : [];
       const set = new Set();
@@ -5288,8 +5324,8 @@
         <div class="smoke-legend" aria-hidden="true"><span>近 ${weeks} 周</span><span class="smoke-scale">连续越久越深<i class="lv-1"></i><i class="lv-2"></i><i class="lv-3"></i><i class="lv-4"></i></span></div>`;
     }
     function renderSmoke() {
-      const locked = deckLocked(), broken = STATE.deck_error || '', today = todayNum(), set = smokeDaySet();
-      const sig = JSON.stringify([today, locked, broken, Array.from(set).join('.')]);
+      const locked = deckLocked(), broken = STATE.deck_error || '', today = todayNum(), set = smokeDaySet(), cfg = smokeConfig();
+      const sig = JSON.stringify([today, locked, broken, cfg.cpd, cfg.price, cfg.cpp, SMOKE.cfgOpen, Array.from(set).join('.')]);
       if (sig === SMOKE.sig) return;
       SMOKE.sig = sig;
       const msg = locked ? deckLockedHtml('戒烟打卡') : broken ? escapeHtml(broken) : '';
@@ -5310,6 +5346,22 @@
       $('smokeGoal').innerHTML = st.next
         ? `<span>下一站 <b>${st.next}</b> 天 · 还差 ${st.next - st.streak} 天</span><i class="smoke-goal-bar" aria-hidden="true"><i style="width:${((st.streak - st.last) / (st.next - st.last) * 100).toFixed(1)}%"></i></i>`
         : `<span>已坚持 <b>${st.streak}</b> 天，了不起</span>`;
+      const healthEl = $('smokeHealth');
+      if (healthEl) healthEl.textContent = smokeHealthTip(st.streak);
+      const metricsText = $('smokeMetricsText'), cfgBtn = $('smokeCfgBtn'), cfgForm = $('smokeCfgForm');
+      if (metricsText && cfgBtn) {
+        if (cfg.cpd > 0) {
+          const avoided = st.total * cfg.cpd;
+          const savedPart = cfg.price > 0 ? ` · 省下 ¥${(avoided * cfg.price / cfg.cpp).toFixed(1).replace(/\.0$/, '')}` : '';
+          metricsText.textContent = `少抽 ${avoided} 根${savedPart}`;
+          cfgBtn.textContent = '改烟价';
+        } else {
+          metricsText.textContent = '填每日支数与烟价，自动算省钱';
+          cfgBtn.textContent = '设置烟价';
+        }
+        cfgBtn.setAttribute('aria-expanded', String(SMOKE.cfgOpen));
+      }
+      if (cfgForm) cfgForm.hidden = !SMOKE.cfgOpen;
       const act = document.activeElement, hadFocus = !!(act && act.closest && act.closest('#smokeMap'));
       $('smokeMap').innerHTML = smokeMapHtml(set, today);
       if (hadFocus) { const cell = $('smokeMap').querySelector('[tabindex="0"]'); if (cell) cell.focus(); }
@@ -5320,7 +5372,8 @@
       if (SMOKE.busy || n > todayNum() || deckLocked()) return false;
       const before = STATE.deck, set = smokeDaySet();
       if (done) set.add(n); else set.delete(n);
-      STATE.deck = Object.assign({}, before, { smoke: { days: Array.from(set).sort((a, b) => a - b).map(dayKey) } });
+      const prevSmoke = (before && before.smoke) || {};
+      STATE.deck = Object.assign({}, before, { smoke: Object.assign({}, prevSmoke, { days: Array.from(set).sort((a, b) => a - b).map(dayKey) }) });
       Object.assign(SMOKE, { busy: true, pop: done ? n : 0, focus: n, sig: '' });
       renderSmoke();
       renderDeckTabs(deckOrder(), deckOpenId());
@@ -5343,6 +5396,55 @@
       else toast(SMOKE_MILESTONES.includes(st.streak) && st.streak > 1 ? `连续 ${st.streak} 天，又过一关！` : `记上了，已坚持 ${st.streak} 天`, 'ok');
     }
     $('smokeCheck').addEventListener('click', () => toggleSmokeDay(todayNum()));
+    if ($('smokeCfgBtn')) {
+      $('smokeCfgBtn').addEventListener('click', () => {
+        if (deckLocked()) return;
+        SMOKE.cfgOpen = !SMOKE.cfgOpen;
+        if (SMOKE.cfgOpen) {
+          const cfg = smokeConfig();
+          if ($('smokeCigsInput')) $('smokeCigsInput').value = cfg.cpd ? String(cfg.cpd) : '';
+          if ($('smokePriceInput')) $('smokePriceInput').value = cfg.price ? String(cfg.price) : '';
+        }
+        SMOKE.sig = '';
+        renderSmoke();
+        if (SMOKE.cfgOpen && $('smokeCigsInput')) $('smokeCigsInput').focus();
+      });
+    }
+    if ($('smokeCfgCancel')) {
+      $('smokeCfgCancel').addEventListener('click', () => {
+        SMOKE.cfgOpen = false;
+        SMOKE.sig = '';
+        renderSmoke();
+      });
+    }
+    if ($('smokeCfgForm')) {
+      $('smokeCfgForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (SMOKE.busy || deckLocked()) return;
+        const cigsRaw = ($('smokeCigsInput') && $('smokeCigsInput').value || '').trim();
+        const priceRaw = ($('smokePriceInput') && $('smokePriceInput').value || '').trim();
+        SMOKE.busy = true;
+        let data;
+        try {
+          data = await deckApi('/api/deck/smoke/config', 'PUT', {
+            cigs_per_day: cigsRaw === '' ? null : Number(cigsRaw),
+            pack_price: priceRaw === '' ? null : Number(priceRaw),
+          });
+        } catch (err) {
+          data = { ok: false, error: err.message };
+        }
+        SMOKE.busy = false;
+        if (data.ok && data.deck) {
+          STATE.deck = data.deck;
+          SMOKE.cfgOpen = false;
+          SMOKE.sig = '';
+          renderSmoke();
+          toast('已保存戒烟换算设置', 'ok');
+        } else {
+          toast('没存上：' + (data.error || '网络错误'), 'err');
+        }
+      });
+    }
     $('smokeMap').addEventListener('click', (e) => {
       const cell = e.target.closest('[data-smoke-day]');
       if (cell) toggleSmokeDay(Number(cell.dataset.smokeDay));

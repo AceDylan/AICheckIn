@@ -61,9 +61,15 @@ class DeckMarkupTest(StoreIsolationMixin, unittest.TestCase):
         tag = re.search(r'<input[^>]*id="weatherQuery"[^>]*>', form).group(0)
         for marker in ("data-1p-ignore", 'data-lpignore="true"', "data-bwignore", 'data-form-type="other"'):
             self.assertIn(marker, tag)
-        # 戒烟打卡没有输入框：一颗按钮加一张热力图。
+        # 戒烟打卡：按钮 + 热力图 + 可选折叠烟价表单（独立表单且避开密码管理器）。
         smoke = self.block('id="deckSmoke"', "</section>")
-        self.assertNotRegex(smoke, r"<(?:input|textarea|form)\b")
+        smoke_form = self.block('id="smokeCfgForm"', "</form>")
+        self.assertIn('autocomplete="off"', smoke_form)
+        self.assertNotIn('type="password"', smoke_form)
+        for fid in ("smokeCigsInput", "smokePriceInput"):
+            stag = re.search(rf'<input[^>]*id="{fid}"[^>]*>', smoke_form).group(0)
+            for marker in ("data-1p-ignore", 'data-lpignore="true"', "data-bwignore", 'data-form-type="other"'):
+                self.assertIn(marker, stag)
         self.assertIn('<button type="button" class="smoke-check" id="smokeCheck" aria-pressed="false">', smoke)
         self.assertIn('id="smokeMap" role="group" aria-label=', smoke)
 
