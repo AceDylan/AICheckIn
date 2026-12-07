@@ -758,7 +758,7 @@ class PageShapeTest(unittest.TestCase):
             self.assertIn(token, self.html, token)
 
     def test_every_entry_point_is_wired(self):
-        for token in ('id="memoAsk"', 'data-todo-act="ask"', 'askAboutLink(', 'id="todoVaultSync"',
+        for token in ('data-todo-act="ask"', 'askAboutLink(', 'id="todoVaultSync"',
                       "type: 'ai'", "type: 'notes'"):
             self.assertIn(token, self.html, token)
 

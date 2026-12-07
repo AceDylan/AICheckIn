@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""首页组件数据（倒数日 / 便签）：独立存储（deck.json）、校验、管理密码保护、随配置导出导入。"""
+"""首页组件数据（倒数日 / 便签 / 戒烟打卡）：独立存储（deck.json）、校验、管理密码保护、随配置导出导入。"""
 import json
 import unittest
 
@@ -7,7 +7,7 @@ from tests._support import StoreIsolationMixin, app_module  # noqa: F401  须早
 from app import app, _coerce_deck, read_deck  # noqa: E402
 
 PASSWORD = "deck-test-password-1234"
-EMPTY = {"days": [], "memo": {"text": "", "updated_at": ""}, "weather": None, "clocks": None, "prefs": {}}
+EMPTY = {"days": [], "memo": {"text": "", "updated_at": ""}, "weather": None, "clocks": None, "smoke": {"days": []}, "prefs": {}}
 
 
 class DeckCase(StoreIsolationMixin, unittest.TestCase):
@@ -118,6 +118,52 @@ class DeckMemoTest(DeckCase):
         self.assertEqual(bak["memo"]["text"], "v1")
 
 
+class DeckSmokeTest(DeckCase):
+    """戒烟打卡：给的是某一天的结果（记上 / 撤回），不是「切换」；重发一次不会翻回去。"""
+
+    def put(self, date, done):
+        return self.client.put("/api/deck/smoke", json={"date": date, "done": done})
+
+    def test_mark_unmark_is_idempotent_and_sorted(self):
+        for date in ("2026-12-03", "2026-12-01", "2026-12-03"):
+            resp = self.put(date, True)
+            self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(resp.get_json()["deck"]["smoke"], {"days": ["2026-12-01", "2026-12-03"]})
+        self.assertEqual(self.put("2026-12-01", False).get_json()["deck"]["smoke"]["days"], ["2026-12-03"])
+        self.assertEqual(self.put("2026-12-01", False).get_json()["deck"]["smoke"]["days"], ["2026-12-03"])   # 已经没有：不报错
+        self.assertEqual(read_deck()["smoke"]["days"], ["2026-12-03"])
+
+    def test_other_widgets_data_is_kept(self):
+        """下架的倒数日 / 便签数据还在 deck.json 里：打卡不会把它们冲掉。"""
+        self.add_day("体检", "2027-01-01")
+        self.client.put("/api/deck/memo", json={"text": "留着"})
+        self.put("2026-12-02", True)
+        deck = read_deck()
+        self.assertEqual(deck["days"][0]["name"], "体检")
+        self.assertEqual(deck["memo"]["text"], "留着")
+        self.assertEqual(deck["smoke"]["days"], ["2026-12-02"])
+
+    def test_rejects_bad_input_and_future_days(self):
+        import datetime as dt
+        far = (dt.date.today() + dt.timedelta(days=3)).isoformat()
+        for body in ({"date": "2026-02-30", "done": True}, {"date": "12/01/2026", "done": True}, {"date": 20261201, "done": True},
+                     {"date": "2026-12-01", "done": "yes"}, {"date": "2026-12-01"}, {"date": far, "done": True}, []):
+            resp = self.client.put("/api/deck/smoke", json=body)
+            self.assertEqual(resp.status_code, 400, body)
+        self.assertFalse(self.deck_file().exists())
+
+    def test_coerce_keeps_only_valid_unique_days_and_caps_the_list(self):
+        from app import MAX_SMOKE_DAYS
+        self.assertEqual(_coerce_deck({"smoke": {"days": ["2026-12-02", "bad", 5, "2026-12-01", "2026-12-02", None]}})["smoke"],
+                         {"days": ["2026-12-01", "2026-12-02"]})
+        self.assertEqual(_coerce_deck({"smoke": "x"})["smoke"], {"days": []})
+        import datetime as dt
+        many = [(dt.date(2000, 1, 1) + dt.timedelta(days=k)).isoformat() for k in range(MAX_SMOKE_DAYS + 5)]
+        kept = _coerce_deck({"smoke": {"days": many}})["smoke"]["days"]
+        self.assertEqual(len(kept), MAX_SMOKE_DAYS)
+        self.assertEqual(kept[-1], many[-1])                                 # 超出时丢最早的
+
+
 class DeckCoerceTest(unittest.TestCase):
     def test_lenient_cleanup_never_raises(self):
         for junk in (None, [], "x", 3, {"days": "x", "memo": []}):
@@ -168,7 +214,7 @@ class DeckAccessTest(DeckCase):
     def test_every_endpoint_needs_the_admin_password(self):
         calls = [("get", "/api/deck", None), ("post", "/api/deck/days", {"name": "a", "date": "2027-01-01"}),
                  ("put", "/api/deck/days/x", {"name": "a", "date": "2027-01-01"}), ("delete", "/api/deck/days/x", None),
-                 ("put", "/api/deck/memo", {"text": "secret"})]
+                 ("put", "/api/deck/memo", {"text": "secret"}), ("put", "/api/deck/smoke", {"date": "2026-12-01", "done": True})]
         for method, url, body in calls:
             resp = getattr(self.client, method)(url, json=body)
             self.assertEqual(resp.status_code, 403, url)

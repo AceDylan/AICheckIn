@@ -29,9 +29,9 @@ class PolishGuardsTest(unittest.TestCase):
         self.assertIn('html[data-theme="light"]:not(.wall-on) .tag { color: color-mix(in srgb, var(--tone, var(--accent)) 72%, #000); }', self.css)
         self.assertIn('html[data-theme="light"]:not(.wall-on) :is(.badge, .pill).green { color: color-mix(in srgb, var(--success) 85%, #000); }', self.css)
 
-    def test_calendar_workday_cell_text_stays_readable(self):
-        self.assertIn(".cal-day.is-work .cal-sub { color: var(--text-2); }", self.css)
-        self.assertIn('html[data-theme="light"]:not(.wall-on) .cal-day.is-work:not(.is-picked) .cal-badge { color: color-mix(in srgb, var(--warning) 80%, #000); }', self.css)
+    def test_today_workday_chip_stays_readable(self):
+        # 「今天调休上班」铺了琥珀底：字用正文色，不用 --text-3。
+        self.assertIn(".today-chip.is-work { border-color: color-mix(in srgb, var(--warning) 45%, transparent); background: var(--warning-soft); color: var(--text); }", self.css)
 
     def test_two_cell_widget_leaves_room_for_its_sub_line(self):
         # 桌面两格宽的小组件：文字区 = 202 − 18（左缩进）− 2（边框）− 24（内边距）− 40（头像）− 10（间距）= 108px。

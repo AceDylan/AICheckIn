@@ -170,8 +170,6 @@ class DashboardDisplayTest(unittest.TestCase):
             renderHomeNotice();
             const notice = $('homeNotice').innerHTML;
             assert.ok(notice.includes('1 个取数失败') && notice.includes('1 个快到期'), notice);
-            // 到期提醒组件里也没有它。
-            assert.deepEqual(expiryRows().map(r => r.b.name), ['VPS']);
             // 小组件把倒计时当副标题，主值是余额。
             const parts = siteWidgetParts(b);
             assert.equal(parts.value, '13.46');

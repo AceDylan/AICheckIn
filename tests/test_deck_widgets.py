@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
-"""首页组件第二批：天气（服务端去 Open-Meteo 取）、余额概览、世界时钟、时间进度。
-服务端：城市 / 时钟列表的校验与存储、天气接口的白名单、缓存与旧数据兜底、管理权限；
-页面：把真实脚本放进 node 里跑，核对各组件画出来的内容。"""
+"""首页组件的服务端部分：天气（服务端去 Open-Meteo 取）、世界时钟的城市列表（页面上已下架，数据与接口保留）。
+城市 / 时钟列表的校验与存储、天气接口的白名单、缓存与旧数据兜底、管理权限。"""
 import json
 import time
 import unittest
@@ -197,129 +196,14 @@ class WidgetAccessTest(WidgetCase):
 
 
 class WidgetScriptTest(DeckScriptCase):
-    """夹具时间：2026-09-20（周日）10:30。"""
-
-    def test_clocks_default_and_offsets(self):
-        self.run_js("""
-            const rows = clockRows(CAL.now());
-            assert.deepEqual(rows.map(r => [r.name, r.time, r.day, r.offset]), [
-              ['洛杉矶', '19:30', '昨天', '晚 15 小时'], ['纽约', '22:30', '昨天', '晚 12 小时'],
-              ['伦敦', '03:30', '今天', '晚 7 小时'], ['东京', '11:30', '今天', '早 1 小时']]);
-            assert.ok($('clockList').innerHTML.includes('洛杉矶') && $('clockList').innerHTML.includes('11:30'));
-            assert.equal($('clocksEdit').hidden, false);                      // 没设管理密码 = 能改
-            assert.ok($('deckTabs').innerHTML.includes('洛杉矶 19:30'));
-        """, cookies={"bh_home_deck": "clocks"}, tz="Asia/Shanghai")
-        self.run_js("""
-            assert.deepEqual(clockRows(CAL.now()).map(r => [r.name, r.offset]), [['新德里', '晚 2.5 小时'], ['北京', '和这里同一时间']]);
-            assert.equal($('clockList').innerHTML.includes('Mars'), false);   // 浏览器不认识的时区：那一行不显示
-            CLOCKS.editing = true; CLOCKS.sig = ''; renderClocks();
-            assert.equal($('clocksEditor').hidden, false);
-            assert.ok(!$('clockAddSel').innerHTML.includes('Asia/Kolkata'));    // 已经加过的不再列出
-            assert.ok($('clockList').innerHTML.includes('data-clock-del="Asia/Shanghai"'));
-        """, cookies={"bh_home_deck": "clocks"}, tz="Asia/Shanghai",
-            configs={"deck": dict(self.DECK, clocks=[{"name": "新德里", "tz": "Asia/Kolkata"}, {"name": "北京", "tz": "Asia/Shanghai"},
-                                                      {"name": "火星", "tz": "Mars/Olympus"}])})
-
-    def test_locked_visitor_sees_default_clocks_without_edit(self):
-        self.run_js("""
-            assert.equal(clockRows(CAL.now()).length, 4);
-            assert.equal($('clocksEdit').hidden, true);
-        """, cookies={"bh_home_deck": "clocks"}, configs={"admin_required": True, "admin_unlocked": False, "deck_locked": True})
-
-    def test_progress(self):
-        self.run_js("""
-            const rows = progressRows(CAL.now());
-            assert.deepEqual(rows.map(r => [r.name, Math.floor(r.pct), r.left]), [
-              ['今天', 43, '还剩 13 小时 30 分'], ['本周', 91, '最后一天'], ['本月', 64, '还剩 10 天'], ['今年', 71, '还剩 102 天']]);
-            assert.equal(rows[3].nth, 263);
-            assert.equal($('deckProgressMeta').textContent, '第 38 周');
-            assert.ok($('progressList').innerHTML.includes('第 263 天'));
-            assert.ok($('deckTabs').innerHTML.includes('今年 71%'));
-            assert.equal(isoWeek(new Date(2027, 0, 1)), 53);                    // 2027-01-01 属于 2026 年第 53 周
-            assert.equal(isoWeek(new Date(2026, 11, 28)), 53);
-            assert.equal(isoWeek(new Date(2026, 0, 1)), 1);
-        """, cookies={"bh_home_deck": "progress"})
-
-    def test_balance_sorts_low_then_runway(self):
-        amount = lambda **kw: dict({"id": "f", "label": "余额", "type": "amount", "enabled": True}, **kw)
-        self.run_js("""
-            const rows = balanceRows();
-            assert.deepEqual(rows.map(r => r.b.name), ['偏低', '快用完', '没走势', '会重置', '<b>坏']);
-            const html = $('balanceList').innerHTML;
-            assert.ok(html.includes('低于提醒值 1,000'), html);
-            assert.ok(html.includes('约还能用 3 天') && html.includes('额度会定期重置'), html);
-            assert.ok(html.includes('&lt;b&gt;') && !html.includes('<b>坏'), html);   // 站名转义
-            assert.ok(!html.includes('取数失败'));
-            assert.equal($('deckBalanceMeta').textContent, '1 个偏低');
-            assert.ok(html.indexOf('偏低') < html.indexOf('快用完'));
-            assert.ok(html.includes('balance-item is-past') && html.includes('balance-item is-soon'));
-        """, cookies={"bh_home_deck": "balance"}, configs={"bookmarks": [
-            {"name": "没走势", "url": "https://c.example", "fields": [amount(value="80")]},
-            {"name": "快用完", "url": "https://a.example", "fields": [amount(value="12.5", daily=[["2026-09-18", 20], ["2026-09-20", 12.5]])]},
-            {"name": "取数失败", "url": "https://d.example", "fields": [amount(value="5", error="HTTP 401")]},
-            {"name": "偏低", "url": "https://b.example", "fields": [amount(value="500", warn_below=1000)]},
-            {"name": "会重置", "url": "https://e.example", "fields": [amount(value="3", daily=[["2026-09-18", 9], ["2026-09-20", 3]]),
-                                                                     {"id": "t", "label": "重置时间", "type": "time", "enabled": True, "value": "x", "raw": 4102444800}]},
-            {"name": "<b>坏", "url": "https://f.example", "fields": [amount(value="1,234.5", unit="$")]},
-            {"name": "只有到期", "url": "https://g.example", "fields": [{"id": "t", "label": "到期", "type": "time", "enabled": True, "value": "x", "raw": 4102444800}]},
-        ]})
-
-    WEATHER = {"ok": True, "place": {"name": "上海", "region": "上海市，中国", "lat": 31.222, "lon": 121.458}, "stale": False, "age": 180,
-               "weather": {"now": {"temp": 24.7, "feels": 27.7, "humidity": 81, "wind": 10.1, "code": 3, "is_day": True, "time": ""},
-                           "rain": {"pop": 86, "at": "08:00"}, "sun": {"rise": "05:45", "set": "17:43"}, "tz": "Asia/Shanghai",
-                           "days": [{"date": "2026-09-2%d" % i, "code": c, "max": 28 - i, "min": 22 - i, "pop": 50} for i, c in enumerate((3, 61, 0, 95, 71))]}}
-
-    def test_weather_renders_after_one_fetch(self):
-        self.run_js("""
-            await tick(); await tick();
-            const box = $('weatherBox').innerHTML;
-            assert.equal($('weatherBox').hidden, false);
-            assert.ok(box.includes('25°') && box.includes('阴') && box.includes('体感 28°') && box.includes('湿度 81%'), box);
-            assert.ok(box.includes('08:00 前后可能下雨（86%）') && box.includes('今天 22° ~ 28°'), box);
-            assert.deepEqual(Array.from(box.matchAll(/wx-day-name">([^<]+)</g)).map(m => m[1]), ['今天', '明天', '周二', '周三', '周四']);
-            assert.ok(box.includes('雷阵雨') && box.includes('小雪'));
-            assert.equal($('deckWeatherMeta').textContent, '上海');
-            assert.ok($('weatherFootText').innerHTML.includes('3 分钟前'), $('weatherFootText').innerHTML);   // 按浏览器自己的钟算
-            assert.equal($('weatherForm').hidden, true);
-            assert.ok($('deckTabs').innerHTML.includes('25° 阴'));
-            renderDeck(); deckTick(); await tick();
-            assert.equal(__CALLS.fetches.filter(u => u.startsWith('/api/deck/weather')).length, 1);   // 还新鲜，不重复取
-            WEATHER.at -= WEATHER_FRESH_MS + 1; deckTick(); await tick();
-            assert.equal(__CALLS.fetches.filter(u => u.startsWith('/api/deck/weather')).length, 2);   // 放久了，下一次节拍重新取
-        """, cookies={"bh_home_deck": "weather"}, configs={"deck": dict(self.DECK, weather=self.WEATHER["place"])},
-            extra={"/api/deck/weather": self.WEATHER})
-
-    def test_weather_without_city_or_when_locked_never_fetches(self):
-        self.run_js("""
-            await tick();
-            assert.equal($('weatherForm').hidden, false);                     // 没选城市：直接给搜索框
-            assert.ok($('weatherState').innerHTML.includes('搜一个城市'));
-            assert.equal(__CALLS.fetches.filter(u => u.startsWith('/api/deck/weather')).length, 0);
-        """, cookies={"bh_home_deck": "weather"})
-        self.run_js("""
-            await tick();
-            assert.ok($('weatherState').innerHTML.includes('data-deck-unlock'));
-            assert.equal($('weatherForm').hidden, true);
-            assert.equal(__CALLS.fetches.filter(u => u.startsWith('/api/deck/weather')).length, 0);
-        """, cookies={"bh_home_deck": "weather"}, configs={"admin_required": True, "admin_unlocked": False, "deck_locked": True})
-
-    def test_weather_error_offers_retry(self):
-        self.run_js("""
-            await tick(); await tick();
-            assert.ok($('weatherState').innerHTML.includes('暂时取不到天气：连不上 Open-Meteo') && $('weatherState').innerHTML.includes('data-weather-retry'));
-            assert.equal($('weatherBox').hidden, true);
-            deckTick(); await tick();
-            assert.equal(__CALLS.fetches.filter(u => u.startsWith('/api/deck/weather')).length, 1);   // 两分钟内不重试
-        """, cookies={"bh_home_deck": "weather"}, configs={"deck": dict(self.DECK, weather=self.WEATHER["place"])},
-            extra={"/api/deck/weather": {"ok": False, "error": "连不上 Open-Meteo（URLError）"}})
+    """天气在页面上的样子见 test_home_deck_ui.TodayScriptTest；这里只钉住「浏览器只问本站」。"""
 
     def test_script_guards(self):
         section = deck_section(_inline_script())
         self.assertIn("deckApi('/api/deck/weather' + (force ? '?force=1' : ''), 'GET')", section)
         self.assertIn("deckApi('/api/deck/weather/places?q=' + encodeURIComponent(q), 'GET')", section)
         self.assertNotIn("open-meteo.com", section.lower())              # 浏览器从不直接连 Open-Meteo
-        for needle in ("name = escapeHtml(r.b.name)", "${escapeHtml(pl.name)}", "${escapeHtml(r.name)}"):
-            self.assertIn(needle, section)
+        self.assertIn("${escapeHtml(pl.name)}", section)
 
 
 if __name__ == "__main__":

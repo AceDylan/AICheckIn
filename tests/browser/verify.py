@@ -313,10 +313,11 @@ def layout(b):
     ctx, page = open_page(b, 1440, 900)
     c1 = page.evaluate("() => HOME_GRID.cols")
     page.locator("#homeDeckBtn").click(); page.wait_for_timeout(300)
-    check("「组件」弹窗：默认开着日历和待办两项", page.locator("#deckPicker [data-deck-toggle]:checked").count() == 2 and page.locator("#deckPicker [data-deck-pick]").count() == 10)
-    page.locator('[data-deck-pick="calendar"] .switch').click(); page.wait_for_timeout(200)
+    check("「组件」弹窗：默认三项全开（今日、待办、戒烟）", page.locator("#deckPicker [data-deck-toggle]:checked").count() == 3 and page.locator("#deckPicker [data-deck-pick]").count() == 3)
+    page.locator('[data-deck-pick="today"] .switch').click(); page.wait_for_timeout(200)
     c_mid = page.evaluate("() => HOME_GRID.cols")
-    page.locator('[data-deck-pick="todo"] .switch').click(); page.wait_for_timeout(300)
+    page.locator('[data-deck-pick="todo"] .switch').click(); page.wait_for_timeout(200)
+    page.locator('[data-deck-pick="smoke"] .switch').click(); page.wait_for_timeout(300)
     page.locator("#deckModalClose").click(); page.wait_for_timeout(200)
     c2 = page.evaluate("() => HOME_GRID.cols")
     gone = page.evaluate("() => [document.getElementById('homeDeck').hidden, document.getElementById('homeBody').classList.contains('has-deck'), document.cookie.includes('bh_home_deck=none')]")
@@ -327,11 +328,11 @@ def layout(b):
     page.set_viewport_size({"width": 1440, "height": 900}); page.wait_for_timeout(300)
     page.locator("#homeDeckBtn").click(); page.locator("#deckReset").click(); page.wait_for_timeout(300)
     page.locator("#deckModalClose").click(); page.wait_for_timeout(200)
-    check("「恢复默认」：日历 + 待办回到右侧一列，列数回到原样", page.evaluate("() => [...document.querySelectorAll('#deckCards > .deck-card')].filter(e => !e.hidden).map(e => e.dataset.deck).join('.')") == "calendar.todo" and page.evaluate("() => HOME_GRID.cols") == c1)
+    check("「恢复默认」：今日 + 待办 + 戒烟回到右侧一列，列数回到原样", page.evaluate("() => [...document.querySelectorAll('#deckCards > .deck-card')].filter(e => !e.hidden).map(e => e.dataset.deck).join('.')") == "today.todo.smoke" and page.evaluate("() => HOME_GRID.cols") == c1)
     ctx.close()
-    # 升级上来的老用户：旧 Cookie 说「不要待办」，新版面就只给日历，不把待办塞回来
+    # 升级上来的老用户：旧 Cookie 说「不要待办」，新版面就不把待办塞回来
     ctx, page = open_page(b, 1440, 900, cookies={"bh_home_todo": "off"})
-    check("旧偏好 bh_home_todo=off：默认组件里没有待办", page.evaluate("() => [...document.querySelectorAll('#deckCards > .deck-card')].filter(e => !e.hidden).map(e => e.dataset.deck).join('.')") == "calendar")
+    check("旧偏好 bh_home_todo=off：默认组件里没有待办", page.evaluate("() => [...document.querySelectorAll('#deckCards > .deck-card')].filter(e => !e.hidden).map(e => e.dataset.deck).join('.')") == "today.smoke")
     ctx.close()
     # 其他密度 / 主题
     for tag, cookies in [("minimal", {"bh_home_view": "minimal"}), ("cards", {"bh_home_view": "cards"}), ("light-nowall", {"bh_theme": "light", "bh_wallpaper": "off"})]:

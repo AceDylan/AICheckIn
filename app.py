@@ -5891,6 +5891,9 @@ DECK_WEATHER_NAME_MAX = 40
 DECK_WEATHER_REGION_MAX = 60
 DECK_CLOCKS_MAX = 6
 DECK_CLOCK_NAME_MAX = 16
+# 戒烟打卡：只存「哪些天打过卡」（YYYY-MM-DD，按浏览器本地日历），连续天数、热力图都在页面里现算。
+# 十年出头的量；再多只留最近的。未来的日子不收（给时区留 14 小时余量）。
+MAX_SMOKE_DAYS = 3700
 _CLOCK_TZ_RE = re.compile(r"^(?:UTC|[A-Z][A-Za-z_]+(?:/[A-Za-z0-9_+\-]+){1,2})$")
 _DECK_DATE_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
 # 跟着登录同步的偏好：名字白名单与页面里的 SYNC_PREFS 一致；值只收 Cookie 本来就允许的字符（不会拼坏 Cookie）。
@@ -5969,7 +5972,16 @@ def _coerce_deck(raw):
                      "updated_at": _todo_stamp(memo.get("updated_at"))},
             "weather": _coerce_weather_place(raw.get("weather")),
             "clocks": _coerce_clocks(raw.get("clocks")),
+            "smoke": _coerce_smoke(raw.get("smoke")),
             "prefs": _coerce_prefs(raw.get("prefs"))}
+
+
+def _coerce_smoke(raw):
+    """戒烟打卡：{"days": [升序、去重、合法的日期]}。旧数据里没有这一项时是空列表。"""
+    raw = raw if isinstance(raw, dict) else {}
+    items = raw.get("days") if isinstance(raw.get("days"), list) else []
+    days = sorted({d for d in (_valid_deck_date(x) for x in items if isinstance(x, str)) if d})
+    return {"days": days[-MAX_SMOKE_DAYS:]}
 
 
 def _coerce_prefs(raw):
@@ -6142,6 +6154,31 @@ def api_deck_memo():
         if len(text) > DECK_MEMO_MAX:
             raise ValueError("便签过长（最多 {0} 字）".format(DECK_MEMO_MAX))
         deck["memo"] = {"text": text, "updated_at": _now_str()}
+    return _deck_call(change)
+
+
+@app.put("/api/deck/smoke")
+def api_deck_smoke():
+    """{"date": "YYYY-MM-DD", "done": true / false}：记下或撤回某一天。给的是结果不是「切换」，重发一次也不会翻回去。"""
+    payload = request.get_json(silent=True)
+    payload = payload if isinstance(payload, dict) else {}
+
+    def change(deck):
+        date = _valid_deck_date(payload.get("date")) if isinstance(payload.get("date"), str) else ""
+        if not date:
+            raise ValueError("日期无效（格式 YYYY-MM-DD）")
+        latest = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=14)).date().isoformat()
+        if date > latest:
+            raise ValueError("还没到这一天，不能提前打卡")
+        done = payload.get("done")
+        if not isinstance(done, bool):
+            raise ValueError("done 需为 true 或 false")
+        days = set(deck["smoke"]["days"])
+        if done:
+            days.add(date)
+        else:
+            days.discard(date)
+        deck["smoke"] = {"days": sorted(days)[-MAX_SMOKE_DAYS:]}
     return _deck_call(change)
 
 

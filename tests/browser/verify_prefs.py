@@ -48,10 +48,10 @@ def main():
         check("A：初始深色", theme(pa) == "dark", theme(pa))
         pa.click("#themeToggle")
         pa.evaluate("""() => { setEngine('bing'); writePref('bh_wallpaper', 'dusk'); applyLook();
-            writeDeckList('bh_home_deck', ['calendar', 'weather', 'clocks']); renderDeck(); writePref('bh_home_deck_open', 'clocks'); }""")
+            writeDeckList('bh_home_deck', ['smoke', 'today']); renderDeck(); writePref('bh_home_deck_open', 'smoke'); }""")
         pa.wait_for_timeout(1200)
         prefs = api(ctx_a, "GET", "/api/deck")[1]["deck"]["prefs"]
-        want = {"bh_theme": "light", "bh_engine": "bing", "bh_wallpaper": "dusk", "bh_home_deck": "calendar.weather.clocks"}
+        want = {"bh_theme": "light", "bh_engine": "bing", "bh_wallpaper": "dusk", "bh_home_deck": "smoke.today"}
         check("A 的改动到了服务器（展开哪张不算）", prefs == want, prefs)
         check("A：连着几处改动攒成一个请求", len(puts) == 1, puts)
 
@@ -61,7 +61,7 @@ def main():
         check("B：Cookie 被服务器的值覆盖", all(cookies.get(k) == v for k, v in want.items()), cookies)
         check("B：壁纸场景生效", pb.evaluate("() => document.documentElement.classList.contains('wall-on')"))
         check("B：搜索引擎是必应", pb.evaluate("() => currentEngine().id") == "bing")
-        check("B：首页组件一样", pb.evaluate("() => deckOrder().join('.')") == "calendar.weather.clocks")
+        check("B：首页组件一样", pb.evaluate("() => deckOrder().join('.')") == "smoke.today")
         check("B：展开哪张不同步", "bh_home_deck_open" not in cookies, cookies)
 
         # B 一直开着：A 改回深色，B 回到页面（静默对数据）时不用刷新就换过来。

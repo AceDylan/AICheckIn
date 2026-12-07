@@ -176,19 +176,6 @@ def open_todo_deck(page):
     page.wait_for_selector("#todoList", timeout=5000)
 
 
-def open_memo_deck(page):
-    tab = page.locator('#deckTabs [data-deck-tab="memo"]')
-    if tab.count() and tab.is_visible() and tab.get_attribute("aria-expanded") != "true":
-        tab.click()
-        page.wait_for_timeout(300)
-
-
-def put_memo_on_home(page):
-    """便签默认不在首页：把它加进本机的组件顺序里再重绘。"""
-    page.evaluate("() => { if (!deckOrder().includes('memo')) setDeckOn('memo', true); }")
-    page.wait_for_timeout(300)
-
-
 # ---------------------------------------------------------------------------
 # 各段
 # ---------------------------------------------------------------------------
@@ -199,8 +186,8 @@ def locked_visitor(b, halo, vault):
     state = page.evaluate("() => ({ chat: STATE.chat, vault: STATE.vault, ask: askAvailable() })")
     check("未解锁：连有没有 AI 聊天 / 笔记服务都不知道",
           state == {"chat": None, "vault": None, "ask": False}, state)
-    hidden = page.evaluate("() => [document.getElementById('memoAsk').hidden, document.getElementById('todoVaultSync').hidden]")
-    check("未解锁：便签的「发给 AI」和待办的「同步到笔记」都收起来了", hidden == [True, True], hidden)
+    hidden = page.evaluate("() => document.getElementById('todoVaultSync').hidden")
+    check("未解锁：待办的「同步到笔记」收起来了", hidden is True, hidden)
     check("未解锁：页面文本里没有笔记服务的地址", vault not in page.content() and halo not in page.content())
     for path in ("/api/vault/capture", "/api/vault/todos/sync"):
         status = ctx.request.post(BASE + path, data=json.dumps({"text": "x"}),
@@ -243,17 +230,6 @@ def composer(b, halo, vault):
     page.wait_for_timeout(200)
     body = composer_text(page)
     check("「让 AI 拆解」带着这条待办和一句提问", composer_open(page) and todo_text in body and "拆成可执行的几步" in body, body[:120])
-    close_composer(page)
-
-    # --- 便签：发给 AI ---
-    put_memo_on_home(page)
-    open_memo_deck(page)
-    page.fill("#memoText", "周末要做的事：\n1. 修水管\n2. 还书")
-    page.wait_for_timeout(150)
-    check("配了 AI 之后便签的「发给 AI」露出来", not page.evaluate("() => document.getElementById('memoAsk').hidden"))
-    page.click("#memoAsk")
-    page.wait_for_timeout(200)
-    check("「发给 AI」带着便签全文（含换行）", composer_open(page) and composer_text(page) == "周末要做的事：\n1. 修水管\n2. 还书", composer_text(page))
     close_composer(page)
 
     # --- 收藏卡片的「···」里有「问 AI」 ---
@@ -409,7 +385,7 @@ def chat_without_notes(b, halo, vault):
     page = ready(ctx.new_page(), base)
     check("没配笔记：STATE 里没有它", page.evaluate("() => STATE.vault") is None)
     check("没配笔记：「同步到笔记」仍然收着", page.evaluate("() => document.getElementById('todoVaultSync').hidden"))
-    check("没配笔记：「发给 AI」照常在（聊天还在）", not page.evaluate("() => document.getElementById('memoAsk').hidden"))
+    check("没配笔记：「问 AI」照常在（聊天还在）", page.evaluate("() => askAvailable()") is True)
     type_search(page, "季度计划")
     rows = search_rows(page)
     check("没配笔记：下拉里没有「在笔记里搜索」，但有「用 AI 回答」", "notes" not in rows and "ai" in rows, rows)

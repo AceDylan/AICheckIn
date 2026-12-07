@@ -76,8 +76,8 @@ class RevisitRefreshTest(PageScriptCase):
             for (const hold of [() => { ARRANGE.on = true; return () => { ARRANGE.on = false; }; },
                                 () => { TODO.editing = 't1'; return () => { TODO.editing = ''; }; },
                                 () => { TODO.inflight = 1; return () => { TODO.inflight = 0; }; },
-                                () => { DAYS.formOpen = true; return () => { DAYS.formOpen = false; }; },
-                                () => { MEMO.dirty = true; return () => { MEMO.dirty = false; }; },
+                                () => { WEATHER.formOpen = true; return () => { WEATHER.formOpen = false; }; },
+                                () => { SMOKE.busy = true; return () => { SMOKE.busy = false; }; },
                                 () => { document.activeElement = { tagName: 'INPUT', value: '搜到一半' }; return () => { document.activeElement = { tagName: 'INPUT', value: '' }; }; }]) {
               const release = hold();
               await leave(3600 * 1000);

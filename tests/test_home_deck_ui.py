@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-"""首页组件（日历 / 待办 / 倒数日 / 便签 / 到期提醒 / 签到状态 / 天气 / 余额概览 / 世界时钟 / 时间进度）：页面结构、偏好白名单、样式护栏，
-以及把真实页面脚本放进 node 里跑：组件的添加 / 移除 / 排序、日历与节日、倒数日的重复规则、便签自动保存。"""
+"""首页组件（今日 / 待办 / 戒烟打卡）：页面结构、偏好白名单、样式护栏，
+以及把真实页面脚本放进 node 里跑：组件的添加 / 移除 / 排序、旧版布局的迁移、今日一行、农历与节日、戒烟打卡。"""
 import copy
 import json
 import os
@@ -14,10 +14,8 @@ from tests.test_script_boot import NODE, STUB, RESPONSES, _inline_script
 from app import app  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-KINDS = ["calendar", "todo", "days", "memo", "expiry", "checkin", "weather", "balance", "clocks", "progress"]
-CARD_IDS = {"calendar": "deckCalendar", "todo": "homeTodo", "days": "deckDays", "memo": "deckMemo",
-            "expiry": "deckExpiry", "checkin": "deckCheckin", "weather": "deckWeather", "balance": "deckBalance",
-            "clocks": "deckClocks", "progress": "deckProgress"}
+KINDS = ["today", "todo", "smoke"]
+CARD_IDS = {"today": "deckToday", "todo": "homeTodo", "smoke": "deckSmoke"}
 
 
 def deck_section(script):
@@ -53,21 +51,21 @@ class DeckMarkupTest(StoreIsolationMixin, unittest.TestCase):
     def test_script_and_markup_agree_on_the_kinds(self):
         kinds = re.findall(r"\{ id: '(\w+)', el: '(\w+)', name: '", deck_section(self.script))
         self.assertEqual(dict(kinds), CARD_IDS)
-        self.assertIn("const DECK_DEFAULT = ['calendar', 'todo'];", self.script)
+        self.assertIn("const DECK_DEFAULT = ['today', 'todo', 'smoke'];", self.script)
 
     def test_inputs_live_in_their_own_forms_and_are_ignored_by_password_managers(self):
         """页面上有管理密码框：不在自己表单里的文本框会被当成「用户名」，手机上一点就弹已存密码。"""
-        for form_id, fields in (("daysForm", ("daysName", "daysDate")), ("memoForm", ("memoText",))):
-            form = self.block('id="%s"' % form_id, "</form>")
-            self.assertIn('autocomplete="off"', form)
-            self.assertNotIn('type="password"', form)
-            for field in fields:
-                tag = re.search(r'<(?:input|textarea)[^>]*id="%s"[^>]*>' % field, form).group(0)
-                for marker in ("data-1p-ignore", 'data-lpignore="true"', "data-bwignore", 'data-form-type="other"'):
-                    self.assertIn(marker, tag, field)
-        self.assertRegex(self.html, r'id="daysName"[^>]*maxlength="40"')
-        self.assertRegex(self.html, r'id="memoText"[^>]*maxlength="2000"')
-        self.assertRegex(self.html, r'<label class="sr-only" for="memoText">')
+        form = self.block('id="weatherForm"', "</form>")
+        self.assertIn('autocomplete="off"', form)
+        self.assertNotIn('type="password"', form)
+        tag = re.search(r'<input[^>]*id="weatherQuery"[^>]*>', form).group(0)
+        for marker in ("data-1p-ignore", 'data-lpignore="true"', "data-bwignore", 'data-form-type="other"'):
+            self.assertIn(marker, tag)
+        # 戒烟打卡没有输入框：一颗按钮加一张热力图。
+        smoke = self.block('id="deckSmoke"', "</section>")
+        self.assertNotRegex(smoke, r"<(?:input|textarea|form)\b")
+        self.assertIn('<button type="button" class="smoke-check" id="smokeCheck" aria-pressed="false">', smoke)
+        self.assertIn('id="smokeMap" role="group" aria-label=', smoke)
 
     def test_menu_and_manager_live_outside_the_workspace(self):
         """菜单挂在 <body> 下：右侧那一列自己会滚动，放在里面最后一张卡片的菜单会被裁掉。"""
@@ -100,22 +98,21 @@ class DeckMarkupTest(StoreIsolationMixin, unittest.TestCase):
         # 日历、节日全在浏览器里现算，不问任何外部服务；同步放假安排也只问本站（由服务端去中国政府网取）。
         self.assertNotRegex(section, r"https?://")
         urls = re.findall(r"(?:deckApi|holidayApi)\('([^']+)'", section)
-        self.assertGreaterEqual(len(urls), 6)
+        self.assertGreaterEqual(len(urls), 5)
         for url in urls:
             self.assertTrue(url.startswith(("/api/deck/", "/api/holidays/")), url)
         self.assertEqual(re.findall(r"fetch\(([^,)]+)", section), ["url"])          # 只有 deckApi 这一处发请求
-        # 常驻定时器只有时钟那一个；便签的防抖定时器在 node 里要 unref，否则测试进程不退出。
-        self.assertIn("if (MEMO.timer && typeof MEMO.timer.unref === 'function') MEMO.timer.unref();", section)
+        # 不另开定时器：每分钟跟着首页时钟走一次。
+        self.assertNotRegex(section, r"setTimeout\(")
         self.assertIn("deckTick();", self.script[self.script.index("function tickHeroClock()"):])
 
     def test_user_text_is_escaped_before_it_reaches_html(self):
         section = deck_section(self.script)
-        self.assertIn("name = escapeHtml(item.name)", section)
-        self.assertIn("name = escapeHtml(r.b.name)", section)
-        self.assertNotIn("innerHTML = item.name", section)
-        self.assertNotRegex(section, r"\$\{(?:item|r\.b)\.name\}")
-        self.assertNotIn("innerHTML", section[section.index("function renderMemo()"):section.index("// ===== 首页组件：到期提醒")]
-                         .replace("state.innerHTML = deckLockedHtml('便签')", ""))      # 便签内容只走 textarea.value
+        self.assertIn("${escapeHtml(pl.name)}", section)                     # 搜到的城市名
+        self.assertIn("escapeHtml(WEATHER.error)", section)
+        self.assertIn("${escapeHtml(f.name)}", section)
+        self.assertIn("escapeHtml(alert)", section)
+        self.assertNotRegex(section, r"\$\{(?:pl|place|f|span)\.name\}")
 
     def test_page_is_served_with_the_deck_and_unchanged_csp(self):
         resp = app.test_client().get("/")
@@ -135,7 +132,7 @@ class DeckStyleGuardTest(unittest.TestCase):
 
     def test_hidden_attribute_wins_over_display_rules(self):
         rule = re.search(r"\n(\.home-deck\[hidden\][^{]*)\{ display: none; \}", self.deck).group(1)
-        for sel in (".deck-card[hidden]", ".deck-state[hidden]", ".days-form[hidden]", ".memo-form[hidden]", ".cal-today[hidden]"):
+        for sel in (".deck-card[hidden]", ".deck-state[hidden]", ".weather-form[hidden]", ".smoke-box[hidden]"):
             self.assertIn(sel, rule)
 
     def test_narrow_layout_is_a_tab_strip_with_one_open_card(self):
@@ -165,27 +162,30 @@ class DeckStyleGuardTest(unittest.TestCase):
     def test_touch_targets_and_ios_zoom(self):
         mobile = self.deck[self.deck.rindex("@media (max-width: 760px)"):]
         self.assertRegex(mobile, r"\.deck-tab \{[^}]*min-height: 40px")
-        self.assertRegex(mobile, r"\.cal-day \{ min-height: 44px; \}")
+        self.assertIn("@media (pointer: coarse) { .smoke-check { min-height: 46px; } .today-chip { min-height: 32px; } }", self.deck)   # 折叠屏内屏超过 760px 也是触屏
         self.assertRegex(mobile, r"\.memo-text \{ font-size: 16px; \}")
         self.assertRegex(self.deck, r"\.deck-pick-grip|touch-action")
         self.assertRegex(self.css, r"\.todo-grip \{[^}]*touch-action: none")      # 弹窗里的把手复用它
 
     def test_focus_and_degradation_paths(self):
         self.assertRegex(self.deck, r"\.deck-tab:focus-visible[^{]*\{ outline: 2px solid var\(--accent\)")
-        self.assertIn(".cal-day:focus-visible { outline: 2px solid var(--accent);", self.deck)
-        self.assertIn("@media (forced-colors: active) { .cal-day.is-picked { outline: 2px solid Highlight; }", self.deck)
+        self.assertIn(".smoke-check:focus-visible, .smoke-cell:focus-visible { outline: 2px solid var(--accent);", self.deck)
+        self.assertIn("@media (forced-colors: active) { .smoke-cell { border: 1px solid CanvasText; }", self.deck)
+        # 打卡的动画只播一次；减弱动态时关掉。
+        self.assertNotIn("infinite", self.deck[self.deck.index("/* ---------- 戒烟打卡"):])
+        self.assertIn("@media (prefers-reduced-motion: reduce) { .smoke-cell.is-pop, .smoke-check.is-pop { animation: none; }", self.deck)
         self.assertRegex(self.deck, r"@media \(prefers-reduced-motion: reduce\) \{ \.deck-tab, \.deck-fold \.ic")
         self.assertNotIn("backdrop-filter", self.deck)
 
 
 @unittest.skipIf(NODE is None, "未安装 node")
 class DeckScriptCase(unittest.TestCase):
-    DECK = {"days": [], "memo": {"text": "", "updated_at": ""}}
+    DECK = {"days": [], "memo": {"text": "", "updated_at": ""}, "weather": None, "clocks": None, "smoke": {"days": []}}
     # 夹具里的「今天」：2026-09-20（周日，国庆调休上班日），离中秋节（9 月 25 日）5 天。
     NOW = "CAL.now = () => new Date(2026, 8, 20, 10, 30);"
 
     def run_js(self, assertions, configs=None, cookies=None, wide=False, tz=None, extra=None, prelude=""):
-        """tz：给 node 进程设时区（世界时钟要比「这里」早晚几小时）；extra：其它接口的桩响应 {路径: 响应体}；
+        """tz：给 node 进程设时区；extra：其它接口的桩响应 {路径: 响应体}；
         prelude：在页面脚本之前执行的代码（比如包一层 fetch 记下请求体）。"""
         responses = copy.deepcopy(RESPONSES)
         responses["/api/configs"].update({"todos": [], "todos_locked": False, "todos_error": "",
@@ -205,7 +205,6 @@ class DeckScriptCase(unittest.TestCase):
             "const assert = require('node:assert/strict');",
             prelude,
             "document.querySelectorAll('.tab').forEach(t => { t.addEventListener = (name, fn) => { t[name] = fn; }; });",
-            "for (const id of ['memoText', 'daysForm', 'daysList']) { const t = document.getElementById(id); t.on = {}; t.addEventListener = (name, fn) => { t.on[name] = fn; }; }",
             _inline_script().replace("const CAL = { now: () => new Date(),", "const CAL = { now: () => new Date(2026, 8, 20, 10, 30),"),
             "const tick = () => new Promise(r => setTimeout(r, 5));",
             "const shown = () => " + json.dumps(list(CARD_IDS.items())) + ".filter(([, el]) => !$(el).hidden).map(([id]) => id);",
@@ -220,10 +219,10 @@ class DeckScriptCase(unittest.TestCase):
 
 
 class DeckLayoutScriptTest(DeckScriptCase):
-    def test_defaults_are_calendar_and_todo(self):
+    def test_defaults_are_today_todo_and_smoke(self):
         self.run_js("""
-            assert.deepEqual(deckOrder(), ['calendar', 'todo']);
-            assert.deepEqual(shown(), ['calendar', 'todo']);
+            assert.deepEqual(deckOrder(), ['today', 'todo', 'smoke']);
+            assert.deepEqual(shown(), ['today', 'todo', 'smoke']);
             assert.equal($('homeDeck').hidden, false);
             assert.ok($('homeBody').classList.contains('has-deck'));
             assert.deepEqual(deckFolds(), []);
@@ -232,58 +231,71 @@ class DeckLayoutScriptTest(DeckScriptCase):
 
     def test_cookie_values_outside_the_whitelist_are_dropped(self):
         self.run_js("""
-            assert.deepEqual(deckOrder(), ['memo', 'calendar']);             // 不认识的 id、重复的 id 都丢掉，顺序保留
-            assert.deepEqual(shown().sort(), ['calendar', 'memo']);
-            assert.deepEqual(deckFolds(), ['memo']);
+            assert.deepEqual(deckOrder(), ['smoke', 'todo']);                // 不认识的 id、重复的 id 都丢掉，顺序保留
+            assert.deepEqual(shown().sort(), ['smoke', 'todo']);
+            assert.deepEqual(deckFolds(), ['smoke']);
             assert.equal(deckOpenId(), '');                                  // 展开的那张已经不在首页上：作废
             document.cookie = 'bh_home_deck=<img src=x>'; renderDeck();      // 整个格式不对：当没写过，回落到默认
-            assert.deepEqual(deckOrder(), ['calendar', 'todo']);
+            assert.deepEqual(deckOrder(), ['today', 'todo', 'smoke']);
             document.cookie = 'bh_home_deck=none'; renderDeck();             // 明确的「一个都不要」
             assert.deepEqual(deckOrder(), []);
             assert.equal($('homeDeck').hidden, true);
             assert.ok(!$('homeBody').classList.contains('has-deck'));
             assert.deepEqual(shown(), []);
-        """, cookies={"bh_home_deck": "memo.evil.calendar.memo", "bh_home_deck_fold": "memo.nope", "bh_home_deck_open": "todo"})
+        """, cookies={"bh_home_deck": "smoke.evil.todo.smoke", "bh_home_deck_fold": "smoke.nope", "bh_home_deck_open": "today"})
+
+    def test_old_layouts_are_folded_into_today_and_gain_smoke(self):
+        """2026-12 以前的组件：日历 / 天气 / 时间进度并成「今日」，其余下架；戒烟打卡补在最后，升级后不用自己去挑。"""
+        self.run_js("""
+            assert.deepEqual(deckOrder(), ['today', 'todo', 'smoke']);
+            assert.deepEqual(deckFolds(), ['today']);                          // 收着的日历 → 收着的今日；折叠列表不补组件
+            document.cookie = 'bh_home_deck=memo.todo'; renderDeck();
+            assert.deepEqual(deckOrder(), ['todo', 'smoke']);                  // 只放过便签和待办的：便签没了，戒烟补上
+            document.cookie = 'bh_home_deck=todo'; renderDeck();
+            assert.deepEqual(deckOrder(), ['todo']);                           // 新格式写过的值原样尊重
+            document.cookie = 'bh_home_deck=constructor.todo'; renderDeck();
+            assert.deepEqual(deckOrder(), ['todo']);                           // 原型链上的名字不算旧组件
+        """, cookies={"bh_home_deck": "calendar.weather.todo.days.progress.clocks", "bh_home_deck_fold": "calendar.weather"})
 
     def test_add_remove_and_reorder_persist_to_the_cookie(self):
         self.run_js("""
-            setDeckOn('days', true);
-            assert.deepEqual(deckOrder(), ['calendar', 'todo', 'days']);      // 新加的排最后
-            assert.equal(deckOpenId(), 'days');                               // 标签条布局：顺手展开给人看
-            assert.ok($('deckDays').classList.contains('is-open'));
-            assert.equal(moveDeck('days', -1), true);
-            assert.deepEqual(deckOrder(), ['calendar', 'days', 'todo']);
-            assert.equal($('deckLive').textContent, '「倒数日」移到第 2 位，共 3 个');
-            assert.equal(moveDeck('calendar', -1), false);                    // 已经在头上
+            setDeckOn('smoke', true);
+            assert.deepEqual(deckOrder(), ['today', 'todo', 'smoke']);
+            assert.equal(deckOpenId(), 'smoke');                              // 标签条布局：顺手展开给人看
+            assert.ok($('deckSmoke').classList.contains('is-open'));
+            assert.equal(moveDeck('smoke', -1), true);
+            assert.deepEqual(deckOrder(), ['today', 'smoke', 'todo']);
+            assert.equal($('deckLive').textContent, '「戒烟」移到第 2 位，共 3 个');
+            assert.equal(moveDeck('today', -1), false);                       // 已经在头上
             assert.equal(moveDeck('todo', 1), false);
-            assert.equal(moveDeck('memo', 1), false);                         // 没放上首页的挪不了
-            setDeckOn('calendar', false);
-            assert.deepEqual(deckOrder(), ['days', 'todo']);
-            assert.deepEqual(shown().sort(), ['days', 'todo']);
-            setDeckOn('bogus', true);
-            assert.deepEqual(deckOrder(), ['days', 'todo']);
-            setDeckOn('days', false); setDeckOn('todo', false);
+            setDeckOn('today', false);
+            assert.deepEqual(deckOrder(), ['smoke', 'todo']);
+            assert.deepEqual(shown().sort(), ['smoke', 'todo']);
+            assert.equal(moveDeck('today', 1), false);                        // 没放上首页的挪不了
+            setDeckOn('bogus', true); setDeckOn('calendar', true);
+            assert.deepEqual(deckOrder(), ['smoke', 'todo']);
+            setDeckOn('smoke', false); setDeckOn('todo', false);
             assert.equal(document.cookie.includes('bh_home_deck=none'), true);
             assert.equal($('homeDeck').hidden, true);
-        """)
+        """, cookies={"bh_home_deck": "today.todo"})
 
     def test_fold_button_means_different_things_in_the_two_layouts(self):
         self.run_js("""
-            toggleDeckFold('calendar');                                        // 右侧一列：各收各的
-            assert.deepEqual(deckFolds(), ['calendar']);
-            assert.ok($('deckCalendar').classList.contains('is-folded'));
+            toggleDeckFold('today');                                           // 右侧一列：各收各的
+            assert.deepEqual(deckFolds(), ['today']);
+            assert.ok($('deckToday').classList.contains('is-folded'));
             assert.ok(!$('homeTodo').classList.contains('is-folded'));
-            toggleDeckFold('calendar');
+            toggleDeckFold('today');
             assert.deepEqual(deckFolds(), []);
             assert.equal(document.cookie.includes('bh_home_deck_fold=none'), true);
         """, wide=True)
         self.run_js("""
             toggleDeckOpen('todo');                                            // 标签条：同一时间只展开一张
             assert.equal(deckOpenId(), 'todo');
-            toggleDeckOpen('calendar');
-            assert.equal(deckOpenId(), 'calendar');
-            assert.ok($('deckCalendar').classList.contains('is-open') && !$('homeTodo').classList.contains('is-open'));
-            toggleDeckFold('calendar');                                        // 卡片上的按钮此时就是「收起来」
+            toggleDeckOpen('smoke');
+            assert.equal(deckOpenId(), 'smoke');
+            assert.ok($('deckSmoke').classList.contains('is-open') && !$('homeTodo').classList.contains('is-open'));
+            toggleDeckFold('smoke');                                           // 卡片上的按钮此时就是「收起来」
             assert.equal(deckOpenId(), '');
             assert.deepEqual(deckFolds(), []);                                 // 不去动右侧一列的收起状态
         """)
@@ -291,27 +303,17 @@ class DeckLayoutScriptTest(DeckScriptCase):
     def test_tab_strip_carries_a_one_line_summary(self):
         self.run_js("""
             const tabs = $('deckTabs').innerHTML;
-            assert.ok(tabs.includes('data-deck-tab="calendar"') && tabs.includes('中秋节 5 天'));
+            assert.ok(tabs.includes('data-deck-tab="today"') && tabs.includes('9月20日'));
             assert.ok(tabs.includes('data-deck-tab="todo"') && tabs.includes('2 项'));
-            assert.ok(tabs.includes('妈妈&lt;生日&gt; 12 天'));               // 用户起的名字进 HTML 前转义
-            assert.ok(tabs.includes('1 个临期'));
-            assert.ok(tabs.includes('>1/2<'));
+            assert.ok(tabs.includes('data-deck-tab="smoke"') && tabs.includes('>3 天<'));
             assert.ok(tabs.includes('data-deck-manage'));
-            assert.ok(tabs.indexOf('data-deck-tab="todo"') < tabs.indexOf('data-deck-tab="calendar"'));   // 跟着 Cookie 里的顺序
+            assert.ok(tabs.indexOf('data-deck-tab="todo"') < tabs.indexOf('data-deck-tab="today"'));   // 跟着 Cookie 里的顺序
             // 内容没变就不重写（重写会丢掉标签上的焦点）。
             $('deckTabs').innerHTML = 'UNTOUCHED'; renderDeck();
             assert.equal($('deckTabs').innerHTML, 'UNTOUCHED');
-        """, cookies={"bh_home_deck": "todo.calendar.days.expiry.checkin"}, configs={
+        """, cookies={"bh_home_deck": "todo.today.smoke"}, configs={
             "todos": [{"id": "a", "text": "x", "done": False}, {"id": "b", "text": "y", "done": False}, {"id": "c", "text": "z", "done": True}],
-            "deck": {"days": [{"id": "d1", "name": "妈妈<生日>", "date": "2026-10-02", "repeat": "none"}], "memo": {"text": "", "updated_at": ""}},
-            "bookmarks": [{"name": "VPS", "url": "https://vps.example", "fields": [
-                {"id": "f", "label": "到期", "type": "time", "enabled": True, "value": "2026-09-22", "raw": 4102444800}]},
-                {"name": "旧域名", "url": "https://old.example", "fields": [
-                    {"id": "f", "label": "到期", "type": "time", "enabled": True, "value": "2001-01-01", "raw": 978307200}]}],
-            "configs": [dict(RESPONSES["/api/configs"]["configs"][0], checked_in_today=True),
-                        dict(RESPONSES["/api/configs"]["configs"][0], name="站点B"),
-                        dict(RESPONSES["/api/configs"]["configs"][0], name="停用", enabled=False)],
-        })
+            "deck": dict(DeckScriptCase.DECK, smoke={"days": ["2026-09-17", "2026-09-18", "2026-09-19"]})})
 
     def test_private_shell_hides_every_card(self):
         self.run_js("assert.equal($('homeDeck').hidden, true); assert.deepEqual(shown(), []);",
@@ -320,13 +322,15 @@ class DeckLayoutScriptTest(DeckScriptCase):
 
     def test_locked_visitor_sees_prompts_not_data(self):
         self.run_js("""
-            for (const id of ['daysState', 'memoState', 'checkinDeckState']) assert.ok($(id).innerHTML.includes('data-deck-unlock'), id);
-            assert.equal($('daysAdd').hidden, true);
-            assert.equal($('memoForm').hidden, true);
-            assert.equal($('deckCalendar').hidden, false);                    // 日历不含任何私人数据，访客也能用
-            assert.ok($('calNext').innerHTML.includes('中秋节'));
-        """, cookies={"bh_home_deck": "calendar.days.memo.checkin"},
-            configs={"admin_required": True, "admin_unlocked": False, "todos_locked": True, "deck_locked": True,
+            assert.ok($('smokeState').innerHTML.includes('data-deck-unlock'));
+            assert.equal($('smokeBox').hidden, true);
+            assert.equal($('deckToday').hidden, false);                       // 日期、农历、节日不含私人数据，访客也能看
+            const strip = $('todayStrip').innerHTML;
+            assert.ok(strip.includes('中秋节') && !strip.includes('看天气'));   // 天气要管理权限：不出现
+            assert.equal($('weatherEdit').hidden, true);
+            assert.equal($('calPlan').hidden, true);
+            assert.ok(!$('deckTabs').innerHTML.includes(' 天</span>'));        // 标签上也不露打卡天数
+        """, configs={"admin_required": True, "admin_unlocked": False, "todos_locked": True, "deck_locked": True,
                      "configs": [], "configs_hidden": True})
 
     def test_picker_lists_enabled_first_then_the_rest(self):
@@ -334,16 +338,18 @@ class DeckLayoutScriptTest(DeckScriptCase):
             renderDeckPicker();
             const html = $('deckPicker').innerHTML;
             const order = Array.from(html.matchAll(/data-deck-pick="(\\w+)"/g)).map(m => m[1]);
-            assert.deepEqual(order, ['memo', 'calendar', 'todo', 'days', 'expiry', 'checkin', 'weather', 'balance', 'clocks', 'progress']);
+            assert.deepEqual(order, ['smoke', 'today', 'todo']);
             assert.equal((html.match(/ is-on"/g) || []).length, 2);
             assert.equal((html.match(/data-deck-grip/g) || []).length, 2);       // 只有已添加的能排序
             assert.equal((html.match(/data-deck-toggle checked/g) || []).length, 2);
-            assert.ok(html.includes('aria-label="在首页显示日历"'));
-            assert.equal(deckSummaryText(), '便签、日历');
-        """, cookies={"bh_home_deck": "memo.calendar"})
+            assert.ok(html.includes('aria-label="在首页显示戒烟"'));
+            assert.equal(deckSummaryText(), '戒烟、今日');
+        """, cookies={"bh_home_deck": "smoke.today"})
 
 
 class CalendarScriptTest(DeckScriptCase):
+    """农历与节日的计算（「今日」那一行用它们）。"""
+
     def test_lunar_dates_and_festivals(self):
         self.run_js("""
             const N = (y, m, d) => dayNum(y, m, d);
@@ -367,83 +373,6 @@ class CalendarScriptTest(DeckScriptCase):
             assert.deepEqual(festivalsOf(N(2026, 4, 5)), ['清明节']);
             // 同一天两个节日：放假的排前面。2020-10-01 既是国庆也是中秋。
             assert.deepEqual(festivalsOf(N(2020, 10, 1)), ['国庆节', '中秋节']);
-        """)
-
-    def test_next_festival_headline_and_official_holiday_plan(self):
-        self.run_js("""
-            const today = todayNum();
-            assert.equal(dayKey(today), '2026-09-20');
-            const next = upcomingFestivals(today, 3);
-            assert.deepEqual(next.map(f => [f.name, f.in, f.off]), [['中秋节', 5, true], ['国庆节', 11, true], ['重阳节', 28, false]]);
-            const head = $('calNext').innerHTML;
-            assert.ok(head.includes('下一个节日') && head.includes('<strong class="cal-next-name">中秋节</strong>'));
-            assert.ok(head.includes('<b>5</b>') && head.includes('9月25日 周五 · 放假 9/25–9/27 共 3 天'));
-            assert.ok(head.includes('国庆节<b>11 天</b>') && head.includes('重阳节<b>28 天</b>'));
-            assert.equal($('deckCalendarMeta').textContent, '9月20日 周日 · 调休上班');      // 今天正好是国庆的调休上班日
-            assert.equal($('calMonth').textContent, '2026年9月');
-            assert.equal($('calToday').hidden, true);
-            // 月历：周一起头；今天那格标「班」，中秋三天标「休」，节日名顶替农历。
-            const grid = $('calGrid').innerHTML;
-            assert.ok(grid.indexOf('data-cal-day="' + dayNum(2026, 8, 31) + '"') < grid.indexOf('data-cal-day="' + dayNum(2026, 9, 1) + '"'));
-            const cell = (n) => { const at = grid.indexOf('data-cal-day="' + n + '"'); return grid.slice(grid.lastIndexOf('<button', at)).split('</button>')[0]; };
-            assert.ok(/is-today is-picked[^"]*is-work/.test(cell(today)) && cell(today).includes('>班<'));
-            assert.ok(cell(today).includes('tabindex="0"') && cell(today).includes('农历八月初十'));
-            const moon = cell(dayNum(2026, 9, 25));
-            assert.ok(moon.includes('is-fest') && moon.includes('is-off') && moon.includes('>休<') && moon.includes('<span class="cal-sub">中秋节</span>'));
-            assert.ok(moon.includes('tabindex="-1"') && moon.includes('中秋节假期') && moon.includes('5 天后'));
-            assert.ok(cell(dayNum(2026, 9, 11)).includes('<span class="cal-sub">八月</span>'));            // 初一显示月名
-            assert.equal($('calDetail').textContent, '9月20日 周日 · 农历八月初十 · 调休上班 · 今天');
-        """)
-
-    def test_headline_on_a_festival_day_and_inside_a_holiday(self):
-        self.run_js("""
-            const at = (y, m, d) => { CAL.now = () => new Date(y, m - 1, d, 9); CAL.y = 0; CAL.picked = 0; renderDeck(); return $('calNext').innerHTML; };
-            let html = at(2026, 9, 25);
-            assert.ok(html.includes('>今天<') && html.includes('>中秋节<') && html.includes('放假 9/25–9/27 共 3 天 · 第 1 天'));
-            assert.ok($('deckTabs').innerHTML.includes('今天 中秋节'));
-            html = at(2026, 10, 3);
-            assert.ok(html.includes('>放假中<') && html.includes('国庆节假期') && html.includes('10/1–10/7 · 第 3 天，共 7 天'));
-            assert.ok(html.includes('<b>4</b>') && html.includes('天后收假'));
-            assert.ok(html.includes('重阳节<b>15 天</b>'));
-            assert.ok(/is-off[^>]*>元旦<b>90 天<\\/b>/.test(html));                  // 后面几个里总带一个放假的
-            html = at(2026, 2, 16);
-            assert.ok(html.includes('>今天<') && html.includes('>除夕<') && html.includes('放假 2/15–2/23 共 9 天 · 第 2 天'));
-            // 还没公布放假安排的年份：节日照常，只是没有「休 / 班」和放假区间。
-            html = at(2027, 9, 10);
-            assert.ok(html.includes('>今天<') && html.includes('>教师节<'));
-            assert.ok(html.includes('中秋节<b>5 天</b>'));
-            assert.ok(!$('calGrid').innerHTML.includes('cal-badge'));
-        """)
-
-    def test_picking_days_and_changing_months(self):
-        self.run_js("""
-            const today = todayNum();
-            pickCalDay(dayNum(2026, 10, 1));
-            assert.equal($('calMonth').textContent, '2026年10月');
-            assert.equal($('calToday').hidden, false);
-            assert.equal($('calDetail').textContent, '10月1日 周四 · 农历八月廿一 · 国庆节 · 国庆节假期 · 11 天后');
-            assert.ok(/is-picked[^>]*data-cal-day="%d"/.test($('calGrid').innerHTML.replace(/\\n\\s*/g, ' ')) || $('calGrid').innerHTML.includes('is-picked'));
-            shiftCalMonth(1); shiftCalMonth(1); shiftCalMonth(1);
-            assert.equal($('calMonth').textContent, '2027年1月');
-            shiftCalMonth(-1);
-            assert.equal($('calMonth').textContent, '2026年12月');
-            pickCalDay(today);
-            assert.equal(CAL.picked, 0);                                        // 点回今天 = 跟着今天走
-            assert.equal($('calMonth').textContent, '2026年9月');
-            assert.equal($('calToday').hidden, true);
-            // 没变就不重画：搜索框每敲一个字都会 renderHome()，月历里的键盘焦点不能因此丢掉。
-            $('calGrid').innerHTML = 'UNTOUCHED'; renderHome();
-            assert.equal($('calGrid').innerHTML, 'UNTOUCHED');
-        """.replace("%d", "\\\\d+"))
-
-    def test_midnight_rollover_follows_today(self):
-        self.run_js("""
-            assert.ok($('calDetail').textContent.startsWith('9月20日'));
-            CAL.now = () => new Date(2026, 8, 21, 0, 0, 30);
-            tickHeroClock();
-            assert.ok($('calDetail').textContent.startsWith('9月21日'));
-            assert.ok($('calNext').innerHTML.includes('<b>4</b>'));
-            assert.equal($('deckCalendarMeta').textContent, '9月21日 周一');
         """)
 
     def test_lunar_table_matches_the_reference_day_by_day(self):
@@ -495,159 +424,196 @@ class CalendarScriptTest(DeckScriptCase):
         """)
 
 
-class DaysScriptTest(DeckScriptCase):
-    def test_recurrence_rules(self):
+
+
+class TodayScriptTest(DeckScriptCase):
+    """夹具时间：2026-09-20（周日，国庆调休上班日）10:30，离中秋节（9 月 25 日）5 天。"""
+
+    def test_strip_shows_date_lunar_festival_and_year(self):
         self.run_js("""
-            const today = todayNum(), N = dayNum;
-            const occ = (date, repeat) => dayOccurrence({ date, repeat }, today);
-            assert.deepEqual(occ('2026-12-01', 'none'), { n: N(2026, 12, 1), years: 0, lunar: null });
-            assert.equal(occ('2020-01-01', 'none').n, N(2020, 1, 1));                     // 不重复：过去了就是过去了
-            assert.deepEqual([occ('2020-10-05', 'year').n, occ('2020-10-05', 'year').years], [N(2026, 10, 5), 6]);
-            assert.deepEqual([occ('2020-09-20', 'year').n, occ('2020-09-20', 'year').years], [today, 6]);   // 今天也算
-            assert.deepEqual([occ('2020-03-08', 'year').n, occ('2020-03-08', 'year').years], [N(2027, 3, 8), 7]);
-            assert.equal(occ('2024-02-29', 'year').n, N(2027, 2, 28));                    // 平年没有 2 月 29 日：落在月末
-            assert.equal(occ('2030-05-01', 'year').n, N(2030, 5, 1));                     // 还没到的第一次
-            // 农历：1990-10-03 是农历八月十五，下一个八月十五是 2026-09-25。
-            const moon = occ('1990-10-03', 'lunar');
-            assert.deepEqual([moon.n, moon.years, lunarText(moon.lunar)], [N(2026, 9, 25), 36, '八月十五']);
-            // 农历三十：当年那个月只有 29 天就落在廿九。1985-02-19 是腊月三十；乙巳年（2025）腊月只有 29 天 → 2026-02-16。
-            CAL.now = () => new Date(2026, 0, 10);
-            assert.equal(dayOccurrence({ date: '1985-02-19', repeat: 'lunar' }, todayNum()).n, N(2026, 2, 16));
-            assert.equal(dayOccurrence({ date: 'garbage', repeat: 'none' }, todayNum()), null);
+            const strip = $('todayStrip').innerHTML;
+            assert.ok(strip.includes('<b>9月20日</b><span>周日</span><span class="today-lunar">农历八月初十</span>'), strip);
+            assert.ok(strip.includes('today-chip is-work">今天调休上班'), strip);
+            assert.ok(/today-chip is-off" title="9月25日 周五 · 放假 9\\/25–9\\/27 共 3 天">中秋节 <b>5<\\/b> 天/.test(strip), strip);
+            assert.equal((strip.match(/中秋节/g) || []).length, 1);            // 下一个节日本身就放假：不重复列
+            assert.ok(strip.includes('今年 <b>71%</b>') && strip.includes('今年第 263 天，还剩 102 天'), strip);
+            assert.ok(strip.includes('data-weather-set'), strip);              // 还没选城市：给一枚「选个城市」
+            assert.equal($('weatherForm').hidden, true);
+            assert.equal($('weatherEdit').hidden, true);
+            assert.ok(!strip.includes('today-alert'));
+            // 没变就不重写：搜索框每敲一个字都会走到这里。
+            $('todayStrip').innerHTML = 'UNTOUCHED'; renderHome();
+            assert.equal($('todayStrip').innerHTML, 'UNTOUCHED');
         """)
 
-    def test_rows_are_sorted_and_escaped(self):
+    def test_festival_day_holiday_and_years_without_a_plan(self):
         self.run_js("""
-            const rows = dayRows(todayNum());
-            assert.deepEqual(rows.map(r => [r.item.id, r.diff]), [['today', 0], ['soon', 3], ['later', 100], ['recent', -2], ['old', -262]]);
-            const html = $('daysList').innerHTML;
-            assert.ok(html.includes('&lt;img src=x&gt;') && !html.includes('<img'));
-            assert.ok(html.includes('aria-label="删除：&lt;img src=x&gt;"'));
-            assert.ok(/days-item is-today" data-day="today"/.test(html) && /days-item is-soon" data-day="soon"/.test(html) && /days-item is-past" data-day="old"/.test(html));
-            assert.ok(html.includes('每年 9月20日 · 6 周年'));
-            assert.equal($('deckDaysMeta').textContent, '就是今天');
-            assert.equal($('daysState').hidden, true);
-            assert.equal($('daysForm').hidden, true);
-            assert.equal($('daysAdd').hidden, false);
-        """, cookies={"bh_home_deck": "days"}, configs={"deck": {"memo": {"text": "", "updated_at": ""}, "days": [
-            {"id": "old", "name": "元旦", "date": "2026-01-01", "repeat": "none"},
-            {"id": "later", "name": "<img src=x>", "date": "2026-12-29", "repeat": "none"},
-            {"id": "recent", "name": "体检", "date": "2026-09-18", "repeat": "none"},
-            {"id": "soon", "name": "交房租", "date": "2026-09-23", "repeat": "none"},
-            {"id": "today", "name": "纪念日", "date": "2020-09-20", "repeat": "year"},
-        ]}})
+            const at = (y, m, d) => { CAL.now = () => new Date(y, m - 1, d, 9); renderDeck(); return $('todayStrip').innerHTML; };
+            let html = at(2026, 9, 25);
+            assert.ok(html.includes('is-fest">今天 中秋节') && html.includes('中秋节假期 <b>1/3</b>') && html.includes('国庆节 <b>6</b> 天'), html);
+            html = at(2026, 10, 3);
+            assert.ok(html.includes('国庆节假期 <b>3/7</b>') && html.includes('重阳节 <b>15</b> 天'), html);
+            assert.ok(!html.includes('元旦'));                                  // 正在放假：不再补下一个放假的
+            html = at(2026, 10, 19);
+            assert.ok(html.includes('圣诞节 <b>67</b> 天') && /is-off"[^>]*>元旦 <b>74<\\/b> 天/.test(html), html);   // 下一个节日不放假：补上下一个放假的
+            html = at(2027, 9, 10);
+            assert.ok(html.includes('今天 教师节') && /title="9月15日 周三">中秋节 <b>5<\\/b> 天/.test(html), html);   // 还没公布安排：没有放假区间
+            assert.ok($('deckTabs').innerHTML.includes('9月10日'));
+        """)
 
-    def test_form_posts_to_the_deck_api_and_adopts_the_reply(self):
+    def test_holiday_sync_entry_only_when_a_year_is_missing(self):
         self.run_js("""
-            const sent = []; const realFetch = globalThis.fetch;
-            globalThis.fetch = (url, opts) => { sent.push([opts && opts.method || 'GET', String(url), opts && opts.body ? JSON.parse(opts.body) : null]); return realFetch(url, opts); };
-            const ev = { preventDefault() {}, stopPropagation() {} };
-            openDaysForm('');
-            assert.equal($('daysForm').hidden, false);
-            assert.equal($('daysDate').value, '2026-09-20');                               // 新建时带上今天 / 月历里点选的那天
-            await $('daysForm').on.submit(ev);
-            assert.equal($('daysFormHint').textContent, '先起个名字');                       // 空名字不发请求
-            assert.equal(sent.length, 0);
-            $('daysName').value = '  发   工资 '; $('daysDate').value = '2026-10-10'; $('daysRepeat').value = 'none';
-            __RESPONSES['/api/deck/days'] = { ok: true, deck: { days: [{ id: 'n1', name: '发 工资', date: '2026-10-10', repeat: 'none' }], memo: { text: '', updated_at: '' } } };
-            await $('daysForm').on.submit(ev);
-            assert.deepEqual(sent, [['POST', '/api/deck/days', { name: '发 工资', date: '2026-10-10', repeat: 'none' }]]);
-            assert.equal($('daysForm').hidden, true);
-            assert.ok($('daysList').innerHTML.includes('data-day="n1"') && $('daysList').innerHTML.includes('<b>20</b>'));
-            // 修改：表单带上原值，走 PUT。
-            openDaysForm('n1');
-            assert.deepEqual([$('daysName').value, $('daysDate').value, $('daysSave').textContent], ['发 工资', '2026-10-10', '保存修改']);
-            __RESPONSES['/api/deck/days/n1'] = { ok: false, error: '日期无效（格式 YYYY-MM-DD，1900–2200 年）' };
-            await $('daysForm').on.submit(ev);
-            assert.deepEqual(sent[1].slice(0, 2), ['PUT', '/api/deck/days/n1']);
-            assert.equal($('daysFormHint').textContent, '日期无效（格式 YYYY-MM-DD，1900–2200 年）');     // 服务端拒了：表单留着，原因写明
-            assert.equal($('daysForm').hidden, false);
-        """, cookies={"bh_home_deck": "days"})
+            assert.equal($('calPlan').hidden, false);                          // 2027 年还没收录：给管理员一个同步入口
+            assert.equal($('calPlanText').textContent, '放假安排：2026 年已收录 · 2027 年未收录');
+            STATE.holidays = { plans: { 2027: { off: [['元旦', '2027-01-01', '2027-01-01']], work: [] } } };
+            TODAY.sig = ''; renderToday();
+            assert.equal($('calPlan').hidden, true);                           // 两年都有了：收起来
+        """)
 
+    WEATHER = {"ok": True, "place": {"name": "上海", "region": "上海市，中国", "lat": 31.222, "lon": 121.458}, "stale": False, "age": 180,
+               "weather": {"now": {"temp": 24.7, "feels": 27.7, "humidity": 81, "wind": 10.1, "code": 3, "is_day": True, "time": ""},
+                           "rain": {"pop": 86, "at": "08:00"}, "sun": {"rise": "05:45", "set": "17:43"}, "tz": "Asia/Shanghai",
+                           "days": [{"date": "2026-09-2%d" % i, "code": c, "max": 28 - i, "min": 22 - i, "pop": 50} for i, c in enumerate((3, 61, 0, 95, 71))]}}
 
-class MemoScriptTest(DeckScriptCase):
-    CONFIGS = {"deck": {"days": [], "memo": {"text": "服务器上的内容", "updated_at": "2026-09-20 08:00:00"}}}
-
-    def test_render_fills_the_box_but_never_clobbers_unsaved_typing(self):
+    def test_weather_chip_after_one_fetch(self):
         self.run_js("""
-            assert.equal($('memoText').value, '服务器上的内容');
-            assert.match($('deckMemoMeta').textContent, /^保存于 (09-20 )?08:00$/);         // 当天只显示时分（看的是真实的今天）
-            $('memoText').value = '写到一半'; $('memoText').on.input();
-            assert.equal($('deckMemoMeta').textContent, '有未保存的修改…');
-            STATE.deck.memo.text = '另一台设备改的'; renderDeck();                        // 后台刷新到了新内容
-            assert.equal($('memoText').value, '写到一半');                                // 手里这份不能被冲掉
-        """, cookies={"bh_home_deck": "memo"}, configs=self.CONFIGS)
+            await tick(); await tick();
+            const strip = $('todayStrip').innerHTML;
+            assert.ok(/today-chip today-wx is-alert" title="上海市，中国 · 体感 28° · 湿度 81%">/.test(strip), strip);
+            assert.ok(strip.includes('<b>25°</b>阴<small>22°~28°</small>'), strip);
+            assert.ok(strip.includes('today-alert') && strip.includes('08:00 前后可能下雨（86%）'), strip);
+            assert.equal($('deckTodayMeta').textContent, '上海');
+            assert.equal($('weatherEdit').hidden, false);                     // 没设管理密码 = 能换城市
+            assert.ok($('deckTabs').innerHTML.includes('9月20日 25° 阴'));
+            renderDeck(); deckTick(); await tick();
+            assert.equal(__CALLS.fetches.filter(u => u.startsWith('/api/deck/weather')).length, 1);   // 还新鲜，不重复取
+            WEATHER.at -= WEATHER_FRESH_MS + 1; deckTick(); await tick();
+            assert.equal(__CALLS.fetches.filter(u => u.startsWith('/api/deck/weather')).length, 2);   // 放久了，下一次节拍重新取
+            openWeatherForm(true);
+            assert.equal($('weatherForm').hidden, false);
+            openWeatherForm(false);
+            assert.equal($('weatherForm').hidden, true);
+        """, configs={"deck": dict(self.DECK, weather=self.WEATHER["place"])}, extra={"/api/deck/weather": self.WEATHER})
 
-    def test_autosave_puts_the_text_and_reports_the_outcome(self):
+    def test_weather_alert_rules(self):
         self.run_js("""
-            const sent = []; const realFetch = globalThis.fetch;
-            globalThis.fetch = (url, opts) => { sent.push([opts && opts.method || 'GET', String(url), opts && opts.body ? JSON.parse(opts.body) : null, !!(opts && opts.keepalive)]); return realFetch(url, opts); };
-            await saveMemo();
-            assert.equal(sent.length, 0);                                                  // 没改过：不发请求
-            $('memoText').value = '第一行\\n第二行'; $('memoText').on.input();
-            __RESPONSES['/api/deck/memo'] = { ok: true, deck: { days: [], memo: { text: '第一行\\n第二行', updated_at: '2026-09-20 10:31:00' } } };
-            await $('memoText').on.blur();                                                 // 失焦立刻保存，不等防抖
-            assert.deepEqual(sent, [['PUT', '/api/deck/memo', { text: '第一行\\n第二行' }, false]]);
-            assert.match($('deckMemoMeta').textContent, /^已保存 (09-20 )?10:31$/);
-            assert.equal(MEMO.dirty, false);
-            // 失败：保留「没保存」的状态，下次输入 / 失焦再试。
-            $('memoText').value = '再改'; $('memoText').on.input();
-            __RESPONSES['/api/deck/memo'] = { ok: false, error: '便签过长（最多 2000 字）' };
-            await saveMemo(true);
-            assert.equal(sent[1][3], true);                                                // 切到后台时带 keepalive，页面关掉请求也发得出去
-            assert.equal($('deckMemoMeta').textContent, '保存失败：便签过长（最多 2000 字）');
-            assert.equal(MEMO.dirty, true);
-        """, cookies={"bh_home_deck": "memo"}, configs=self.CONFIGS)
+            assert.equal(weatherAlert({ rain: { at: '15:00', pop: 60 }, days: [] }), '15:00 前后可能下雨（60%）');
+            assert.equal(weatherAlert({ rain: null, days: [{ max: 20, min: 12 }, { max: 11, min: 5 }] }), '明天降温 9°（5° ~ 11°）');
+            assert.equal(weatherAlert({ rain: null, days: [{ max: 20, min: 12 }, { max: 14, min: 8 }] }), '');   // 降 6°：不吵
+            assert.equal(weatherAlert({ rain: null, days: [{ max: 20, min: 12 }] }), '');
+        """)
 
-
-class ExpiryAndCheckinScriptTest(DeckScriptCase):
-    def test_expiry_rows_take_the_earliest_time_field_and_sort_by_it(self):
-        now = 1790000000      # 夹具里的相对时间只看「已过期 / 7 天内 / 以后」三档，不依赖具体的今天
+    def test_without_a_city_or_when_locked_nothing_is_fetched(self):
         self.run_js("""
-            Date.now = () => %d * 1000;
-            EXPIRY.sig = ''; renderDeck();
-            const rows = expiryRows();
-            assert.deepEqual(rows.map(r => [r.b.name, r.f.label, r.kind]), [['过期<b>站', '到期', 'expired'], ['快到期', '续费', 'soon'], ['还早', '到期', '']]);
-            const html = $('expiryList').innerHTML;
-            assert.ok(html.includes('过期&lt;b&gt;站') && !html.includes('<b>站'));
-            assert.ok(html.includes('已过期 1 天<') && html.includes('还有 2 天'));
-            assert.ok(html.includes('href="https://soon.example"') && html.includes('rel="noopener noreferrer"'));
-            assert.ok(!html.includes('javascript:'));                                       // 不安全的网址不变成链接
-            assert.equal($('deckExpiryMeta').textContent, '2 个要留意');
-            assert.ok(html.includes('data-expiry-all'));
-        """ % now, cookies={"bh_home_deck": "expiry"}, configs={"bookmarks": [
-            {"name": "还早", "url": "https://later.example", "fields": [{"id": "a", "label": "到期", "type": "time", "enabled": True, "value": "x", "raw": now + 90 * 86400}]},
-            {"name": "快到期", "url": "https://soon.example", "fields": [
-                {"id": "a", "label": "到期", "type": "time", "enabled": True, "value": "x", "raw": now + 40 * 86400},
-                {"id": "b", "label": "续费", "type": "time", "enabled": True, "value": "y", "raw": now + 2 * 86400 + 60},
-                {"id": "c", "label": "停用的", "type": "time", "enabled": False, "value": "z", "raw": now - 5 * 86400}]},
-            {"name": "过期<b>站", "url": "javascript:alert(1)", "fields": [{"id": "a", "label": "到期", "type": "time", "enabled": True, "value": "x", "raw": now - 86400 - 60}]},
-            {"name": "只有余额", "url": "https://money.example", "fields": [{"id": "a", "label": "余额", "type": "amount", "enabled": True, "value": "1"}]},
-            {"name": "取数失败的不算", "url": "https://err.example", "fields": [{"id": "a", "label": "到期", "type": "time", "enabled": True, "value": "", "raw": now + 86400, "error": "HTTP 502"}]},
-        ]})
-
-    def test_expiry_empty_states(self):
+            await tick();
+            assert.equal(__CALLS.fetches.filter(u => u.startsWith('/api/deck/weather')).length, 0);
+        """)
         self.run_js("""
-            assert.equal($('expiryState').hidden, false);
-            assert.ok($('expiryState').textContent.includes('「时间」类型的字段'));
-            assert.equal($('expiryList').hidden, true);
-        """, cookies={"bh_home_deck": "expiry"})
+            await tick();
+            assert.equal(__CALLS.fetches.filter(u => u.startsWith('/api/deck/weather')).length, 0);
+            assert.equal($('weatherForm').hidden, true);
+        """, configs={"admin_required": True, "admin_unlocked": False, "deck_locked": True,
+                      "deck": dict(self.DECK, weather=self.WEATHER["place"])})
 
-    def test_checkin_card_counts_enabled_accounts_only(self):
-        base = RESPONSES["/api/configs"]["configs"][0]
+    def test_weather_error_offers_retry(self):
         self.run_js("""
-            assert.deepEqual(checkinStats(), { total: 2, done: 1 });
-            const html = $('checkinDeck').innerHTML;
-            assert.ok(html.includes('<b>1</b> / 2') && html.includes('width:50%'));
-            assert.ok(html.includes('每天 08:30 自动签到 · 1 个等补签'));
-            assert.equal($('deckCheckinMeta').textContent, '还差 1 个');
-            assert.equal($('checkinDeckState').hidden, true);
-            STATE.configs = []; renderDeck();
-            assert.ok($('checkinDeckState').innerHTML.includes('还没有签到账户'));
-            assert.equal($('checkinDeck').hidden, true);
-        """, cookies={"bh_home_deck": "checkin"}, configs={
-            "configs": [dict(base, checked_in_today=True), dict(base, name="B"), dict(base, name="停用", enabled=False, checked_in_today=False)],
-            "schedule": dict(RESPONSES["/api/configs"]["schedule"], enabled=True, pending_today=1)})
+            await tick(); await tick();
+            const strip = $('todayStrip').innerHTML;
+            assert.ok(strip.includes('data-weather-retry') && strip.includes('天气暂时取不到') && strip.includes('连不上 Open-Meteo'), strip);
+            deckTick(); await tick();
+            assert.equal(__CALLS.fetches.filter(u => u.startsWith('/api/deck/weather')).length, 1);   // 两分钟内不重试
+        """, configs={"deck": dict(self.DECK, weather=self.WEATHER["place"])},
+            extra={"/api/deck/weather": {"ok": False, "error": "连不上 Open-Meteo（URLError）"}})
+
+    def test_midnight_rollover_follows_today(self):
+        self.run_js("""
+            assert.ok($('todayStrip').innerHTML.includes('9月20日'));
+            CAL.now = () => new Date(2026, 8, 21, 0, 0, 30);
+            tickHeroClock();
+            assert.ok($('todayStrip').innerHTML.includes('<b>9月21日</b><span>周一</span>'));
+            assert.ok($('todayStrip').innerHTML.includes('中秋节 <b>4</b> 天'));
+        """)
+
+
+class SmokeScriptTest(DeckScriptCase):
+    """戒烟打卡。夹具「今天」是 2026-09-20（周日）。"""
+    RECORD = ("{ const inner = globalThis.fetch; globalThis.__SENT = [];"
+              "  globalThis.fetch = (url, opts) => { if (opts && opts.method === 'PUT') __SENT.push([String(url), JSON.parse(opts.body)]);"
+              "    return inner(url, opts); }; }")
+
+    def days(self, *keys):
+        return {"deck": dict(self.DECK, smoke={"days": list(keys)})}
+
+    def test_streak_best_total_and_levels(self):
+        self.run_js("""
+            const N = (m, d) => dayNum(2026, m, d), set = smokeDaySet(), today = todayNum();
+            assert.deepEqual(smokeStats(set, today), { streak: 3, best: 10, total: 13, done: false, next: 7, last: 3 });   // 今天还没打：从昨天往回数
+            set.add(today);
+            assert.equal(smokeStats(set, today).streak, 4);
+            set.delete(N(9, 18));
+            assert.equal(smokeStats(set, today).streak, 2);                    // 断了一天：重新数
+            const s2 = smokeDaySet();
+            assert.deepEqual([N(8, 1), N(8, 7), N(8, 10), N(9, 17)].map(n => smokeLevel(s2, n)), [1, 2, 2, 1]);
+            assert.equal(smokeLevel(s2, N(8, 11)), 0);
+            const long = new Set(); for (let k = 0; k < 40; k++) long.add(today - k);
+            assert.deepEqual([today - 39, today - 33, today - 26, today - 10, today].map(n => smokeLevel(long, n)), [1, 2, 3, 4, 4]);
+        """, configs=self.days(*["2026-08-%02d" % d for d in range(1, 11)] + ["2026-09-17", "2026-09-18", "2026-09-19", "bad"]))
+
+    def test_card_renders_hero_goal_and_map(self):
+        self.run_js("""
+            assert.equal($('smokeBox').hidden, false);
+            assert.equal($('smokeStreak').textContent, '3');
+            assert.equal($('smokeSub').textContent, '累计 3 天 · 最长 3 天');
+            assert.equal($('smokeCheckText').textContent, '今天没抽烟');
+            assert.equal($('deckSmokeMeta').textContent, '今天还没打卡');
+            assert.ok($('smokeGoal').innerHTML.includes('下一站 <b>7</b> 天 · 还差 4 天') && $('smokeGoal').innerHTML.includes('width:0.0%'));
+            const map = $('smokeMap').innerHTML;
+            assert.equal((map.match(/data-smoke-day=/g) || []).length, 19 * 7 + 7);   // 20 周：今天是周日，这一周正好满
+            assert.equal((map.match(/is-future/g) || []).length, 0);
+            assert.equal((map.match(/tabindex="0"/g) || []).length, 1);          // 整张图只占一个 Tab 停靠点
+            assert.ok(map.includes('aria-label="9月20日 周日（今天）：没打卡"'));
+            assert.ok(map.includes('aria-label="9月19日 周六：没抽烟"'));
+            assert.ok(map.indexOf('data-smoke-day="' + dayNum(2026, 9, 14) + '"') < map.indexOf('data-smoke-day="' + dayNum(2026, 9, 20) + '"'));
+            assert.ok(/<span style="grid-column:\\d+">9月<\\/span>/.test(map));
+        """, configs=self.days("2026-09-17", "2026-09-18", "2026-09-19"))
+        self.run_js("""
+            assert.equal($('smokeStreak').textContent, '0');
+            assert.equal($('smokeSub').textContent, '从今天开始，点一下记一天');
+            assert.equal($('deckSmokeMeta').textContent, '');
+            CAL.now = () => new Date(2026, 8, 16, 9); renderDeck();            // 周三：本周后四天还没到
+            assert.equal(($('smokeMap').innerHTML.match(/is-future/g) || []).length, 4);
+        """)
+
+    def test_tap_marks_today_optimistically_and_undo_reverts(self):
+        reply = {"ok": True, "deck": dict(self.DECK, smoke={"days": ["2026-09-19", "2026-09-20"]})}
+        self.run_js("""
+            const pending = toggleSmokeDay(todayNum());
+            assert.equal($('smokeStreak').textContent, '2');                   // 不等服务器：先改好
+            assert.ok($('smokeMap').innerHTML.includes('is-today is-pop'));
+            assert.equal(SMOKE.busy, true);
+            await pending;
+            assert.deepEqual(__SENT, [['/api/deck/smoke', { date: '2026-09-20', done: true }]]);
+            assert.equal($('smokeCheckText').textContent, '今天已打卡');
+            assert.equal($('deckSmokeMeta').textContent, '今天已打卡');
+            assert.ok($('deckTabs').innerHTML.includes('>2 天<'));
+            assert.equal(await setSmokeDay(todayNum() + 1, true), false);       // 未来的日子：不发请求
+            assert.equal(__SENT.length, 1);
+        """, configs=self.days("2026-09-19"), extra={"/api/deck/smoke": reply}, prelude=self.RECORD)
+
+    def test_failed_write_rolls_back(self):
+        self.run_js("""
+            const ok = await setSmokeDay(dayNum(2026, 9, 18), true);
+            assert.equal(ok, false);
+            assert.deepEqual(STATE.deck.smoke.days, ['2026-09-19']);
+            assert.equal($('smokeStreak').textContent, '1');
+            assert.equal(SMOKE.busy, false);
+        """, configs=self.days("2026-09-19"), extra={"/api/deck/smoke": {"ok": False, "error": "磁盘满了"}})
+
+    def test_script_guards(self):
+        section = deck_section(_inline_script())
+        self.assertIn("deckApi('/api/deck/smoke', 'PUT', { date: dayKey(n), done })", section)
+        self.assertIn("if (SMOKE.busy || n > todayNum() || deckLocked()) return false;", section)
+        self.assertIn("toastUndo(`已撤回${when}的打卡`", section)
 
 
 if __name__ == "__main__":

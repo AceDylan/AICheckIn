@@ -2027,7 +2027,7 @@ label.set-row { cursor: pointer; }
 }
 
 /* ==========================================================================
-   首页组件（日历 / 待办 / 倒数日 / 便签 / 到期提醒 / 签到状态）
+   首页组件（今日 / 待办 / 戒烟打卡）
    和监控小组件同一种卡片（实底 + 细边，不开毛玻璃）。起始页的第一件事是点开网站，组件不该把图标挤到折叠线以下：
    - 窄屏 / 手机：组件收成一行标签（每枚标签带一句要紧的话），点哪个展开哪个，同一时间只展开一张；
    - 宽屏：挪到图标右侧一列并吸顶，各卡片可以单独收起；这一列比窗口还高时自己滚动。
@@ -2037,7 +2037,7 @@ label.set-row { cursor: pointer; }
 .home-body { --deck-col: 300px; display: flex; flex-direction: column; gap: 26px; margin-top: clamp(24px, 4.5vh, 44px); }
 .home-main { min-width: 0; }
 .home-deck { width: min(100%, 560px); min-width: 0; margin-inline: auto; }
-.home-deck[hidden], .deck-card[hidden], .deck-state[hidden], .days-list[hidden], .days-form[hidden], .deck-add[hidden], .memo-form[hidden], .expiry-list[hidden], .checkin-deck[hidden], .cal-today[hidden] { display: none; }
+.home-deck[hidden], .deck-card[hidden], .deck-state[hidden], .weather-form[hidden], .smoke-box[hidden] { display: none; }
 /* 标签条：放得下就居中，放不下横向滑动（首尾的 auto 外边距在溢出时自动归零，不会把第一枚标签裁到屏幕外）。 */
 .deck-tabs { display: flex; gap: 8px; margin: -3px; padding: 3px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .deck-tabs::-webkit-scrollbar { display: none; }
@@ -2058,7 +2058,7 @@ label.set-row { cursor: pointer; }
 .deck-tab.active .deck-tab-meta { color: inherit; opacity: .7; }
 .deck-tab.is-manage { justify-content: center; width: 36px; padding: 0; border-style: dashed; }
 .deck-tab.is-manage .ic { color: var(--text-3); }
-.deck-tab:focus-visible, .deck-icon-btn:focus-visible, .deck-add:focus-visible, .deck-link:focus-visible, .cal-next-main:focus-visible, .cal-chip:focus-visible, .cal-today:focus-visible, .expiry-name:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.deck-tab:focus-visible, .deck-icon-btn:focus-visible, .deck-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .deck-cards { display: flex; flex-direction: column; }
 .deck-card {
   padding: 16px; border: 1px solid var(--border); border-radius: 20px; background: var(--surface);
@@ -2082,56 +2082,98 @@ label.set-row { cursor: pointer; }
 .deck-body { margin-top: 10px; }
 .todo-state, .deck-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin-top: 10px; padding: 14px 10px; border: 1px dashed var(--border-strong); border-radius: 12px; color: var(--text-3); font-size: 13px; text-align: center; }
 .deck-body > .deck-state:first-child { margin-top: 0; }
-.deck-add { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 36px; margin-top: 8px; border: 1px dashed var(--border-strong); border-radius: 10px; background: transparent; color: var(--text-2); font: inherit; font-size: 13px; font-weight: 520; cursor: pointer; transition: border-color .14s ease, color .14s ease; }
-.deck-add:hover { border-color: var(--accent); color: var(--accent); }
-.deck-add .ic { width: 14px; height: 14px; }
 .deck-link { padding: 2px 0; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 12px; font-weight: 520; cursor: pointer; }
 .deck-link:hover { text-decoration: underline; text-underline-offset: 2px; }
 
-/* ---------- 日历 ---------- */
-.cal-next-main { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border: 0; border-radius: 14px; background: var(--surface-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; box-shadow: inset 0 0 0 1px var(--border); transition: background-color .14s var(--ease); }
-.cal-next-main:hover { background: var(--surface-hover); }
-.cal-next-text { display: flex; flex: 1; flex-direction: column; gap: 1px; min-width: 0; }
-.cal-next-label { color: var(--text-2); font-size: 12px; font-weight: 520; letter-spacing: .02em; }
-.cal-next-name { font-size: 17px; font-weight: 620; line-height: 1.25; letter-spacing: .01em; }
-.cal-next-sub { color: var(--text-2); font-size: 12px; overflow-wrap: anywhere; }
-.cal-next-count { display: flex; flex: 0 0 auto; align-items: baseline; gap: 3px; color: var(--text-2); font-size: 12px; font-weight: 520; }
-.cal-next-count b { font-size: 30px; font-weight: 620; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.cal-next-more { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
-.cal-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 0 8px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text-2); font: inherit; font-size: 11.5px; font-weight: 520; cursor: pointer; transition: background .14s ease, color .14s ease; }
-.cal-chip:hover { background: var(--surface-hover); color: var(--text); }
-.cal-chip b { color: var(--text); font-weight: 580; font-variant-numeric: tabular-nums; }
-.cal-chip.is-off::before { content: "休"; color: var(--success); font-size: 11px; font-weight: 620; }
-.cal-bar { display: flex; align-items: center; gap: 2px; margin-top: 12px; }
-.cal-month { flex: 1; min-width: 0; padding-left: 4px; font-size: 13px; font-weight: 580; font-variant-numeric: tabular-nums; }
-.cal-today { margin-right: 4px; padding: 3px 9px; border: 0; border-radius: 7px; background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 12px; font-weight: 520; cursor: pointer; }
-.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; margin-top: 4px; }
-.cal-head { padding: 4px 0; color: var(--text-3); font-size: 11px; font-weight: 520; text-align: center; }
-.cal-head.is-weekend { color: var(--text-2); }
-.cal-day {
-  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 0; min-height: 40px; padding: 3px 0;
-  border: 0; border-radius: 9px; background: transparent; color: var(--text); font: inherit; cursor: pointer; transition: background .12s ease;
+/* ---------- 今日 ---------- */
+/* 第一行日期最醒目；下面一排小签（天气 / 节日 / 今年过去多少）自己换行，窄到手机宽也不横向溢出。 */
+.today-date { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.today-date b { font-size: 24px; font-weight: 640; line-height: 1.15; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.today-date span { color: var(--text-2); font-size: 13px; font-weight: 560; }
+.today-date .today-lunar { color: var(--text-3); font-weight: 520; }
+.today-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.today-chip {
+  display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--surface-2); color: var(--text-2); font: inherit; font-size: 12px; font-weight: 540; font-variant-numeric: tabular-nums; white-space: nowrap;
 }
-.cal-num { font-size: 13px; font-weight: 520; line-height: 1.15; font-variant-numeric: tabular-nums; }
-.cal-sub { max-width: 100%; overflow: hidden; color: var(--text-3); font-size: 11px; line-height: 1.15; white-space: nowrap; }
-.cal-badge { position: absolute; top: 3px; right: 4px; font-size: 9px; font-style: normal; font-weight: 620; line-height: 1; }
-.cal-day:hover { background: var(--surface-hover); }
-.cal-day.is-other { opacity: .4; }
-.cal-day.is-fest .cal-sub { color: var(--accent); font-weight: 520; }
-.cal-day.is-off { background: color-mix(in srgb, var(--success) 13%, transparent); }
-.cal-day.is-off .cal-badge { color: var(--success); }
-.cal-day.is-work { background: var(--warning-soft); }
-.cal-day.is-work .cal-badge { color: var(--warning); }
-/* 调休上班那一格铺了琥珀底：农历小字用 --text-3 只有 4.2:1，提一档；浅色下「班」字也压深一点（9px）。 */
-.cal-day.is-work .cal-sub { color: var(--text-2); }
-html[data-theme="light"]:not(.wall-on) .cal-day.is-work:not(.is-picked) .cal-badge { color: color-mix(in srgb, var(--warning) 80%, #000); }
-.cal-day.is-today { box-shadow: inset 0 0 0 1.5px var(--accent); }
-.cal-day.is-today .cal-num { color: var(--accent); }
-.cal-day.is-picked, .cal-day.is-picked:hover { background: var(--accent-strong); box-shadow: none; color: var(--accent-ink); }
-.cal-day.is-picked .cal-num, .cal-day.is-picked .cal-sub, .cal-day.is-picked .cal-badge { color: inherit; }
-.cal-day:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.cal-detail { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); color: var(--text-2); font-size: 12px; line-height: 1.5; }
-@media (forced-colors: active) { .cal-day.is-picked { outline: 2px solid Highlight; } .cal-day.is-today { outline: 1px solid CanvasText; } }
+.today-chip b { color: var(--text); font-weight: 640; }
+.today-chip small { color: var(--text-3); font-size: 11.5px; font-weight: 520; }
+.today-chip .ic { flex: 0 0 auto; width: 15px; height: 15px; color: var(--text-2); }
+.today-chip.is-off::before { content: "休"; color: var(--success); font-size: 11px; font-weight: 680; }
+.today-chip.is-work { border-color: color-mix(in srgb, var(--warning) 45%, transparent); background: var(--warning-soft); color: var(--text); }
+.today-chip.is-fest, .today-chip.is-alert { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: var(--accent-soft); color: var(--accent); }
+.today-chip.is-alert .ic, .today-chip.is-alert b { color: var(--accent); }
+.today-chip.is-muted { color: var(--text-3); }
+.today-chip.is-warn { color: var(--warning); }
+.today-chip.is-action { border-style: dashed; }
+button.today-chip { cursor: pointer; transition: background .14s ease, color .14s ease; }
+button.today-chip:hover { background: var(--surface-hover); color: var(--text); }
+button.today-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* 今年过去多少：一圈小环（--p 由脚本写进去，0–100）。 */
+.today-ring {
+  flex: 0 0 auto; width: 14px; height: 14px; border-radius: 50%;
+  background: conic-gradient(var(--success) calc(var(--p, 0) * 1%), var(--border-strong) 0);
+  -webkit-mask: radial-gradient(circle, transparent 3.6px, #000 4.1px); mask: radial-gradient(circle, transparent 3.6px, #000 4.1px);
+}
+.today-alert { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; color: var(--accent); font-size: 12px; font-weight: 560; }
+.today-alert .ic { flex: 0 0 auto; width: 14px; height: 14px; }
+.today-alert span { min-width: 0; overflow-wrap: anywhere; }
+
+/* ---------- 戒烟打卡 ---------- */
+/* 左边大号的连续天数，右边一颗按钮；下面「下一站」进度条和近 20 周的热力图（一列一周，周一在上）。
+   格子颜色按这一天是那一轮连续的第几天加深：lv-1 1–6 天 / lv-2 7–13 / lv-3 14–29 / lv-4 30 天以上。 */
+.smoke-box[hidden] { display: none; }
+.smoke-hero { display: flex; align-items: center; gap: 12px; }
+.smoke-count { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.smoke-label { color: var(--text-3); font-size: 12px; font-weight: 540; letter-spacing: .04em; }
+.smoke-num { display: flex; align-items: baseline; gap: 4px; color: var(--text-2); font-size: 13px; font-weight: 560; }
+.smoke-num b { color: var(--success); font-size: 40px; font-weight: 680; line-height: 1.05; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.smoke-sub { overflow: hidden; color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.smoke-check {
+  display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; min-height: 42px; padding: 0 16px; border: 0; border-radius: 999px;
+  background: var(--success); color: #0c1f15; font: inherit; font-size: 13.5px; font-weight: 640; cursor: pointer;
+  box-shadow: 0 8px 20px -10px var(--success); transition: background .16s ease, color .16s ease, box-shadow .16s ease;
+}
+html[data-theme="light"]:not(.wall-on) .smoke-check:not(.is-done) { color: #ffffff; }
+.smoke-check .ic { width: 16px; height: 16px; stroke-width: 2.4; }
+.smoke-check:hover { box-shadow: 0 10px 24px -10px var(--success); }
+.smoke-check.is-done { background: color-mix(in srgb, var(--success) 14%, transparent); color: var(--success); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--success) 45%, transparent); }
+.smoke-check:focus-visible, .smoke-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.smoke-goal { display: flex; align-items: center; gap: 10px; margin-top: 12px; color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.smoke-goal > span { flex: 0 0 auto; }
+.smoke-goal b { color: var(--text); font-weight: 640; }
+.smoke-goal-bar { flex: 1; min-width: 40px; height: 5px; overflow: hidden; border-radius: 999px; background: var(--surface-hover); }
+.smoke-goal-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, color-mix(in srgb, var(--success) 45%, transparent), var(--success)); transition: width .4s ease; }
+.smoke-map { margin-top: 12px; }
+.smoke-months, .smoke-grid { display: grid; grid-template-columns: 14px repeat(20, minmax(0, 1fr)); column-gap: 3px; }
+.smoke-months { height: 14px; color: var(--text-3); font-size: 10.5px; line-height: 14px; }
+.smoke-months span { white-space: nowrap; }
+.smoke-grid { grid-auto-flow: column; grid-template-rows: repeat(7, auto); row-gap: 3px; margin-top: 3px; }
+.smoke-wd { align-self: center; color: var(--text-3); font-size: 9.5px; line-height: 1; }
+.smoke-cell { min-width: 0; aspect-ratio: 1; padding: 0; border: 0; border-radius: 3px; background: var(--surface-hover); box-shadow: inset 0 0 0 1px var(--border); cursor: pointer; }
+.smoke-cell.is-future { background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 45%, transparent); cursor: default; }
+.smoke-cell.lv-1, .smoke-scale .lv-1 { background: color-mix(in srgb, var(--success) 32%, transparent); }
+.smoke-cell.lv-2, .smoke-scale .lv-2 { background: color-mix(in srgb, var(--success) 55%, transparent); }
+.smoke-cell.lv-3, .smoke-scale .lv-3 { background: color-mix(in srgb, var(--success) 78%, transparent); }
+.smoke-cell.lv-4, .smoke-scale .lv-4 { background: var(--success); }
+.smoke-cell[class*="lv-"]:not(.lv-0) { box-shadow: none; }
+.smoke-cell.is-today { outline: 1.5px solid var(--text-2); outline-offset: 1px; }
+@media (hover: hover) { .smoke-cell:not(.is-future):hover { box-shadow: inset 0 0 0 1.5px var(--success); } }
+.smoke-legend { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; margin-top: 8px; color: var(--text-3); font-size: 11px; }
+.smoke-scale { display: inline-flex; align-items: center; gap: 3px; }
+.smoke-scale i { width: 9px; height: 9px; border-radius: 2px; }
+.smoke-scale i:first-of-type { margin-left: 4px; }
+/* 打卡那一下：格子弹一下、按钮按一下。只播一次，不循环。 */
+@keyframes smoke-pop { 0% { transform: scale(.5); } 60% { transform: scale(1.3); } 100% { transform: scale(1); } }
+@keyframes smoke-press { 0% { transform: scale(.94); } 60% { transform: scale(1.04); } 100% { transform: scale(1); } }
+.smoke-cell.is-pop { animation: smoke-pop .45s cubic-bezier(.3, 1.4, .5, 1) both; }
+.smoke-check.is-pop { animation: smoke-press .4s ease both; }
+@media (prefers-reduced-motion: reduce) { .smoke-cell.is-pop, .smoke-check.is-pop { animation: none; } .smoke-goal-bar i { transition: none; } }
+/* 触屏按指针判断、不按宽度：折叠屏内屏 771px 宽也是手指点。 */
+@media (pointer: coarse) { .smoke-check { min-height: 46px; } .today-chip { min-height: 32px; } }
+@media (forced-colors: active) { .smoke-cell { border: 1px solid CanvasText; } .smoke-cell[aria-pressed="true"] { background: Highlight; } }
+
+/* 放假安排同步（管理员；今年和明年都收录了就收起来） */
 .cal-plan { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; margin-top: 6px; color: var(--text-3); font-size: 12px; line-height: 1.5; }
 .cal-plan[hidden], .cal-sync[hidden] { display: none; }
 .cal-plan .deck-link:disabled { opacity: .5; cursor: default; text-decoration: none; }
@@ -2154,26 +2196,21 @@ html[data-theme="light"]:not(.wall-on) .cal-day.is-work:not(.is-picked) .cal-bad
 .cal-sync-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 8px; margin-top: 10px; }
 .cal-sync-actions .cal-sync-note { flex: 1; min-width: 0; }
 
-/* ---------- 倒数日 ---------- */
-.days-list { max-height: 264px; margin: 0 -6px; padding: 0 2px; overflow-y: auto; overscroll-behavior: contain; list-style: none; scrollbar-width: thin; }
-.days-item { display: flex; align-items: center; gap: 10px; padding: 7px 6px; border-radius: 10px; transition: background .14s ease; }
-.days-item:hover, .days-item:focus-within { background: var(--surface-hover); }
-.days-text { display: flex; flex: 1; flex-direction: column; gap: 1px; min-width: 0; }
-.days-name { overflow: hidden; font-size: 13px; font-weight: 520; text-overflow: ellipsis; white-space: nowrap; }
-.days-when { overflow: hidden; color: var(--text-3); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.days-count { display: flex; flex: 0 0 auto; align-items: baseline; gap: 3px; color: var(--text-3); font-size: 11px; font-weight: 520; }
-.days-count b { color: var(--text); font-size: 18px; font-weight: 620; line-height: 1; font-variant-numeric: tabular-nums; }
-.days-item.is-soon .days-count b { color: var(--warning); }
-.days-item.is-today .days-count b { color: var(--accent); font-size: 14px; }
-.days-item.is-past .days-name, .days-item.is-past .days-count b { color: var(--text-3); }
-.days-form { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
-.days-form-row { display: flex; gap: 8px; }
-.days-form-row > .todo-input { flex: 1 1 0; }
-.days-form select.todo-input { padding-right: 6px; }
-.days-form-actions { display: flex; align-items: center; gap: 8px; }
+/* 天气的城市：卡片里的搜索表单 */
+.weather-form { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.weather-form-row { display: flex; gap: 8px; }
+.weather-form-row .todo-input { flex: 1 1 auto; min-width: 0; }
+.weather-places { display: flex; flex-direction: column; gap: 2px; max-height: 220px; margin: 0 -6px; padding: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; }
+.weather-places:empty { display: none; }
+.weather-place { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 7px 6px; border: 0; border-radius: 10px; background: transparent; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.weather-place b { flex: 0 0 auto; font-weight: 560; }
+.weather-place span { min-width: 0; overflow: hidden; color: var(--text-3); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.weather-place:hover { background: var(--surface-hover); }
+.weather-place:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--surface-hover); }
+.weather-form-actions { display: flex; align-items: center; gap: 8px; }
 .days-form-hint { flex: 1; min-width: 0; color: var(--danger); font-size: 12px; }
 
-/* ---------- 便签 ---------- */
+/* 多行编辑框（发给 AI 的那个框在用） */
 .memo-text {
   display: block; width: 100%; min-height: 132px; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: 10px; resize: vertical;
   background: var(--surface-input); color: var(--text); font: inherit; font-size: 13px; line-height: 1.6; transition: border-color .14s ease, box-shadow .14s ease;
@@ -2194,96 +2231,6 @@ html[data-theme="light"]:not(.wall-on) .cal-day.is-work:not(.is-picked) .cal-bad
 .home-search-row.is-note .omni-sub { font-variant-numeric: normal; }
 .home-search-state { display: flex; align-items: center; gap: 10px; padding: 9px 12px; color: var(--text-3); font-size: 13px; }
 
-
-/* ---------- 到期提醒 ---------- */
-.expiry-list { margin: 0 -6px; padding: 0; list-style: none; }
-.expiry-item { display: flex; align-items: baseline; gap: 10px; padding: 6px; border-radius: 10px; }
-.expiry-item:hover { background: var(--surface-hover); }
-.expiry-name { flex: 1; min-width: 0; overflow: hidden; color: var(--text); font-size: 13px; font-weight: 520; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; border-radius: 4px; }
-a.expiry-name:hover { color: var(--accent); }
-.expiry-when { flex: 0 0 auto; color: var(--text-2); font-size: 12px; font-weight: 520; font-variant-numeric: tabular-nums; }
-.expiry-item.is-soon .expiry-when { color: var(--warning); }
-.expiry-item.is-past .expiry-when { color: var(--danger); }
-.expiry-more { padding: 4px 6px 0; text-align: right; }
-
-/* ---------- 签到状态 ---------- */
-.checkin-deck-top { display: flex; align-items: baseline; gap: 8px; }
-.checkin-deck-num { color: var(--text-2); font-size: 13px; font-weight: 520; font-variant-numeric: tabular-nums; }
-.checkin-deck-num b { color: var(--text); font-size: 26px; font-weight: 620; line-height: 1; letter-spacing: -.02em; }
-.checkin-deck-label { color: var(--text-3); font-size: 12px; font-weight: 520; }
-.checkin-deck-bar { height: 6px; margin-top: 10px; overflow: hidden; border-radius: 999px; background: var(--surface-hover); }
-.checkin-deck-bar i { display: block; height: 100%; border-radius: inherit; background: var(--warning); transition: width .3s ease; }
-.checkin-deck-bar.is-done i { background: var(--success); }
-.checkin-deck-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; margin-top: 10px; color: var(--text-3); font-size: 12px; }
-@media (forced-colors: active) { .checkin-deck-bar { border: 1px solid CanvasText; } .checkin-deck-bar i { background: Highlight; } }
-
-/* ---------- 天气 ---------- */
-.weather-box[hidden], .weather-form[hidden], .deck-foot[hidden], .clock-editor[hidden], .balance-list[hidden] { display: none; }
-.wx-now { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; row-gap: 2px; align-items: center; }
-.wx-now .wx-now-icon { grid-row: span 2; width: 40px; height: 40px; color: var(--text-2); stroke-width: 1.5; }
-.wx-now-main { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.wx-temp { color: var(--text); font-size: 30px; font-weight: 620; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.wx-text { overflow: hidden; color: var(--text-2); font-size: 14px; font-weight: 560; text-overflow: ellipsis; white-space: nowrap; }
-.wx-now-sub { overflow: hidden; color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
-.wx-line { margin-top: 10px; color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
-.wx-line.is-rain { color: var(--accent); }
-.wx-days { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 12px 0 0; padding: 0; list-style: none; }
-.wx-day { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0 7px; border-radius: 10px; font-size: 12px; }
-.wx-day:first-child { background: var(--surface-hover); }
-.wx-day-name { color: var(--text-3); font-weight: 520; }
-.wx-day .wx-day-icon { width: 20px; height: 20px; color: var(--text-2); }
-.wx-day-temp { display: flex; gap: 3px; color: var(--text-3); font-variant-numeric: tabular-nums; }
-.wx-day-temp b { color: var(--text); font-weight: 600; }
-.wx-stale { color: var(--warning); }
-.deck-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 10px; margin-top: 10px; color: var(--text-3); font-size: 12px; }
-.deck-foot > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.deck-foot .deck-link { flex: 0 0 auto; color: var(--text-3); font-size: 11.5px; text-decoration: none; }
-.deck-foot .deck-link:hover { color: var(--accent); }
-.weather-form { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
-.weather-form-row { display: flex; gap: 8px; }
-.weather-form-row .todo-input { flex: 1 1 auto; min-width: 0; }
-.weather-places { display: flex; flex-direction: column; gap: 2px; max-height: 220px; margin: 0 -6px; padding: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; }
-.weather-places:empty { display: none; }
-.weather-place { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 7px 6px; border: 0; border-radius: 10px; background: transparent; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
-.weather-place b { flex: 0 0 auto; font-weight: 560; }
-.weather-place span { min-width: 0; overflow: hidden; color: var(--text-3); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.weather-place:hover { background: var(--surface-hover); }
-.weather-place:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--surface-hover); }
-.weather-form-actions { display: flex; align-items: center; gap: 8px; }
-
-/* ---------- 余额概览 ---------- */
-.balance-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 1px; align-items: baseline; }
-.balance-val { color: var(--text); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.balance-val small { margin-left: 3px; color: var(--text-3); font-size: 11px; font-weight: 520; }
-.balance-note { grid-column: 1 / -1; min-width: 0; overflow: hidden; color: var(--text-3); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.balance-item.is-soon .balance-note { color: var(--warning); }
-.balance-item.is-past .balance-note, .balance-item.is-past .balance-val { color: var(--danger); }
-
-/* ---------- 世界时钟 ---------- */
-.clock-list { margin: 0 -6px; padding: 0; list-style: none; }
-.clock-item { display: flex; align-items: center; gap: 10px; padding: 6px; border-radius: 10px; }
-.clock-item:hover { background: var(--surface-hover); }
-.clock-text { display: flex; flex: 1; flex-direction: column; gap: 1px; min-width: 0; }
-.clock-name { overflow: hidden; color: var(--text); font-size: 13px; font-weight: 560; text-overflow: ellipsis; white-space: nowrap; }
-.clock-sub { overflow: hidden; color: var(--text-3); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.clock-time { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; color: var(--text); font-size: 20px; font-weight: 600; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
-.clock-time .clock-dn { width: 14px; height: 14px; color: var(--text-3); }
-.clock-item.is-night .clock-time { color: var(--text-2); }
-.clock-empty { padding: 6px; color: var(--text-3); font-size: 13px; }
-.clock-editor { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
-.clock-editor select { flex: 1 1 120px; min-width: 0; padding-right: 6px; }
-.clock-editor .days-form-hint { flex-basis: 100%; }
-.clock-editor .days-form-hint:empty { display: none; }
-
-/* ---------- 时间进度 ---------- */
-.progress-list { display: flex; flex-direction: column; gap: 11px; }
-.prog-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.prog-name { flex: 0 0 auto; color: var(--text); font-size: 13px; font-weight: 560; }
-.prog-num { min-width: 0; overflow: hidden; color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
-.prog-num b { color: var(--text); font-weight: 600; }
-.prog-bar { height: 6px; margin-top: 5px; overflow: hidden; border-radius: 999px; background: var(--surface-hover); }
-.prog-bar i { display: block; height: 100%; border-radius: inherit; background: var(--text-2); transition: width .3s ease; }
-@media (forced-colors: active) { .prog-bar { border: 1px solid CanvasText; } .prog-bar i { background: Highlight; } }
 
 /* ---------- 「首页组件」弹窗 ---------- */
 .deck-picker { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; }
@@ -2340,19 +2287,12 @@ a.expiry-name:hover { color: var(--accent); }
   .deck-tab:first-child { margin-left: 0; }
   .deck-tab.is-manage { width: 40px; }
   .deck-icon-btn { flex-basis: 32px; width: 32px; height: 32px; }
-  .cal-day { min-height: 44px; }
-  .cal-num { font-size: 14px; }
-  .cal-chip { min-height: 32px; font-size: 13px; }
-  .days-item { padding: 10px 6px; }
-  .days-name, .expiry-name { font-size: 14px; }
-  .expiry-item { padding: 9px 6px; }
+  .today-chip { font-size: 13px; }
   .memo-text { font-size: 16px; }   /* 16px：iOS 聚焦输入框时不自动放大页面 */
-  .days-form-row { flex-wrap: wrap; }
-  .days-form-row > .todo-input { flex-basis: 140px; }
   .deck-pick { padding-right: 10px; }
   .deck-pick .deck-pick-grip { flex-basis: 28px; width: 28px; height: 36px; margin: 0; opacity: .7; }
 }
-@media (prefers-reduced-motion: reduce) { .deck-tab, .deck-fold .ic, .cal-day, .cal-next-main, .checkin-deck-bar i, .deck-pick { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .deck-tab, .deck-fold .ic, .today-chip, .smoke-check, .deck-pick { transition: none; } }
 
 /* ==========================================================================
    首页待办（首页组件里的一张卡片：卡片外观、标题行、收起都在上面的「首页组件」里）
@@ -2394,11 +2334,11 @@ a.expiry-name:hover { color: var(--accent); }
 /* 有鼠标的设备：操作按钮平时不占位（否则每条待办都要为两个看不见的按钮提前换行），悬停 / 键盘聚焦时浮在行尾。
    浮层用实底，盖住底下的文字；触屏设备没有悬停，按钮常驻在行尾。 */
 @media (hover: hover) {
-  .todo-item, .days-item { position: relative; }
+  .todo-item { position: relative; }
   .todo-actions { position: absolute; top: 3px; right: 3px; margin: 0; padding: 1px; border-radius: 9px; background: var(--todo-actions-bg, var(--surface-solid, var(--surface))); box-shadow: 0 0 0 1px var(--border), var(--shadow-1); opacity: 0; pointer-events: none; transition: opacity .14s ease; }
-  .days-item:hover .todo-actions, .days-item:focus-within .todo-actions, .todo-item:hover .todo-actions, .todo-item:focus-within .todo-actions { opacity: 1; pointer-events: auto; }
+  .todo-item:hover .todo-actions, .todo-item:focus-within .todo-actions { opacity: 1; pointer-events: auto; }
 }
-html.wall-on .home-todo, html.wall-on .deck-days { --todo-actions-bg: #191b22; }
+html.wall-on .home-todo { --todo-actions-bg: #191b22; }
 .todo-done { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--border); }
 .todo-done > summary { display: flex; align-items: center; gap: 6px; padding: 5px 0; border-radius: 8px; color: var(--text-3); font-size: 12px; font-weight: 520; cursor: pointer; list-style: none; user-select: none; -webkit-user-select: none; }
 .todo-done > summary::-webkit-details-marker { display: none; }
@@ -2682,12 +2622,12 @@ html[data-theme="light"]:not(.wall-on) .route-region { border-color: var(--borde
 /* 按压反馈：可按的小控件按下时缩到 97%。用独立的 scale 属性，不覆盖各自已有的 transform（悬停上浮、旋转箭头…）。
    整行网址、整张卡片这类大块不缩——大面积一缩像整片在晃。 */
 :is(.btn, .icon-btn, .chip, .deck-tab, .tab, .segmented button, .home-view-toggle button, .mode-toggle button,
-    .home-engine-btn, .home-tools-toggle, .cal-chip, .alert-chip, .lock-pill, .omni-trigger, .deck-add) {
+    .home-engine-btn, .home-tools-toggle, .smoke-check, .alert-chip, .lock-pill, .omni-trigger) {
   transition: background-color .15s var(--ease), border-color .15s var(--ease), color .15s var(--ease),
               box-shadow .15s var(--ease), opacity .15s var(--ease), filter .15s var(--ease), scale .16s var(--ease);
 }
 :is(.btn, .icon-btn, .chip, .deck-tab, .tab, .segmented button, .home-view-toggle button, .mode-toggle button,
-    .home-engine-btn, .home-tools-toggle, .cal-chip, .alert-chip, .lock-pill, .omni-trigger, .deck-add):active:not(:disabled) { scale: .97; }
+    .home-engine-btn, .home-tools-toggle, .smoke-check, .alert-chip, .lock-pill, .omni-trigger):active:not(:disabled) { scale: .97; }
 .tile-link:active .tile-avatar { scale: .95; }
 @media (prefers-reduced-motion: reduce) { :is(.btn, .icon-btn, .chip, .deck-tab, .tab, .tile-link .tile-avatar):active { scale: 1; } }
 
