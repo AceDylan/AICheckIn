@@ -137,6 +137,8 @@ class ChatBackUrlTest(unittest.TestCase):
 
     def test_only_chat_paths_are_accepted(self):
         self.assertEqual(app_module.clean_chat_back("/c/0b5e-42"), "/c/0b5e-42")
+        # a chat imported from Telegram / QQ keeps its session id
+        self.assertEqual(app_module.clean_chat_back("/c/20261205_123456_abcd1234"), "/c/20261205_123456_abcd1234")
         for bad in ("/", "/?q=x", "/c/", "/c/a/b", "/c/../admin", "/c/abc?x=1", "/c/abc#x", "https://evil/c/abc",
                     "//evil/c/abc", "/c/abc\n", "/c/" + "a" * 65, None, 42, ["/c/abc"]):
             self.assertEqual(app_module.clean_chat_back(bad), "", repr(bad))

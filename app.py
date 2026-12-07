@@ -2092,7 +2092,8 @@ def clean_chat_prompt(value):
 
 # 框里的 HaloWebUI 会话过期后请本站重新登录时，落回它刚才停着的那个对话（见 /api/chat/ticket 的 back）。
 # 只认 /c/<对话 id>：不带查询串——「/?q=」会把那句问题再发一遍。
-CHAT_BACK_RE = re.compile(r"/c/[A-Za-z0-9-]{1,64}")
+# id 里可能有下划线：从 TG / QQ 导入的对话沿用会话 id（20261205_123456_abcd1234）。
+CHAT_BACK_RE = re.compile(r"/c/[A-Za-z0-9_-]{1,64}")
 
 
 def clean_chat_back(value):
