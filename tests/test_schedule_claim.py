@@ -101,16 +101,12 @@ class ScheduleClaimTest(StoreIsolationMixin, unittest.TestCase):
         self.run_fake(configs, proxy)
         raise SystemExit("interrupted after dispatch, before any results")
 
-    def assert_uncertain_is_not_replayed(self, tick):
+    def interrupt(self, tick):
         with patch.object(hub, "run_checkin", self.crash):
             with self.assertRaises(SystemExit):
                 tick()
-        # 没有活动执行器。后续 tick 只能从磁盘取得状态，重建调度进程也不应重放。
+        # 没有活动执行器。后续 tick 只能从磁盘取得状态，等同于重启后的进程。
         self.assertIsNone(hub._active_schedule_claim)
-        self.now += datetime.timedelta(hours=2)
-        hub._scheduler_tick()
-        hub._retry_tick()
-        self.assertEqual(len(self.calls), 1)
         data = self.client.get("/api/configs").get_json()["schedule"]
         self.assertEqual(data["batch_state"], "unconfirmed")
         self.assertNotIn("id", data)
@@ -118,17 +114,66 @@ class ScheduleClaimTest(StoreIsolationMixin, unittest.TestCase):
         self.assertEqual(diag["status"], "error")
         self.assertIn("未确认", diag["detail"])
 
-    def test_crashed_main_blocks_both_ticks_for_rest_of_day(self):
-        self.assert_uncertain_is_not_replayed(hub._scheduler_tick)
+    def tick_later(self, minutes):
+        self.now += datetime.timedelta(minutes=minutes)
+        hub._scheduler_tick()
+        hub._retry_tick()
+
+    def test_interrupted_main_is_picked_up_by_a_retry_after_the_delay(self):
+        # 一次重启不该让当天漏签。补签前逐账户先查是否已签，重来不会重复签到。
+        self.interrupt(hub._scheduler_tick)
+        self.tick_later(hub.SCHEDULE_RETRY_DELAY_MIN - 1)
+        self.assertEqual(len(self.calls), 1)
+        self.tick_later(1)
+        self.assertEqual([(c["kind"], c["attempt"]) for c in self.claims], [("scheduled", 0), ("retry", 1)])
+        schedule = self.read_config()["schedule"]
+        self.assertNotIn("batch_claim", schedule)
+        self.assertEqual(schedule["last_run_date"], self.day)   # 主轮次不再整个重来
+        hub._scheduler_tick()
+        self.assertEqual(len(self.calls), 2)
+
+    def test_recovery_skips_accounts_already_signed_by_hand(self):
+        self.interrupt(hub._scheduler_tick)
+        hub.update_metric(self.configs[0], {}, mark_signed=True)
+        self.tick_later(120)
+        self.assertEqual(self.calls[1][0], ["B"])
+
+    def test_nothing_left_to_sign_after_an_interruption_is_not_an_error(self):
+        self.interrupt(hub._scheduler_tick)
+        for cfg in self.configs:
+            hub.update_metric(cfg, {}, mark_signed=True)
+        self.tick_later(120)
+        self.assertEqual(len(self.calls), 1)
+        diag = next(x for x in hub.collect_diagnostics()["checks"] if x["label"] == "定时签到")
+        self.assertEqual(diag["status"], "ok")
+        self.assertIn("全部签成", diag["detail"])
+
+    def test_repeated_crashes_stop_at_the_retry_limit(self):
+        self.interrupt(hub._scheduler_tick)
+        with patch.object(hub, "run_checkin", self.crash):
+            for _ in range(hub.SCHEDULE_RETRY_LIMIT):
+                with self.assertRaises(SystemExit):
+                    self.tick_later(60)
+            self.tick_later(60)
+        self.assertEqual(len(self.calls), 1 + hub.SCHEDULE_RETRY_LIMIT)
+        self.assertEqual(self.read_config()["schedule"]["retry_count"], hub.SCHEDULE_RETRY_LIMIT)
+        diag = next(x for x in hub.collect_diagnostics()["checks"] if x["label"] == "定时签到")
+        self.assertIn("次数已用完", diag["detail"])
+
+    def test_interrupted_retry_uses_the_next_slot(self):
+        self.interrupt(self.as_retry())
+        self.assertEqual(self.read_config()["schedule"]["retry_count"], 1)
+        self.tick_later(120)
+        self.assertEqual([(c["kind"], c["attempt"]) for c in self.claims], [("retry", 1), ("retry", 2)])
+
+    def test_next_day_starts_a_fresh_main_batch(self):
+        self.interrupt(hub._scheduler_tick)
         self.now += datetime.timedelta(days=1)
         hub._scheduler_tick()
-        self.assertEqual([s["day"] for s in self.claims], [self.day, self.now.date().isoformat()])
+        self.assertEqual([(c["day"], c["kind"]) for c in self.claims],
+                         [(self.day, "scheduled"), (self.now.date().isoformat(), "scheduled")])
 
-    def test_crashed_retry_blocks_further_retries_not_just_same_number(self):
-        self.assert_uncertain_is_not_replayed(self.as_retry())
-        self.assertEqual(self.read_config()["schedule"]["retry_count"], 1)
-
-    def test_new_process_reads_same_claim_and_does_not_replay(self):
+    def test_new_process_reads_same_claim_and_respects_the_delay(self):
         with patch.object(hub, "run_checkin", self.crash), self.assertRaises(SystemExit):
             hub._scheduler_tick()
         # 子进程重新导入 app，只共享配置文件，不继承任何锁或运行中标记。
@@ -136,35 +181,39 @@ class ScheduleClaimTest(StoreIsolationMixin, unittest.TestCase):
 import datetime, sys
 from unittest.mock import Mock
 from tests._support import app_module as hub
-hub._schedule_now = lambda: datetime.datetime.fromisoformat(sys.argv[1])
-hub.run_checkin = Mock()
+now = datetime.datetime.fromisoformat(sys.argv[1])
+hub._schedule_now = lambda: now
+hub.run_checkin = Mock(return_value=[{"status": "failed"}, {"status": "failed"}])
 hub._scheduler_tick()
 hub._retry_tick()
 hub.run_checkin.assert_not_called()
+now += datetime.timedelta(minutes=hub.SCHEDULE_RETRY_DELAY_MIN)
+hub._scheduler_tick()
+hub.run_checkin.assert_not_called()
+hub._retry_tick()
+hub.run_checkin.assert_called_once()
 """
-        proc = subprocess.run([sys.executable, "-c", script, (self.now + datetime.timedelta(hours=2)).isoformat()],
+        proc = subprocess.run([sys.executable, "-c", script, self.now.isoformat()],
                               env=dict(os.environ, GYQD_CONFIG_FILE=hub.CONFIG_FILE),
-                              capture_output=True, text=True, timeout=10)
+                              capture_output=True, text=True, timeout=20)
         self.assertEqual(proc.returncode, 0, proc.stderr)
 
-    def test_failed_completion_blocks_replay_including_retry(self):
+    def test_failed_completion_is_settled_by_a_retry(self):
         with patch.object(hub, "_finish_batch", side_effect=RuntimeError("disk busy")):
             hub._scheduler_tick()
-        self.now += datetime.timedelta(hours=2)
-        hub._scheduler_tick()
-        hub._retry_tick()
-        self.assertEqual(len(self.calls), 1)
         self.assertIn("待核实", hub.read_history()[0]["error"])
+        self.assertIn("batch_claim", self.read_config()["schedule"])
+        self.tick_later(120)
+        self.assertEqual(len(self.calls), 2)
+        self.assertNotIn("batch_claim", self.read_config()["schedule"])
 
-    def test_missing_outcome_snapshot_blocks_retry_of_signed_account(self):
+    def test_missing_outcome_snapshot_is_reported(self):
         def signed(configs, proxy):
             return [dict(r, status="signed") for r in self.run_fake(configs, proxy)]
         with patch.object(hub, "run_checkin", signed), patch.object(hub, "record_outcomes"):
             hub._scheduler_tick()
-        self.now += datetime.timedelta(hours=2)
-        hub._retry_tick()
-        self.assertEqual(len(self.calls), 1)
         self.assertIn("签到日期没有落盘", hub.read_history()[0]["error"])
+        self.assertIn("batch_claim", self.read_config()["schedule"])
 
     def test_disabling_schedule_while_waiting_prevents_main(self):
         # 真实线程等待一把已占用的锁，其间通过真实 HTTP 路由关闭定时。

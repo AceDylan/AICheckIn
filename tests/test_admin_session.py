@@ -162,7 +162,13 @@ class AdminSessionTest(unittest.TestCase):
 
     def test_frontend_never_stores_the_password(self):
         html = app.test_client().get("/").get_data(as_text=True)
-        self.assertNotIn("sessionStorage", html)
+        # sessionStorage 只准暂存「等解锁后继续」的入口（笔记路径 / 分享的网址），别的一律不许往里放。
+        code = re.sub(r"(?m)//.*$", "", html)
+        uses = re.findall(r"sessionStorage[^;]*", code)
+        self.assertTrue(uses)
+        for use in uses:
+            self.assertRegex(use, r"^sessionStorage\.(getItem|setItem|removeItem)\(ENTRY_HANDOFF_KEY\b")
+        self.assertIn("JSON.stringify({ id, intent, expires })", code)
         self.assertNotIn("localStorage", html)
         self.assertNotIn("gyqd_admin", html)
 

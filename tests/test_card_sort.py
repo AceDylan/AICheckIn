@@ -49,7 +49,7 @@ class CardSortUiTest(unittest.TestCase):
         # 看板卡片同时用在首页的卡片视图里，那里顺序跟随看板、不提供排序，所以也禁用。
         self.assertIn("${searching ? ' disabled' : ''}>${icon('grip')}", self.html)
         self.assertIn("${o.filtering || o.home ? ' disabled' : ''}>${icon('grip')}", self.html)
-        self.assertIn("bookmarkCardHtml(b, i, { filtering })", self.html)
+        self.assertIn("bookmarkCardHtml(b, i, { filtering, alertFilter: bmAlertFilter })", self.html)
 
     def test_touch_drag_is_possible(self):
         grip_rule = re.search(r"\.card-grip \{[^}]*\}", self.css).group(0)

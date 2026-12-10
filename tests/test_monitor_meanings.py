@@ -134,4 +134,9 @@ class MonitorViewTest(unittest.TestCase):
             const f={type:'amount',label:'额度',value:'40',daily:[['2026-12-01',60],['2026-12-03',40]]};
             assert.ok(fieldItemHtml({...f,label:'钱包'},true,0).includes('约还能用 4 天'));
             assert.ok(!fieldItemHtml({...f,reset_field_id:r.id},true,0).includes('日均用'));
+            // 升级前就有的站点还没选日期用途：带「刷新时间」的照旧只画线，选了用途才按关联算。
+            const legacy={id:'rst',label:'刷新时间',type:'time',raw:Date.now()/1000+7200,value:'x',warn_days:0};
+            assert.ok(!fieldsBlockHtml({fields:[f,legacy]},0).includes('日均用'));
+            assert.ok(fieldsBlockHtml({fields:[f,{...legacy,time_kind:'quota_reset'}]},0).includes('日均用'));
+            assert.ok(fieldsBlockHtml({fields:[f,{...legacy,label:'到期'}]},0).includes('日均用'));
         """)

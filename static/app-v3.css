@@ -751,15 +751,17 @@ a.bookmark-open:hover .open-mark { color: var(--accent); transform: translate(1p
 .ov-item.bad .ov-num, .ov-item.bad .ov-label { color: var(--danger); }
 .ov-go { margin: 0; border-top: 0; border-right: 0; border-bottom: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
 .ckq { margin: 0 0 18px; }
-.ckq-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.ckq-head h2 { flex: 1; margin: 0; font-size: 16px; }
-.ckq-group { margin-top: 14px; }
-.ckq-group ul { list-style: none; margin: 4px 0 0; padding: 0; }
-.ckq-group li { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px solid var(--border); padding: 8px 0; }
+.ckq .panel-title { flex-wrap: wrap; gap: 8px; margin-bottom: 4px; }
+.ckq .panel-title h2 { margin: 0; font: inherit; letter-spacing: inherit; }
+.ckq .panel-title h2:focus { outline: none; }
+.ckq-group .section-label { margin: 16px 0 4px; }
+.ckq-group ul { list-style: none; margin: 0; padding: 0; }
+.ckq-group li { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--border); padding: 10px 0; font-size: 13.5px; }
+.ckq-group li:last-child { border-bottom: 0; padding-bottom: 0; }
 .ckq-group li > div { min-width: 0; overflow-wrap: anywhere; }
 .ckq-group li button { flex: none; }
 .ckq-group p, .ckq-group small { margin: 2px 0; font-size: 12px; color: var(--text-2); }
-.ov-go[aria-expanded="true"] .ov-label, .ov-go:hover .ov-label { color: var(--accent); }
+.ov-go:not(.bad)[aria-expanded="true"] .ov-label, .ov-go:not(.bad):hover .ov-label { color: var(--accent); }
 .ov-go:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
 #runAllCheckin.busy { opacity: .85; cursor: progress; }
 .kvs-empty { margin-top: 12px; color: var(--text-3); font-size: 12.5px; }
@@ -2850,8 +2852,8 @@ html[data-theme="light"]:not(.wall-on) .route-region { border-color: var(--borde
 .home-deck.fade-top.fade-bottom { -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 20px, #000 calc(100% - 36px), transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 20px, #000 calc(100% - 36px), transparent 100%); }
 
 /* 看板工具条上的「没开自动刷新」：链接色、不加下划线，指上去才有。 */
-.toolbar-meta .meta-link { color: var(--accent); text-decoration: none; }
-.toolbar-meta .meta-link:hover, .toolbar-meta .meta-link:focus-visible { text-decoration: underline; }
+.meta-link { color: var(--accent); text-decoration: none; }
+.meta-link:hover, .meta-link:focus-visible { text-decoration: underline; }
 @media (width <= 760px) { #libToolbar .toolbar-meta { flex: 1 1 0; min-width: 0; white-space: normal; line-height: 1.5; } }
 
 /* 设置页「首页与起始页」：当前浏览器的那一条放最前、标出来，其它浏览器收进折叠项。 */

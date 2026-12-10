@@ -392,8 +392,8 @@
           <section class="checkin-panel" id="checkinOverview" aria-label="签到概览">
             <div id="overview" class="overview" style="display:none"></div>
             <div class="panel ckq" id="checkinQueue" aria-labelledby="queueTitle" role="region" hidden>
-              <div class="ckq-head"><h2 id="queueTitle" tabindex="-1">今日待处理</h2><button type="button" class="btn ghost sm" id="queueRefresh">刷新状态</button><button type="button" class="btn ghost sm" id="queueClose">收起</button></div>
-              <p class="note"><span id="queueAsOf"></span> · <a href="#checkin/history">运行记录</a></p><div id="queueRows"></div>
+              <div class="panel-title"><h2 id="queueTitle" tabindex="-1">今日待处理</h2><span class="spacer"></span><button type="button" class="btn ghost sm" id="queueRefresh">刷新状态</button><button type="button" class="btn ghost sm" id="queueClose">收起</button></div>
+              <p class="note panel-lead"><span id="queueAsOf"></span> · <a class="meta-link" href="#checkin/history">运行记录</a></p><div id="queueRows"></div>
             </div>
             <div class="run-meta"><span class="meta" id="meta"></span></div>
             <div id="error" class="error" style="display:none"></div>
@@ -1844,7 +1844,7 @@
       $('queueRows').innerHTML = Object.entries(TODAY_GROUPS).map(([group, label]) => {
         const list = shown.filter(r => r.group === group);
         if (!list.length) return '';
-        return '<div class="ckq-group"><strong>' + label + ' · ' + list.length + '</strong><ul>' + list.map(({c, i, note}) =>
+        return '<div class="ckq-group"><div class="section-label">' + label + ' <span class="count">' + list.length + '</span></div><ul>' + list.map(({c, i, note}) =>
           '<li><div><b>' + escapeHtml(c.name) + '</b> <small>' + escapeHtml(siteHost(c.base_url)) + ' · ' + escapeHtml(c.user_id) + '</small><p>' + escapeHtml(note) +
           '</p></div><button type="button" class="btn ghost sm" data-queue-account="' + i + '" data-key="' + escapeHtml(c.key) + '">查看账户</button></li>').join('') + '</ul></div>';
       }).join('') || '<p class="note">这个列表里没有账户。</p>';
@@ -4075,7 +4075,7 @@
       const face = `${siteAvatarHtml(o.name, o.url, 'tile-avatar', o.emoji, o.customIcon)}
           <span class="tile-title">${escapeHtml(o.name)}</span>${o.metric || ''}`;
       const inner = o.groupMenu
-        ? `<details class="action-menu group-tile-menu"><summary class="tile-link" aria-label="${escapeHtml(o.name)} 的整理菜单">${face}</summary><div class="menu-popover">${o.menu}</div></details>`
+        ? `<details class="action-menu group-tile-menu" data-menu-dir="down"><summary class="tile-link" aria-label="${escapeHtml(o.name)} 的整理菜单">${face}</summary><div class="menu-popover">${o.menu}</div></details>`
         : `<a class="tile-link" ${tileHrefAttrs(o)}>${face}</a>${tileExtrasHtml(o)}`;
       return `<div class="home-tile tone-${escapeHtml(o.tone)}" style="--hue:${hueOf(host)}"${tileArrangeAttrs(o)}${o.attrs || ''}>${inner}</div>`;
     }
@@ -6620,7 +6620,7 @@
       const text = String(v == null ? '' : v).trim();
       return /^-?[\d,]*\.?\d+$/.test(text) ? fmtNum(parseNum(text)) : text;
     }
-    function fieldItemHtml(f, primary, bi) {
+    function fieldItemHtml(f, primary, bi, resets) {
       const type = f.type || 'amount';
       const old = !f.error && f.value != null && f.value !== '' && fieldOld(f);
       let head = f.updated_at ? `<span class="field-time${old ? ' is-old' : ''}" title="上次更新 ${escapeHtml(f.updated_at)}${old ? ' · 已经很久没更新，数值可能过时' : ''}">${old ? `较旧 · ${agoSpan(f.updated_at)}` : agoSpan(f.updated_at)}</span>` : '';
@@ -6652,7 +6652,7 @@
       } else if (type === 'amount') {
         value = `<span title="${escapeHtml(f.value)}">${escapeHtml(amountText(f.value))}</span>` + (f.unit ? `<span class="field-unit">${escapeHtml(f.unit)}</span>` : '');
         // 每天一个点（服务端记在 field_history.json），满两天才画；主字段给整条走势，其它字段只写一句日均。
-        extra += trendHtml(f.daily, !primary, { resets: !!f.reset_field_id }) || '';   // 不满两天的记录没有走势（返回 null，别把「null」印到卡片上）
+        extra += trendHtml(f.daily, !primary, { resets: resets || !!f.reset_field_id }) || '';   // 不满两天的记录没有走势（返回 null，别把「null」印到卡片上）
         if (fieldAlert(f) === 'low') { valueCls = 'is-soon'; head = `<span class="field-badge is-soon" title="低于提醒阈值 ${escapeHtml(String(f.warn_below))}">余额偏低</span>`; }
       } else {
         value = `<span title="${escapeHtml(f.value)}">${escapeHtml(f.value)}</span>`;
@@ -6673,8 +6673,10 @@
       }
       // In a filtered view even the fifth failing field is immediately actionable.
       const head = alertFilter ? fields : fields.slice(0, CARD_FIELD_LIMIT), rest = fields.slice(head.length);
-      let html = head.map((f, k) => fieldItemHtml(f, k === 0, bi)).join('');
-      if (rest.length) html += `<details class="fields-more"><summary>+${rest.length} 项 ▾</summary><div class="fields-more-grid">${rest.map(f => fieldItemHtml(f, false, bi)).join('')}</div></details>`;
+      // 还没选「日期用途」的旧站点：带「刷新 / 重置时间」就照旧只画线、不估日均；选了用途的按明确的关联算。
+      const resets = enabledFields(b).some(f => f.type === 'time' && maybeLegacyReset(f));
+      let html = head.map((f, k) => fieldItemHtml(f, k === 0, bi, resets)).join('');
+      if (rest.length) html += `<details class="fields-more"><summary>+${rest.length} 项 ▾</summary><div class="fields-more-grid">${rest.map(f => fieldItemHtml(f, false, bi, resets)).join('')}</div></details>`;
       return `<div class="bm-fields-block">${html}</div>`;
     }
 
@@ -8253,14 +8255,14 @@
       const schedLeft = Math.max(0, (s.retry_limit || 0) - (s.retry_count || 0));
       const ranToday = !!(s.clock && s.clock.now && s.last_run_date === s.clock.now.slice(0, 10));
       const schedAlert = !s.enabled ? '' : !STATE.scheduler_running ? '定时签到开着，但后台调度没有运行'
-        : s.batch_state === 'unconfirmed' ? '今日有未确认的轮次，已暂停自动补签，请核对运行记录'
+        : (s.batch_state === 'unconfirmed' && s.pending_today > 0) ? '今天的签到中断过，结果待核实，' + (schedLeft ? '稍后会自动补签' : '自动补签次数已用完，请核对运行记录')
         : (!s.batch_state && ranToday && s.pending_today > 0 && !schedLeft) ? `今天有 ${s.pending_today} 个账号没签上，自动补签次数已用完` : '';
       $('schedDot').style.display = schedAlert ? 'inline-block' : 'none';
       $('schedDot').title = schedAlert;
       let status = s.enabled ? `已启用：每天 ${s.time} 自动签到` : '未启用';
       if (s.last_run_time) status += ` · 上次定时执行：${s.last_run_time}`;
       // 补签状态：让「今天到底签上没有」这件事在设置页就能看清，不必翻运行记录。
-      if (s.enabled && s.batch_state === 'unconfirmed') status += ' · 本轮结果待核实，今天不再自动派发，请先核对运行记录';
+      if (s.enabled && s.batch_state === 'unconfirmed') status += s.pending_today > 0 ? ' · 本轮结果待核实 · ' + (s.dispatch_note || '请核对运行记录') : ' · 今日已全部签成';
       else if (s.enabled && s.batch_state === 'running') status += ' · 本轮正在执行';
       else if (s.enabled && ranToday && s.retry_limit > 0) {
         const left = Math.max(0, (s.retry_limit || 0) - (s.retry_count || 0));

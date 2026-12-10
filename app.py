@@ -3244,11 +3244,13 @@ def collect_diagnostics(request_is_https=None):
             ran_today = schedule.get("last_run_date") == _today_str()
             pending = len(pending_configs(store))
             state = _batch_state(schedule, _today_str())
-            if state == "unconfirmed":
-                checks.append(_check("error", "定时签到", detail + " · 今日有未确认的轮次，已暂停自动补签，请核对运行记录"))
-            elif state == "running":
+            if state == "running":
                 checks.append(_check("ok", "定时签到", detail + " · 本轮正在执行"))
-            elif not ran_today:
+            elif state == "unconfirmed" and pending:
+                left = max(0, SCHEDULE_RETRY_LIMIT - int(schedule.get("retry_count") or 0))
+                checks.append(_check("error", "定时签到", detail + " · 今日有未确认的轮次，" + (
+                    "稍后自动补签（剩 {0} 次）".format(left) if left else "自动补签次数已用完，请核对运行记录")))
+            elif not ran_today and not state:
                 # 今天的主轮次还没到点。此时 pending 只是「还没轮到」，不是失败。
                 checks.append(_check("ok", "定时签到", detail + " · 今日尚未执行"))
             elif pending:
@@ -7881,7 +7883,7 @@ def api_vault_todos_sync():
 # 后台定时调度
 # =========================
 
-# 仅用来区分「本进程正在执行」与「上次中断」；禁止重放的依据始终是磁盘上的 claim。
+# 仅用来区分「本进程正在执行」与「上次中断」；轮次是否用掉的依据始终是磁盘上的 claim。
 _active_schedule_claim = None
 
 
@@ -7900,8 +7902,6 @@ def _today_dispatch(schedule, now):
     """只读说明，不登记轮次、不派发。没有明确资格就不告诉用户等自动补签。"""
     day = now.date().isoformat()
     state = _batch_state(schedule, day)
-    if state == "unconfirmed":
-        return "unconfirmed", "今日有未确认的轮次；请先核对运行记录，不要重复签到"
     if state == "running":
         return "running", "定时轮次正在执行，等待回执"
     if not schedule.get("enabled"):
@@ -7911,7 +7911,7 @@ def _today_dispatch(schedule, now):
     at = str(schedule.get("time") or "").strip()
     if not re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", at):
         return "unknown", "定时时刻不明确，请检查系统设置"
-    if schedule.get("last_run_date") != day:
+    if not state and schedule.get("last_run_date") != day:
         return "scheduled", "今日定时轮次尚未完成（服务器时间 " + at + "）"
     if SCHEDULE_RETRY_LIMIT <= 0:
         return "action", "自动补签已关闭"
@@ -7929,6 +7929,8 @@ def _today_dispatch(schedule, now):
     midnight = datetime.datetime.combine(now.date() + datetime.timedelta(days=1), datetime.time()).timestamp()
     if 0 < last <= now.timestamp() and last + SCHEDULE_RETRY_DELAY_MIN * 60 >= midnight:
         return "action", "补签间隔跨过服务器零点，今天不再补签"
+    if state == "unconfirmed":
+        return "unconfirmed", "上一轮中断，稍后会先查是否已签、再补签（今日剩余 {0} 次）".format(SCHEDULE_RETRY_LIMIT - count)
     return "retry", "等待自动补签（今日剩余 {0} 次）".format(SCHEDULE_RETRY_LIMIT - count)
 
 
@@ -7938,8 +7940,11 @@ def _due_batch(store, kind, now):
     if not schedule.get("enabled"):
         return None
     day = now.date().isoformat()
-    if _batch_state(schedule, day):
-        return None  # 没有收尾回执，不能推断哪些请求已经送达（也不能换成「补签」重放）
+    # 上一轮中断、没有收尾回执：不重跑整个主轮次，交给补签接手（同样受间隔和次数限制）。
+    # 逐账户签到前都会先查「今天是否已签」（gyqd.run_one），已经送达的只会得到「跳过」，不会重复签。
+    state = _batch_state(schedule, day)
+    if state == "running" or (state and kind == "scheduled"):
+        return None
     match = re.fullmatch(r"([01]?\d|2[0-3]):([0-5]\d)", str(schedule.get("time") or "").strip())
     if not match or (now.hour, now.minute) < tuple(map(int, match.groups())):
         return None
@@ -7952,7 +7957,7 @@ def _due_batch(store, kind, now):
             return None
         return day, 0, configs
 
-    if schedule.get("last_run_date") != day or SCHEDULE_RETRY_LIMIT <= 0:
+    if (schedule.get("last_run_date") != day and not state) or SCHEDULE_RETRY_LIMIT <= 0:
         return None
     try:
         attempts = int(schedule.get("retry_count") or 0)
@@ -7995,7 +8000,8 @@ def _finish_batch(claim):
         if schedule.get("batch_claim") != claim:
             raise RuntimeError("调度占位已改变，不能覆盖最新配置")
         now = _schedule_now()
-        if claim["kind"] == "scheduled":
+        # 补签接手了中断的主轮次时，也要把今天记成已跑，否则主轮次会再来一遍。
+        if claim["kind"] == "scheduled" or schedule.get("last_run_date") != claim["day"]:
             schedule.update(last_run_date=claim["day"], last_run_time=now.strftime("%Y-%m-%d %H:%M:%S"))
         schedule["last_attempt_ts"] = now.timestamp()
         del schedule["batch_claim"]
@@ -8029,16 +8035,16 @@ def _scheduled_batch_tick(kind):
                     raise RuntimeError("没有收到完整的逐账户结果")
                 record_history(kind, results)
                 record_outcomes(configs, results)
-                # 指标写入原是尽力而为；补签靠它排除已成功的账户。没写进去就不能放行下一轮。
+                # 指标写入原是尽力而为；补签靠它排除已成功的账户。没写进去就不算收尾，留给补签核实。
                 metrics = read_metrics()
                 valid_days = {claim["day"], _schedule_now().date().isoformat()}  # 执行可能跨午夜
                 if any((metrics.get(metrics_key(cfg)) or {}).get("last_checkin_date") not in valid_days
                        for cfg, result in zip(configs, results) if result["status"] in ("signed", "skipped")):
                     raise RuntimeError("成功账户的签到日期没有落盘")
             _finish_batch(claim)
-        except Exception as exc:  # 获取部分结果或收尾失败时，保留占位，本日不自动重放。
-            app.logger.warning("调度轮次未获完整回执，停止本日自动重试")
-            record_history(kind, error="本轮结果待核实，今天不再自动派发：{0}".format(public_error(exc)))
+        except Exception as exc:  # noqa: BLE001 - 部分结果或收尾失败：保留占位，由补签接手（次数已在占位时记下）。
+            app.logger.warning("调度轮次未获完整回执，等待补签核实")
+            record_history(kind, error="本轮结果待核实：{0}".format(public_error(exc)))
             return
         finally:
             _active_schedule_claim = None
