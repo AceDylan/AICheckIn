@@ -87,11 +87,23 @@ setTimeout(async () => {
   fromVault(cw, { type: 'draft', dirty: false, blocked: false, path: '项目/计划.md' });
   snap('draft clean');
 
-  // 没找到 + 有草稿：先存，存好了再换
+  // 已确认目标没找到/非法/读错：有草稿也不重建、也不请求保存。会话过期才先存后换。
   fromVault(cw, { type: 'draft', dirty: true, blocked: false, path: '项目/计划.md' });
   openVaultNote('p/6.md');
   fromVault(cw, { type: 'open-note', id: last('open-note').d.id, ok: false, reason: 'not-found' });
-  snap('not-found asks to flush');
+  snap('not-found kept');
+  fromVault(cw, { type: 'draft', dirty: false, blocked: false, path: '项目/计划.md' });
+  snap('missing notice stays after draft status');
+  openVaultNote('p/6.md');
+  fromVault(cw, { type: 'open-note', id: last('open-note').d.id, ok: false, reason: 'invalid' });
+  snap('invalid kept');
+  openVaultNote('p/6.md');
+  fromVault(cw, { type: 'open-note', id: last('open-note').d.id, ok: false, reason: 'error' });
+  snap('read error kept');
+  fromVault(cw, { type: 'draft', dirty: true, blocked: false, path: '项目/计划.md' });
+  openVaultNote('p/6.md');
+  fromVault(cw, { type: 'open-note', id: last('open-note').d.id, ok: false, reason: 'reauth' });
+  snap('reauth asks to flush');
   out.flushOrigin = last('flush').o;
   fromVault(cw, { type: 'flush', id: last('flush').d.id + 7, ok: true, dirty: false });
   fromVault({}, { type: 'flush', id: last('flush').d.id, ok: true, dirty: false });
@@ -207,8 +219,18 @@ class VaultDraftTest(unittest.TestCase):
     def test_the_notice_folds_away_once_the_note_is_saved(self):
         self.assertFalse(self.s["draft clean"]["note"])
 
-    def test_a_refusal_with_a_draft_saves_first_then_swaps(self):
-        asked = self.s["not-found asks to flush"]
+    def test_known_target_failures_never_replace_or_flush_the_existing_frame(self):
+        for name, phrase in (("not-found kept", "未找到"), ("invalid kept", "有效"), ("read error kept", "暂时无法读取")):
+            step = self.s[name]
+            self.assertEqual((step["alive"], step["total"], step["flushes"]), (1, 1, 0))
+            self.assertTrue(step["note"])
+            self.assertIn(phrase, step["text"])
+            self.assertIn("p/6.md", step["text"])
+        self.assertTrue(self.s["missing notice stays after draft status"]["note"])
+        self.assertTrue(self.s["read error kept"]["retry"])
+
+    def test_expired_session_with_a_draft_saves_first_then_swaps(self):
+        asked = self.s["reauth asks to flush"]
         self.assertEqual((asked["alive"], asked["total"]), (1, 1))
         self.assertEqual(asked["flushes"], 1)
         self.assertEqual(self.out["flushOrigin"], VAULT)

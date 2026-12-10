@@ -2859,7 +2859,7 @@
       });
     }
     // 切换没完成：框不换、留在笔记页，提示条说清楚是哪篇、为什么，给一个「重试」。
-    const VAULT_NOTE = { retry: null };
+    const VAULT_NOTE = { retry: null, draftWarning: false };
     function noteTitle(path) {
       const clean = cleanNotePath(path);
       return clean ? clean.split('/').pop().replace(/\.md$/i, '') : '当前笔记';
@@ -2868,12 +2868,13 @@
       if (currentViewName() !== 'vault') switchView('vault');
       const why = conflict === false ? '暂时没能保存' : '保存冲突';
       $('vaultNoteText').textContent = `切换未完成：《${noteTitle(holding)}》有未保存的修改（${why}），请先在笔记里处理`;
+      VAULT_NOTE.draftWarning = true;
       VAULT_NOTE.retry = typeof retry === 'function' ? retry : null;
       $('vaultNoteRetry').hidden = !VAULT_NOTE.retry;
       $('vaultNote').hidden = false;
     }
     function hideVaultNote() {
-      VAULT_NOTE.retry = null;
+      VAULT_NOTE.retry = null; VAULT_NOTE.draftWarning = false;
       $('vaultNote').hidden = true;
     }
     $('vaultNoteClose').addEventListener('click', hideVaultNote);
@@ -2914,7 +2915,7 @@
       }
       if (data.type === 'draft') {
         VAULT_EMBED.draft = { dirty: data.dirty === true, blocked: data.blocked === true, path: cleanNotePath(data.path) };
-        if (!VAULT_EMBED.draft.dirty && !VAULT_EMBED.draft.blocked) hideVaultNote();   // 那篇存上了：提示自己收起
+        if (VAULT_NOTE.draftWarning && !VAULT_EMBED.draft.dirty && !VAULT_EMBED.draft.blocked) hideVaultNote();   // 那篇存上了：提示自己收起
         return;
       }
       const ask = VAULT_EMBED.ask;
@@ -2926,7 +2927,17 @@
         vaultSwitchBlocked(() => openVaultNote(ask.path), cleanNotePath(data.holding) || (VAULT_EMBED.draft && VAULT_EMBED.draft.path), true);
         return;
       }
-      // 没找到 / 出错 / 旧版不说原因：换新框经 /vault/open 再开（框里有没存上的修改时 openVault 会先请它存，见 swapVaultAfterFlush）。
+      // 已经收到目标不存在、不合法或读取失败的明确回话：重新登录不能解决它，也不该丢掉当前框。
+      if (['not-found', 'invalid', 'error'].includes(data.reason)) {
+        const why = data.reason === 'not-found' ? '未找到这篇笔记' : data.reason === 'invalid' ? '不是有效的笔记路径' : '笔记暂时无法读取';
+        $('vaultNoteText').textContent = `${why}：${ask.path}。已保留当前页面。`;
+        VAULT_NOTE.draftWarning = false;
+        VAULT_NOTE.retry = data.reason === 'error' ? () => openVaultNote(ask.path) : null;
+        $('vaultNoteRetry').hidden = !VAULT_NOTE.retry;
+        $('vaultNote').hidden = false;
+        return;
+      }
+      // reauth 或旧版未识别的回话：重新登录。框里若有草稿，仍先执行保存保护。
       reopenVaultAt(ask.to);
     });
 
@@ -3411,8 +3422,7 @@
     $('askForm').addEventListener('submit', (e) => { e.preventDefault(); submitAsk(); });
 
     // ===== 待办 → 笔记的单向镜像 =====
-    // 本站是真相源：每次整篇覆盖「<收件箱>/待办.md」。不做双向同步——
-    // 对面的 Agent API 没有条件写（没有 If-Match），双向迟早丢写。
+    // 只条件写入未被手改的待办镜像。冲突、旧服务或同名普通笔记：保留原文，显示服务端给出的原因。
     const VAULT = { syncing: false };
     async function syncTodosToVault() {
       if (!vaultAvailable() || VAULT.syncing) return;

@@ -278,6 +278,11 @@ class HubCase(StoreIsolationMixin, unittest.TestCase):
 
         def stub(method, path, payload=None, params=""):
             calls.append({"method": method, "path": path, "payload": payload, "params": params})
+            if status == 200 and body is None and method == "GET":
+                if path == "/health":
+                    return 200, {"capabilities": {"conditionalNoteWrites": True}}
+                if path.startswith("/notes/"):
+                    return 404, {"error": "Not found"}
             return status, (body if body is not None else {"ok": True})
 
         original = app_module.vault_call
@@ -694,9 +699,9 @@ class VaultEndpointsTest(HubCase):
         data = resp.get_json()
         self.assertEqual(data["path"], INBOX + "/待办.md")
         self.assertEqual(data["count"], 2)
-        self.assertEqual(len(calls), 1)
-        self.assertEqual(calls[0]["method"], "PUT")     # 整篇覆盖，不是追加
-        content = calls[0]["payload"]["content"]
+        self.assertEqual([c["method"] for c in calls], ["GET", "GET", "PUT"])
+        self.assertNotIn("expectedVersion", calls[-1]["payload"])
+        content = calls[-1]["payload"]["content"]
         self.assertIn("- [ ] 写完这件事", content)
         self.assertIn("- [x] 已经做完的", content)
         self.assertIn("单向写入", content)              # 笔记自己说清楚它不是真相源
@@ -705,7 +710,7 @@ class VaultEndpointsTest(HubCase):
         calls = self.fake_vault()
         self.unlock()
         self.client.post("/api/vault/todos/sync")
-        content = calls[0]["payload"]["content"]
+        content = calls[-1]["payload"]["content"]
         self.assertIn("## 未完成（0）", content)
         self.assertIn("## 已完成（0）", content)
         self.assertEqual(content.count("（空）"), 2)
@@ -728,9 +733,8 @@ class VaultEndpointsTest(HubCase):
         thread = app_module.mirror_todos_later([{"text": "镜像我", "done": False}])
         self.assertIsNotNone(thread)
         thread.join(5)
-        self.assertEqual(len(calls), 1)
-        self.assertEqual(calls[0]["method"], "PUT")
-        self.assertIn("- [ ] 镜像我", calls[0]["payload"]["content"])
+        self.assertEqual([c["method"] for c in calls], ["GET", "GET", "PUT"])
+        self.assertIn("- [ ] 镜像我", calls[-1]["payload"]["content"])
 
     def test_a_failing_mirror_never_breaks_the_todo_itself(self):
         self.fake_vault(status=500, body={})

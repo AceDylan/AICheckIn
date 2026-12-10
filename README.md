@@ -333,20 +333,26 @@ HUB_CHAT_MODEL=gpt-chat     # 留空 = 不指定，用 HaloWebUI 的默认模型
 - 首页搜索下拉多一行「**在笔记里搜索「…」**」，选中才真的去搜（**不是边打边搜**：跨机一次约半秒），
   结果点开就是那一篇（接了下面的「笔记」标签页就在标签页里打开，否则是 WebObsidian 的 `/note/<路径>` 深链）；
 - 待办组件标题栏多一个「**同步到笔记**」——把整份待办镜像成 `<收件箱>/待办.md`。
-  **单向**：本站是真相源，每次整篇覆盖，在笔记里改这一篇下次同步就没了。
+  **单向**：本站是真相源。只覆盖未经手工编辑的镜像；原有同名普通笔记、手改过的镜像、同步时发生的冲突一律保留。遇到冲突先将原笔记改名留存，再点同步。
 
 ```bash
 # .env
 HUB_VAULT_URL=https://host.acedylan.us:3003   # 完整的源。留空 = 没有这些功能，接口一律 404
-HUB_VAULT_API_KEY=wok_...                     # 对面「设置 → API Keys」生成，只给 write + search
+HUB_VAULT_API_KEY=wok_...                     # 对面「设置 → API Keys」生成，只勾下面实际要用的 scope
 HUB_VAULT_INBOX=收件箱                         # 本站只往这个文件夹底下写
 HUB_VAULT_TIMEOUT=5                           # 出站超时（1..15 秒）
 HUB_VAULT_TODO_MIRROR=0                       # 1 = 待办每次变动都在后台重写镜像
 ```
 
+**镜像升级顺序**：先更新 WebObsidian，再更新本 Hub。新建镜像前检查
+`GET /api/v1/health` 的 `capabilities.conditionalNoteWrites`；已有笔记必须能读到
+`version`，替换时传回 `expectedVersion`。旧端不支持时停止写入，绝不降级为盲写。
+旧格式镜像仅在内容与本站当前待办完全一致（同步时间除外）时自动迁移；否则先改名保留，再重新同步。
+速记的 PATCH 和只读搜索不受此变动影响。
+
 WebObsidian 那边要做的三件事：
 
-1. **建 key**：设置 → API Keys，只勾 `write` 和 `search`（不需要 `read`）。原始 key 只显示一次。
+1. **建 key**：设置 → API Keys，速记要 `write`，搜索要 `search`，待办镜像要 `read + write`。只给实际使用的功能所需权限。原始 key 只显示一次。
 2. **打开 git 自动提交**（设置 → Git：`enabled` + `autoCommitOnSave`）。
    **先做这一步再把 key 填进来**——否则误写进 Vault 的东西没有版本可回滚。
 3. **反代放行 Agent API**：网页版若挂着 Basic Auth，`/api/v1/` 要单独开一个 `location`：

@@ -81,6 +81,10 @@ class _Vault(http.server.BaseHTTPRequestHandler):
                             "key": self.headers.get("X-API-Key") or ""})
         if not self.headers.get("X-API-Key"):
             payload, status = {"error": "no key"}, 401
+        elif self.command == "GET" and self.path == "/api/v1/health":
+            payload, status = {"capabilities": {"conditionalNoteWrites": True}}, 200
+        elif self.command == "GET" and self.path.startswith("/api/v1/notes/"):
+            payload, status = {"error": "Not found"}, 404
         elif self.path.startswith("/api/v1/search"):
             payload, status = {"hits": [
                 {"path": "项目/季度计划.md", "title": "季度计划", "snippet": "本季度   要做的事"},

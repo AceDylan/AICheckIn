@@ -23,6 +23,11 @@ class TodoMirrorOrderTest(HubCase):
 
     def fake(self, gate=None, fail_first=False):
         def call(method, path, payload=None, params="", headers=None):
+            if method == "GET":
+                if path == "/health":
+                    return 200, {"capabilities": {"conditionalNoteWrites": True}}
+                with self.lock:
+                    return (200, {"version": str(len(self.writes)), "content": self.writes[-1]}) if self.writes else (404, {})
             with self.lock:
                 self.active[0] += 1
                 self.peak[0] = max(self.peak[0], self.active[0])
