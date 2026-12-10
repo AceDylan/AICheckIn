@@ -781,7 +781,7 @@ class PageShapeTest(unittest.TestCase):
 
     def test_the_vault_entry_points_are_hidden_until_the_deployment_has_one(self):
         self.assertIn("$('todoVaultSync').hidden = !vaultAvailable();", self.html)
-        self.assertIn("$('askVault').hidden = !vaultAvailable();", self.html)
+        self.assertIn("$('askVault').hidden = destination === 'chat' || !vaultAvailable();", self.html)
 
     def test_the_prompt_goes_out_as_json_not_in_the_address(self):
         block = self.html[self.html.index("async function openChat"):]

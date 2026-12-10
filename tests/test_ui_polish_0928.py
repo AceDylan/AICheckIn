@@ -73,14 +73,14 @@ class PolishScriptTest(unittest.TestCase):
         # reclaude-5 这类额度按「刷新时间」回满：每天记的只是某一刻的余量，日均和还能用几天都没有意义。
         self.check("""
             const b = { name: 'reclaude-5', url: 'https://r.example', fields: [
-                { id: 'bal', label: '余额', type: 'amount', enabled: true, value: '9.01',
+                { id: 'bal', label: '余额', type: 'amount', enabled: true, value: '9.01', reset_field_id: 'rst',
                   daily: [['2026-09-26', 32.53], ['2026-09-27', 22.74], ['2026-09-28', 9.01]] },
-                { id: 'rst', label: '刷新时间', type: 'time', enabled: true, value: 'x', raw: Date.now() / 1000 + 7200, warn_days: 0 }] };
+                { id: 'rst', label: '刷新时间', type: 'time', time_kind: 'quota_reset', enabled: true, value: 'x', raw: Date.now() / 1000 + 7200, warn_days: 0 }] };
             const html = fieldsBlockHtml(b, 0);
             assert.ok(html.includes('trend-line'), html);
             assert.ok(!html.includes('日均用') && !html.includes('还能用'), html);
             // 没有重置时间的站点照旧估算。
-            const plain = Object.assign({}, b, { fields: [b.fields[0]] });
+            const plain = Object.assign({}, b, { fields: [Object.assign({}, b.fields[0], { reset_field_id: '' }), b.fields[1]] });
             assert.ok(fieldsBlockHtml(plain, 0).includes('近 2 天日均用'));
         """)
 

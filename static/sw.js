@@ -57,7 +57,8 @@
 // v91：手机 / 折叠屏的 Chrome 地址栏露着时，聊天 / 笔记 / 监控框、全屏搜索不再比屏幕高一截（100vh → dvh / svh）。
 // v92：监控页顶上加 home-vps 线路卡（策略、新连接走哪条、旧连接为什么还在别的线路上；只显示不切换）。
 // v93：线路卡改成星核风 HUD 玻璃卡（小星核弧段 = 各地区状态、发光胶囊、明细面板带连接分段条）。
-const CACHE_VERSION = 'bh-shell-v97';
+// v98：看板告警、签到待处理和分享/首页入口同步更新外壳。
+const CACHE_VERSION = 'bh-shell-v98';
 const SHELL = [
   '/',
   '/static/app-v3.css',

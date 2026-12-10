@@ -161,7 +161,7 @@ class QuickAddUiTest(unittest.TestCase):
         self.assertNotIn("linkApi(", body)
 
     def test_locked_users_are_told_to_unlock(self):
-        self.assertIn("请先在「系统设置」中解锁后再收藏", self.html)
+        self.assertIn("请先在「系统设置」中解锁，再选择如何处理分享的网址", self.html)
 
     def test_bookmarklet_is_offered(self):
         self.assertIn('id="bookmarkletLink"', self.html)

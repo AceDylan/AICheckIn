@@ -665,6 +665,7 @@ a.bookmark-open:hover .open-mark { color: var(--accent); transform: translate(1p
 .link-card.is-moving { opacity: .5; }
 
 /* ===== 站点看板预警条 ===== */
+.alert-total { align-self: center; color: var(--text-2); font-size: 12px; }
 .alert-strip { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 .alert-chip {
   display: inline-flex; align-items: center; gap: 6px; padding: 6px 13px;
@@ -677,7 +678,7 @@ a.bookmark-open:hover .open-mark { color: var(--accent); transform: translate(1p
 .alert-chip.is-soon { background: var(--warning-soft); color: var(--warning); border-color: color-mix(in srgb, var(--warning) 25%, transparent); }
 .alert-chip.active { border-color: currentColor; }
 .bookmark-card.alert-error, .bookmark-card.alert-expired { border-color: color-mix(in srgb, var(--danger) 45%, transparent); box-shadow: inset 0 2px 0 var(--danger), var(--shadow-1); }
-.bookmark-card.alert-soon { border-color: color-mix(in srgb, var(--warning) 45%, transparent); box-shadow: inset 0 2px 0 var(--warning), var(--shadow-1); }
+.bookmark-card.alert-low, .bookmark-card.alert-soon { border-color: color-mix(in srgb, var(--warning) 45%, transparent); box-shadow: inset 0 2px 0 var(--warning), var(--shadow-1); }
 
 /* 分组导航上的「有几条要处理」提示 */
 .issue-dot {
@@ -749,7 +750,16 @@ a.bookmark-open:hover .open-mark { color: var(--accent); transform: translate(1p
 .ov-label { color: var(--text-2); font-size: 12.5px; }
 .ov-item.bad .ov-num, .ov-item.bad .ov-label { color: var(--danger); }
 .ov-go { margin: 0; border-top: 0; border-right: 0; border-bottom: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
-.ov-go:hover .ov-label { color: var(--accent); }
+.ckq { margin: 0 0 18px; }
+.ckq-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.ckq-head h2 { flex: 1; margin: 0; font-size: 16px; }
+.ckq-group { margin-top: 14px; }
+.ckq-group ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.ckq-group li { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px solid var(--border); padding: 8px 0; }
+.ckq-group li > div { min-width: 0; overflow-wrap: anywhere; }
+.ckq-group li button { flex: none; }
+.ckq-group p, .ckq-group small { margin: 2px 0; font-size: 12px; color: var(--text-2); }
+.ov-go[aria-expanded="true"] .ov-label, .ov-go:hover .ov-label { color: var(--accent); }
 .ov-go:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
 #runAllCheckin.busy { opacity: .85; cursor: progress; }
 .kvs-empty { margin-top: 12px; color: var(--text-3); font-size: 12.5px; }
@@ -928,6 +938,8 @@ details.hist-item[open] .hist-toggle { color: var(--accent); background: var(--a
 .color-picker button { width: 30px; height: 30px; border: 2px solid transparent; border-radius: 50%; background: var(--tone); cursor: pointer; box-shadow: 0 0 0 1px var(--border) inset; transition: transform .14s ease; }
 .color-picker button:hover { transform: scale(1.1); }
 .color-picker button.active { border-color: var(--text); box-shadow: 0 0 0 3px var(--tone-soft); }
+.share-alternatives { margin-bottom: 12px; }
+.share-preview { white-space: pre-wrap; overflow-wrap: anywhere; }
 .mode-toggle { display: inline-flex; gap: 4px; padding: 3px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); }
 .mode-toggle button { min-height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: var(--text-2); font-size: 12px; font-weight: 520; cursor: pointer; transition: all .14s ease; }
 .mode-toggle button.active { background: var(--raised); color: var(--text); box-shadow: var(--shadow-1), inset 0 0 0 1px var(--border); }
@@ -1656,7 +1668,7 @@ html.wall-on .home-engine-btn { background: rgba(255, 255, 255, .1); border-colo
   .lib-more { display: block; position: relative; flex: none; }
   .lib-more > summary { min-width: 48px; min-height: 44px; padding: 0 12px; justify-content: center; list-style: none; letter-spacing: .08em; }
   .lib-more .menu-popover { right: 0; width: 176px; }
-  #checkLinksBtn, #editGroupBtn { display: none; }
+  #checkLinksBtn, #editGroupBtn, #copyGroupMarkdown { display: none; }
   #libDesc.is-filler { display: none; }
   .view-header.has-tone .eyebrow-text { display: none; }
   .view-header.has-tone > div:first-child { grid-template-columns: 44px minmax(0, 1fr); column-gap: 14px; }
@@ -2760,6 +2772,19 @@ html[data-theme="light"]:not(.wall-on) .route-region { border-color: var(--borde
 /* 分组页「图标」视图：和首页同一套大图标 + 名字。 */
 #linkList.link-tiles { --tile-w: 96px; --tile-gap: 10px; display: grid; grid-template-columns: repeat(auto-fill, var(--tile-w)); justify-content: start; gap: 18px var(--tile-gap); padding: 4px 0 8px; }
 @media (width <= 760px) { #linkList.link-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 4px; } }
+
+/* 分组的整理态只把图标变成原生菜单触发器，点整块可操作；普通图标仍然是链接。 */
+#groupArrange { flex: none; }
+#groupArrange[hidden] { display: none; }
+#groupArrange[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
+.group-tile-menu { position: static; }
+.group-tile-menu > summary { cursor: pointer; list-style: none; outline-offset: -2px; }
+.group-tile-menu > summary::-webkit-details-marker { display: none; }
+.group-tile-menu .tile-avatar { outline: 1px dashed var(--accent); outline-offset: 2px; }
+.group-tile-menu .menu-popover { width: 152px; left: 0; right: auto; }
+@media (width <= 760px) {
+  #groupArrange { order: 5; }
+}
 
 /* 看板「列表」视图：一行一个站点。 */
 .bm-rows { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }

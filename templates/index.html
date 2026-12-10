@@ -40,7 +40,7 @@
   <!-- 壁纸层：选了壁纸就垫在全部页面之下；图片同源（CSP img-src 'self'），加载前先露出主色占位。 -->
   <div class="home-wall" id="homeWall" aria-hidden="true"></div>
   <div class="toast-wrap" id="toasts" aria-live="polite"></div>
-  <div class="drop-hint" id="dropHint" hidden><div class="drop-card"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><b>松手收藏这个网址</b><span id="dropHintTo"></span></div></div>
+  <div class="drop-hint" id="dropHint" hidden><div class="drop-card"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><b>松手处理这个网址</b><span id="dropHintTo"></span></div></div>
   <div class="rail-tip" id="railTip" aria-hidden="true" hidden></div>
 
   <div class="app-shell">
@@ -117,7 +117,7 @@
           <div class="view-header" id="libHeader">
             <div><div class="eyebrow" id="libEyebrow">收藏库</div><h1 id="libTitle">收藏首页</h1><p id="libDesc"></p></div>
             <div class="header-actions" id="libActionsMonitor" hidden><button class="btn ghost" id="refreshAllBm">刷新所有数据</button><button class="btn" id="addBm">＋ 添加站点</button></div>
-            <div class="header-actions" id="libActionsGroup" hidden><button class="btn ghost" id="checkLinksBtn" title="逐条探测本分组的网址是否还能打开">检查链接</button><button class="btn ghost" id="editGroupBtn">编辑分组</button><button class="btn" id="addLinkBtn">＋ 添加网址</button><details class="action-menu lib-more" id="libMore" data-menu-dir="down"><summary class="btn ghost" title="更多操作" aria-label="分组的更多操作">···</summary><div class="menu-popover"><button type="button" data-lib-more="checkLinksBtn">检查链接</button><button type="button" data-lib-more="editGroupBtn">编辑分组</button></div></details></div>
+            <div class="header-actions" id="libActionsGroup" hidden><button class="btn ghost" id="checkLinksBtn" title="逐条探测本分组的网址是否还能打开">检查链接</button><button class="btn ghost" id="editGroupBtn">编辑分组</button><button type="button" class="btn ghost" id="copyGroupMarkdown" title="只复制当前分组中匹配的网址和标题，不含备注或标签" disabled>复制 Markdown</button><button class="btn" id="addLinkBtn">＋ 添加网址</button><details class="action-menu lib-more" id="libMore" data-menu-dir="down"><summary class="btn ghost" title="更多操作" aria-label="分组的更多操作">···</summary><div class="menu-popover"><button type="button" data-lib-more="checkLinksBtn">检查链接</button><button type="button" data-lib-more="editGroupBtn">编辑分组</button><button type="button" data-lib-more="copyGroupMarkdown" id="copyGroupMarkdownMore" disabled>复制 Markdown</button></div></details></div>
           </div>
           <div class="toolbar" id="libToolbar">
             <label class="search-box" for="bmSearch">
@@ -127,6 +127,7 @@
             </label>
             <span class="toolbar-meta" id="bmVisibleCount"></span>
             <span class="segmented lib-view" id="libView" role="radiogroup" aria-label="显示方式" hidden><button type="button" role="radio" data-lib-view="rows">列表</button><button type="button" role="radio" data-lib-view="tiles">图标</button></span>
+            <button type="button" id="groupArrange" class="btn ghost sm" aria-pressed="false" aria-controls="linkList" title="轻点图标，编辑或移动网址" hidden>整理</button>
           </div>
           <div id="homePage">
             <!-- 时钟 + 工具条。工具条（密度 / 外观 / 添加 / 编辑）都是偶尔才用的设置：宽屏收在右上角，不再横在搜索框和图标之间；
@@ -390,6 +391,10 @@
           </div>
           <section class="checkin-panel" id="checkinOverview" aria-label="签到概览">
             <div id="overview" class="overview" style="display:none"></div>
+            <div class="panel ckq" id="checkinQueue" aria-labelledby="queueTitle" role="region" hidden>
+              <div class="ckq-head"><h2 id="queueTitle" tabindex="-1">今日待处理</h2><button type="button" class="btn ghost sm" id="queueRefresh">刷新状态</button><button type="button" class="btn ghost sm" id="queueClose">收起</button></div>
+              <p class="note"><span id="queueAsOf"></span> · <a href="#checkin/history">运行记录</a></p><div id="queueRows"></div>
+            </div>
             <div class="run-meta"><span class="meta" id="meta"></span></div>
             <div id="error" class="error" style="display:none"></div>
             <div id="disabledWrap" style="display:none"><div class="section-label">需手动签到 <span class="count" id="disabledCount"></span></div><div class="disabled-group"><div id="disabledCards" class="dlist"></div></div></div>
@@ -418,7 +423,7 @@
           <div class="settings-grid" id="settingsGrid">
             <div class="panel needs-unlock"><div class="panel-title">定时自动签到</div><div class="warn-banner" id="schedTzNote" hidden></div>
               <div class="set-rows">
-                <label class="set-row"><span class="set-text"><b>每天自动签到</b><span>到点把启用的账户全部签一遍，没签成的会自动补签</span></span><span class="switch" title="启用定时签到"><input type="checkbox" id="schedEnabled"><span class="slider"></span></span></label>
+                <label class="set-row"><span class="set-text"><b>每天自动签到</b><span>按服务器时间签到；补签是否可用见下方状态</span></span><span class="switch" title="启用定时签到"><input type="checkbox" id="schedEnabled"><span class="slider"></span></span></label>
                 <div class="set-row"><label class="set-text" for="schedTime"><b>执行时间</b><span id="schedClock">每天这个时刻（服务器时间）</span></label><div class="set-ctrl"><input class="input" type="time" id="schedTime" value="08:30"></div></div>
               </div><div class="note" id="schedStatus"></div></div>
             <div class="panel needs-unlock"><div class="panel-title">站点数据自动刷新</div>
@@ -443,7 +448,7 @@
               </div></div>
             <div class="panel needs-unlock"><div class="panel-title">部署自检<span class="spacer"></span><button class="btn sm ghost" id="runDiag">重新检查</button></div><div class="note panel-lead">部署或改配置后点一下，确认「装好了没有、会不会按时跑」。</div><div class="diag-list" id="diagList"></div></div>
             <div class="panel needs-unlock"><div class="panel-title">配置恢复<span class="spacer"></span><button class="btn sm ghost" id="loadBackups">查看备份</button></div><div class="note panel-lead">config.json 每次写入前都会留备份，每天首次改动另存一份。误删了分组、或配置文件损坏时可从这里回退。<b>恢复会覆盖当前配置</b>，被覆盖的那份会另存为 .corrupt-&lt;时间戳&gt;。</div><div class="backup-list" id="backupList"></div></div>
-            <div class="panel"><div class="panel-title">快速收藏</div><div class="note panel-lead">把下面这个按钮拖到浏览器书签栏；在任意网页上点它，就会带着当前网址和标题打开收藏弹窗。手机上装成应用后，系统「分享」菜单里也会出现 Bookmark Hub。</div><div class="controls" style="margin-top:10px"><a class="btn sm ghost bookmarklet" id="bookmarkletLink" href="#" onclick="return false;" draggable="true" title="拖到书签栏">＋ 收藏到 Bookmark Hub</a></div></div>
+            <div class="panel"><div class="panel-title">快速收藏</div><div class="note panel-lead">把下面这个按钮拖到浏览器书签栏；在任意网页上点它，就会带着当前网址和标题打开收藏弹窗。已接入 Halo 或笔记时也能选择其他去向，确认前不会发送。手机上装成应用后，系统「分享」菜单里也会出现 Bookmark Hub。</div><div class="controls" style="margin-top:10px"><a class="btn sm ghost bookmarklet" id="bookmarkletLink" href="#" onclick="return false;" draggable="true" title="拖到书签栏">＋ 收藏到 Bookmark Hub</a></div></div>
             <div class="panel"><div class="panel-title">首页与起始页</div>
               <div class="note panel-lead">把本页设为浏览器的「主页 / 启动时打开的网页」，打开浏览器就是你的收藏首页：光标自动落在搜索框，直接打字即可找收藏或搜索网页。</div>
               <div class="controls" style="margin-top:10px"><code class="start-url" id="startUrl"></code><button type="button" class="btn sm ghost" id="copyStartUrl">复制地址</button></div>
@@ -547,6 +552,11 @@
         <div><h3 id="linkModalTitle">添加网址</h3><div class="modal-sub" id="linkModalSub"></div></div>
         <div class="mode-toggle" id="linkModeToggle"><button type="button" data-mode="single" class="active">单条</button><button type="button" data-mode="bulk">批量粘贴</button></div>
       </div>
+      <p class="note share-preview" id="sharePreview" hidden></p>
+      <div class="controls share-alternatives" id="shareActions" role="group" aria-label="分享链接的其他去向" hidden>
+        <button type="button" class="btn ghost sm" id="shareAsk" title="用分享时的标题和网址起草问题" hidden>问 Halo</button>
+        <button type="button" class="btn ghost sm" id="shareNote" title="预览分享时的标题和网址，再存入笔记" hidden>存笔记</button>
+      </div>
       <div id="linkSingle">
         <div class="field"><label>网址 *</label><input class="input" id="lk_url" placeholder="https://example.com（可省略 https://）" autocomplete="off" inputmode="url">
           <div class="dup-hint" id="lk_dup" hidden></div>
@@ -615,7 +625,7 @@
       <div class="omni-head">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
         <input id="omniInput" class="omni-input" type="text" autocomplete="off" spellcheck="false"
-               placeholder="搜索收藏、网页、AI、笔记或命令…（支持 #标签）" aria-label="全局搜索" aria-controls="omniList" role="combobox" aria-expanded="true">
+               placeholder="搜索收藏、网页、AI 或笔记；试试 #标签、待办 买电池" aria-label="全局搜索" aria-controls="omniList" role="combobox" aria-expanded="true">
         <kbd class="omni-kbd">Esc</kbd>
       </div>
       <div class="omni-list" id="omniList" role="listbox" aria-label="搜索结果"></div>
@@ -1596,7 +1606,7 @@
     }
 
     // ===== 工作区导航 =====
-    const LIB = { page: '@home' };  // @ 不允许出现在分组 id 中，避免与用户分组重名。
+    const LIB = { page: '@home', organizing: '' };  // @ 不允许出现在分组 id 中，避免与用户分组重名。
     const CHECKIN = { page: 'overview' };
     const CHECKIN_PAGES = ['overview', 'configs', 'history'];
     const MAIN_VIEWS = ['bookmarks', 'chat', 'checkin', 'settings', 'vault', 'fleet'];
@@ -1668,6 +1678,7 @@
       const tab = document.querySelector(`.tab[data-view="${mainName}"]`);
       const view = $('view-' + mainName);
       if (!tab || !view) return;
+      if (mainName !== 'bookmarks') LIB.organizing = '';
       const fromMain = (document.querySelector('.view.active') || { id: '' }).id.replace('view-', '');
       document.querySelectorAll('.tab').forEach(t => {
         const active = t === tab;
@@ -1797,52 +1808,122 @@
       };
     }
 
-    // 顶部状态行：今日已签 / 待签 / 禁用 / 余额合计 / 下次定时，一行文字，不再堆五个等大的图标方块。
-    // 「运行全部签到」只留页头那一个按钮。
+    // 只从当前账户的快照/本轮进度派生，不用运行记录里的显示名反查账户。
+    let todayFilter = '', manualMarkRevision = 0;
+    const TODAY_GROUPS = { unconfirmed: '结果待核实', unknown: '状态待核对', action: '需要你处理',
+      retry: '等待自动补签', scheduled: '等待定时首轮', running: '执行中', done: '平台已确认', marked: '人工已标记' };
+    const TODAY_FILTERS = { pending: '今日待处理', done: '今日已签', manual: '手动签到账户' };
+    function checkinDay() {
+      const s = STATE.schedule || {};
+      return s.day || (s.clock && s.clock.now || '').slice(0, 10);
+    }
+    function checkinTodayRow(c, i) {
+      if (c.snapshot_unknown) return { group: 'unknown', note: '账户快照无法读取，今天的完成状态未知' };
+      if (!c.enabled) return c.manual_done_today
+        ? { group: 'marked', note: '你已标记今日完成，未经平台核验' }
+        : { group: 'action', note: '去站点签到，然后自行标记完成' };
+      const r = RESULTS[i], last = lastOutcome(c, i), s = STATE.schedule || {};
+      if (c.checked_in_today || (r && ['signed', 'skipped'].includes(r.status)))
+        return { group: 'done', note: '今日已收到平台签到回执' };
+      if (r && ['queued', 'running'].includes(r.status))
+        return { group: 'running', note: r.status === 'queued' ? '本轮排队中' : '正在等待该账户的回执' };
+      const group = ['unconfirmed', 'running', 'retry', 'scheduled', 'action', 'unknown'].includes(s.dispatch) ? s.dispatch : 'unknown';
+      const failed = (r && r.status === 'failed') || last.failedToday;
+      const reason = failed ? (r && r.message || last.message || '未返回原因') : '';
+      return { group, failed, note: [failed ? '最近失败：' + reason : '', s.dispatch_note || '调度状态未知，请刷新或查看运行记录'].filter(Boolean).join(' · ') };
+    }
+    function renderTodayQueue(rows) {
+      const panel = $('checkinQueue');
+      panel.hidden = !todayFilter || !rows.length;
+      if (panel.hidden) { $('queueRows').innerHTML = ''; return; }
+      $('queueTitle').textContent = TODAY_FILTERS[todayFilter];
+      const at = (STATE.schedule.clock || {}).now || checkinDay();
+      $('queueAsOf').textContent = at ? '截至服务器时间 ' + at : '服务器时刻尚未确认';
+      const shown = rows.filter(r => todayFilter === 'done' ? r.group === 'done'
+        : todayFilter === 'manual' ? !r.c.enabled : !['done', 'marked'].includes(r.group));
+      $('queueRows').innerHTML = Object.entries(TODAY_GROUPS).map(([group, label]) => {
+        const list = shown.filter(r => r.group === group);
+        if (!list.length) return '';
+        return '<div class="ckq-group"><strong>' + label + ' · ' + list.length + '</strong><ul>' + list.map(({c, i, note}) =>
+          '<li><div><b>' + escapeHtml(c.name) + '</b> <small>' + escapeHtml(siteHost(c.base_url)) + ' · ' + escapeHtml(c.user_id) + '</small><p>' + escapeHtml(note) +
+          '</p></div><button type="button" class="btn ghost sm" data-queue-account="' + i + '" data-key="' + escapeHtml(c.key) + '">查看账户</button></li>').join('') + '</ul></div>';
+      }).join('') || '<p class="note">这个列表里没有账户。</p>';
+    }
     function renderOverview() {
       const el = $('overview');
-      if (!STATE.configs.length) { el.style.display = 'none'; return; }
-      let walletSum = 0, walletKnown = 0, signed = 0, enabled = 0, disabled = 0, failed = 0;
-      STATE.configs.forEach((c, i) => {
-        if (c.enabled) enabled++; else disabled++;
+      const rows = STATE.configs.map((c, i) => ({ c, i, ...checkinTodayRow(c, i) }));
+      renderTodayQueue(rows);
+      if (!rows.length) { todayFilter = ''; el.style.display = 'none'; return; }
+      let walletSum = 0, walletKnown = 0;
+      rows.forEach(({i}) => {
         const w = displayMetrics(i).wallet_balance;
         if (w != null && w !== '' && w !== '-') { walletSum += parseNum(w); walletKnown++; }
-        const r = RESULTS[i];
-        const signedNow = r && (r.status === 'signed' || r.status === 'skipped');
-        // 已签判定：本次会话结果优先，否则采用后端持久化的「今日已签」，使刷新/重启后待签到仍准确。
-        if (c.enabled && (signedNow || c.checked_in_today)) signed++;
-        else if (c.enabled && lastOutcome(c, i).failedToday) failed++;
       });
-      const pending = Math.max(0, enabled - signed);
+      const signed = rows.filter(r => r.group === 'done').length;
+      const manual = rows.filter(r => !r.c.enabled).length;
+      const pending = rows.filter(r => !['done', 'marked'].includes(r.group)).length;
+      const failed = rows.filter(r => r.failed).length;
       const s = STATE.schedule || {};
-      const item = (num, label, tone) =>
-        `<div class="ov-item${tone ? ' ' + tone : ''}"><span class="ov-num">${escapeHtml(String(num))}</span><span class="ov-label">${escapeHtml(label)}</span></div>`;
+      const item = (num, label, filter, tone) => {
+        const value = '<span class="ov-num">' + escapeHtml(num) + '</span><span class="ov-label">' + escapeHtml(label) + '</span>';
+        return filter ? '<button type="button" class="ov-item ov-go' + (tone ? ' bad' : '') + '" data-ov-filter="' + filter +
+          '" aria-controls="checkinQueue" aria-expanded="' + (todayFilter === filter) + '">' + value + '</button>' : '<div class="ov-item">' + value + '</div>';
+      };
       el.innerHTML = [
-        item(`${signed}/${enabled}`, '今日已签'),
-        item(pending, failed ? `待签 · 其中 ${failed} 个失败` : '待签到', failed ? 'bad' : ''),
-        disabled ? item(disabled, '手动签到') : '',
-        // 一个账户都还没取到过余额时显示「—」，别让人以为余额真的是 0。
+        item(signed + '/' + (rows.length - manual), '今日已签', 'done'),
+        item(pending, failed ? '今日待处理 · ' + failed + ' 个失败' : '今日待处理', 'pending', failed),
+        manual ? item(manual, '手动签到', 'manual') : '',
         item(walletKnown ? fmtNum(walletSum) : '—', '余额合计'),
-        // 定时签到的开关在系统设置里：这一项直接做成入口，看到「未开启」点一下就到开关跟前。
         `<button type="button" class="ov-item ov-go" data-ov-sched title="到系统设置${s.enabled ? '修改' : '开启'}每日定时签到"><span class="ov-num">${escapeHtml(s.enabled ? (s.time || '--:--') : '未开启')}</span><span class="ov-label">每日定时 ›</span></button>`,
       ].join('');
       el.style.display = 'flex';
     }
+    function setTodayFilter(filter) {
+      todayFilter = TODAY_FILTERS[filter] && filter !== todayFilter ? filter : '';
+      renderOverview();
+      if (todayFilter) {
+        $('queueTitle').focus({preventScroll: true});
+        refreshCheckinQueue();
+      } else document.querySelector('[data-ov-filter="' + filter + '"]')?.focus();
+    }
+    let queueRefreshBusy = false;
+    async function refreshCheckinQueue() {
+      if (queueRefreshBusy) return;
+      queueRefreshBusy = true;
+      try {
+        if (!await loadConfigs({quiet: true}) && !$('queueAsOf').textContent.includes('刷新失败')) $('queueAsOf').textContent += '（刷新失败，仍为上次快照）';
+      } finally { queueRefreshBusy = false; }
+    }
     $('overview').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-ov-filter]');
+      if (btn) { setTodayFilter(btn.dataset.ovFilter); return; }
       if (!e.target.closest('[data-ov-sched]')) return;
       switchView('settings');
       requestAnimationFrame(() => { const t = $('schedEnabled'); t.focus({ preventScroll: true }); t.closest('.panel').scrollIntoView({ block: 'center' }); });
+    });
+    $('queueClose').addEventListener('click', () => setTodayFilter(todayFilter));
+    $('queueRefresh').addEventListener('click', refreshCheckinQueue);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && todayFilter && currentViewName() === 'checkin') refreshCheckinQueue();
+    });
+    $('queueRows').addEventListener('click', e => {
+      const btn = e.target.closest('[data-queue-account]');
+      if (!btn) return;
+      const i = Number(btn.dataset.queueAccount), c = STATE.configs[i];
+      if (!c || c.key !== btn.dataset.key) { refreshCheckinQueue(); return; }
+      const card = $(c.enabled ? 'cards' : 'disabledCards').querySelector('[data-idx="' + i + '"]');
+      if (card) { card.tabIndex = -1; card.focus({preventScroll: true}); card.scrollIntoView({block: 'center'}); }
     });
 
     // 最近一次签到（服务端持久化）：刷新页面、定时签到之后也能看到「失败 + 原因」。
     function lastOutcome(c, i) {
       const m = (c && c.metrics) || {};
       const at = m.last_run_at || '';
-      const today = localDateKey(new Date());
+      const today = checkinDay();
       return {
         status: m.last_status || '', message: m.last_message || '', at,
-        today: at.slice(0, 10) === today,
-        failedToday: m.last_status === 'failed' && at.slice(0, 10) === today && !(c && c.checked_in_today),
+        today: !!today && at.slice(0, 10) === today,
+        failedToday: !!today && m.last_status === 'failed' && at.slice(0, 10) === today && !(c && c.checked_in_today),
       };
     }
     // 余额走势：每天一个点（服务端留 90 天）。至少两天才画；按最近 14 天估日均消耗和「还能用多少天」。
@@ -1854,7 +1935,7 @@
       if (days < 1) return '照这个速度不到 1 天用完';
       return days > 365 ? '约还能用一年以上' : `约还能用 ${Math.floor(days)} 天`;
     }
-    // opts.resets：这个站点的额度会按「刷新 / 重置时间」回满，每天记的只是某一刻的余量——不估日均和还能用几天，只画线。
+    // opts.resets：这个金额字段已明确关联到自己的「刷新 / 重置时间」回满，每天记的只是某一刻的余量——不估日均和还能用几天，只画线。
     function trendPoints(points) {
       return (points || [])
         .filter(p => Array.isArray(p) && p.length === 2 && /^\d{4}-\d{2}-\d{2}$/.test(p[0]) && /\d/.test(String(p[1])))
@@ -1996,10 +2077,38 @@
         </div>
         <div class="card-actions">
           ${goBtn}
+          <button type="button" class="btn sm ghost" ${c.snapshot_unknown ? 'disabled' : ''} data-manual-done="${i}" data-key="${escapeHtml(c.key)}" data-day="${escapeHtml(checkinDay())}" data-done="${!c.manual_done_today}" title="仅自己记录，不向站点发请求、不计入签到奖励">${c.snapshot_unknown ? '标记状态未知' : c.manual_done_today ? '人工已完成 · 撤销' : '标记今日已完成'}</button>
           <button class="btn sm ghost" onclick="testOne(${i})">测试</button>
         </div>
       </div>`;
     }
+
+    async function markManualDone(btn) {
+      if (!guardAdmin() || btn.disabled) return;
+      const i = Number(btn.dataset.manualDone), c = STATE.configs[i];
+      if (!c || c.enabled || !c.key || c.key !== btn.dataset.key) { await loadConfigs({quiet: true}); return; }
+      const done = btn.dataset.done === 'true', day = btn.dataset.day;
+      btn.disabled = true;
+      try {
+        const resp = await fetch('/api/configs/' + i + '/manual-done' + expectQ(c), {
+          method: 'PUT', headers: adminHeaders(), body: JSON.stringify({ day, done }),
+        });
+        const data = await resp.json();
+        if (staleReload(resp, data)) return;
+        if (!data.ok) { toast(data.error || '人工标记未保存', 'err'); return; }
+        manualMarkRevision++;
+        if (STATE.configs[i]?.key === c.key && !STATE.configs[i].enabled && data.day === checkinDay()) {
+          STATE.configs[i].manual_done_today = data.done;
+          renderCheckinCards();
+        }
+        toast(done ? '已记录人工完成，不计入平台签到' : '已撤销人工完成标记', 'ok');
+      } catch (_) { toast('无法确认人工标记是否保存，请刷新状态', 'err'); }
+      finally { btn.disabled = false; }
+    }
+    $('disabledCards').addEventListener('click', e => {
+      const btn = e.target.closest('[data-manual-done]');
+      if (btn) markManualDone(btn);
+    });
 
     function emptyStateHtml(opts) {
       const actions = (opts.actions || []).map(a => `<button class="btn ${a.ghost ? 'ghost ' : ''}sm" onclick="${a.onclick}">${escapeHtml(a.label)}</button>`).join('');
@@ -2074,8 +2183,8 @@
       (job.items || []).forEach((it, i) => {
         const c = STATE.configs[i];
         if (!c || c.key !== it.key) return;   // 期间账户增删过：对不上号的不认
-        if (it.state === 'done' && it.result) RESULTS[i] = it.result;
-        else if (job.running) RESULTS[i] = { name: it.name, status: it.state, status_label: it.state === 'running' ? '签到中' : '排队中', color: 'cyan', message: '' };
+        if (it.state === 'done' && it.result && job.started_at?.slice(0, 10) === checkinDay()) RESULTS[i] = it.result;
+        else if (job.running && it.state !== 'done') RESULTS[i] = { name: it.name, status: it.state, status_label: it.state === 'running' ? '签到中' : '排队中', color: 'cyan', message: '' };
         else if (RESULTS[i] && (RESULTS[i].status === 'running' || RESULTS[i].status === 'queued')) RESULTS[i] = undefined;
       });
       renderCheckinCards();
@@ -2147,12 +2256,14 @@
     async function checkinOne(idx) {
       if (!guardAdmin()) return;
       try {
+        const key = STATE.configs[idx].key;
         const resp = await fetch('/api/checkin/' + idx + expectQ(STATE.configs[idx]), { method: 'POST', headers: adminHeaders() });
         const data = await resp.json();
         if (staleReload(resp, data)) return;
         if (!data.ok) { toast(data.error || '失败', 'err'); return; }
-        RESULTS[idx] = data.result;
+        if (key && STATE.configs[idx]?.key === key && data.time?.slice(0, 10) === checkinDay()) RESULTS[idx] = data.result;
         renderCheckinCards();
+        loadConfigs({quiet: true});
         toast(data.result.name + '：' + data.result.status_label, 'ok');
       } catch (e) { toast('网络错误：' + e.message, 'err'); }
     }
@@ -2179,6 +2290,7 @@
     // ===== 配置管理 =====
     // quiet：后台悄悄对数据（见「回到页面时对一下数据」）。失败了不弹提示、不跳页，屏幕上原来的内容照旧。
     async function loadConfigs(opts) {
+      const markAtStart = manualMarkRevision;
       const quiet = !!(opts && opts.quiet);
       try {
         // 第一次加载：<head> 里已经把请求发出去了（见那里的说明），直接接手；只用一次，之后每次都是新请求。
@@ -2198,6 +2310,8 @@
           loadBackups();
           return;
         }
+        // 读取期间另一个人工标记已保存，不能把保存前拍下的旧状态盖回屏幕。
+        if (manualMarkRevision !== markAtStart) return loadConfigs(opts);
         STATE = data;
         STATE.link_groups = Array.isArray(STATE.link_groups) ? STATE.link_groups : [];
         STATE_LOADED = true;
@@ -2213,8 +2327,8 @@
         } else {
             PRIVATE_PROMPTED = false;
         }
-        // 配置数量变化（增删/导入）会打乱结果索引对齐，重置本次结果。
-        if (RESULTS.length !== STATE.configs.length) RESULTS = [];
+        // 这次拿到的是最新按稳定键读取的快照；不让旧页的失败、昨天的成功或旧下标盖住它。
+        RESULTS = [];
         syncAdminViews();
         renderConfigs();
         renderLibrary();
@@ -2268,6 +2382,12 @@
       // 每一条待办上的「让 AI 拆解」同理（见 todoItemHtml）——那颗按钮会占掉一行 34px，
       // 手机上足以把文字挤成两行、连带改变拖拽排序的落点，不能白占。
       $('todoVaultSync').hidden = !vaultAvailable();
+      if (linkEdit.share && $('linkModal').classList.contains('show')) {
+        if (!entryAuthorized()) $('linkModal').classList.remove('show');
+        showShareActions(entryAuthorized());
+      }
+      if (ASK.destination && $('askModal').classList.contains('show') &&
+          (!entryAuthorized() || !(ASK.destination === 'chat' ? chatAvailable() : vaultAvailable()))) closeAsk();
       if (!chatAvailable()) closeChat();   // 锁定 / 会话过期：框里的页面一并卸掉
       const vaultTab = document.querySelector('.tab[data-view="vault"]');
       if (vaultTab) vaultTab.hidden = !vaultEmbedAvailable();
@@ -3158,7 +3278,7 @@
     //   - 「发送到 AI 聊天」→ 后端签票时把问题一起编进地址，落地就自动提问（见 /api/chat/ticket）；
     //   - 「存入笔记」→ 追加到 WebObsidian 收件箱里今天那篇（路径后端说了算，这里递不了路径）。
     // 为什么先弹框再发：搜索框里那半句话、一条待办、一整篇便签，原样丢给模型往往不是想问的问题。
-    const ASK = { source: '', busy: false, version: 0 };
+    const ASK = { source: '', destination: '', busy: false, version: 0 };
     const ASK_MAX = 4000;   // 与后端 CHAT_PROMPT_MAX / VAULT_CAPTURE_MAX 一致
 
     function vaultAvailable() { return !!(STATE.vault && STATE.vault.url) && canEdit(); }
@@ -3170,18 +3290,19 @@
       const n = $('askText').value.length;
       $('askCount').textContent = n ? `${n} / ${ASK_MAX} 字` : '';
     }
-    function openAsk(text, source, title) {
+    function openAsk(text, source, title, destination = '') {
       if (!guardAdmin()) return;
       if (!askAvailable()) { toast('这台部署还没有接 AI 聊天或笔记服务', 'err'); return; }
       ASK.version++;
       ASK.source = source || '';
+      ASK.destination = destination;
       $('askSend').textContent = '发送到 AI 聊天';
       $('askTitle').textContent = title || '发送到 AI 聊天';
       $('askText').value = String(text == null ? '' : text).slice(0, ASK_MAX);
       $('askHint').textContent = '';
-      $('askSend').hidden = !chatAvailable();
-      $('askVault').hidden = !vaultAvailable();
-      $('askSub').textContent = chatAvailable()
+      $('askSend').hidden = destination === 'vault' || !chatAvailable();
+      $('askVault').hidden = destination === 'chat' || !vaultAvailable();
+      $('askSub').textContent = !$('askSend').hidden
         ? '改好再发。发送后会切到「AI 聊天」标签页并自动提问。'
         : `改好再存。会追加到笔记的「${vaultInbox()}」里。`;
       $('askModal').classList.add('show');
@@ -3193,7 +3314,7 @@
     function closeAsk() { ASK.version++; $('askModal').classList.remove('show'); }
 
     async function askSend() {
-      if (ASK.busy) return;
+      if (ASK.busy || ASK.destination === 'vault' || (ASK.destination && (!entryAuthorized() || !$('askModal').classList.contains('show')))) return;
       const text = $('askText').value.trim();
       if (!text) { $('askHint').textContent = '先写点什么。'; return; }
       if (!chatAvailable()) { $('askHint').textContent = '这台部署没有接 AI 聊天。'; return; }
@@ -3229,9 +3350,10 @@
     async function askToVault() {
       const text = $('askText').value.trim();
       if (!text) { $('askHint').textContent = '先写点什么。'; return; }
-      if (!vaultAvailable() || ASK.busy) return;
+      if (!vaultAvailable() || ASK.busy || ASK.destination === 'chat' || (ASK.destination && (!entryAuthorized() || !$('askModal').classList.contains('show')))) return;
       if (!CAPTURE.key || CAPTURE.text !== text || CAPTURE.source !== ASK.source) Object.assign(CAPTURE, { key: captureKey(), text, source: ASK.source });
       ASK.busy = true;
+      const version = ASK.version;
       $('askVault').disabled = true;
       $('askHint').textContent = '正在写入笔记…';
       let data;
@@ -3247,8 +3369,9 @@
       clearTimeout(timer);
       ASK.busy = false;
       $('askVault').disabled = false;
+      if (data && data.ok) CAPTURE.key = '';
+      if (version !== ASK.version || (ASK.destination && !$('askModal').classList.contains('show'))) return;
       if (data && data.ok) {
-        CAPTURE.key = '';
         closeAsk();
         const said = data.deduped ? `之前那次已经存进「${data.path}」，这次没有重复写入` : `已存入「${data.path}」`;
         if (vaultEmbedAvailable()) toastAction(said, '查看', () => openVaultNote(data.path), 6000);
@@ -3274,14 +3397,18 @@
       openAsk('帮我把这件事拆成可执行的几步，并指出最先该做哪一步：\n\n' + item.text, 'todo', '让 AI 拆解');
     }
 
+    function submitAsk() {
+      // 专属笔记预览里快捷键和按钮必须走同一个去向，不能意外向 Halo 发问。
+      return ASK.destination === 'vault' ? askToVault() : askSend();
+    }
     $('askCancel').addEventListener('click', closeAsk);
     $('askVault').addEventListener('click', askToVault);
     $('askText').addEventListener('input', renderAskCount);
     $('askText').addEventListener('keydown', (e) => {
       // Ctrl / ⌘ + Enter 直接发：多行输入框里单独的 Enter 要留给换行。
-      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); askSend(); }
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submitAsk(); }
     });
-    $('askForm').addEventListener('submit', (e) => { e.preventDefault(); askSend(); });
+    $('askForm').addEventListener('submit', (e) => { e.preventDefault(); submitAsk(); });
 
     // ===== 待办 → 笔记的单向镜像 =====
     // 本站是真相源：每次整篇覆盖「<收件箱>/待办.md」。不做双向同步——
@@ -3945,14 +4072,12 @@
     // 图标：不带卡片底板，只有大图标和名字；域名放进 title，不占版面。
     function homeTileHtml(o) {
       const host = siteHost(o.url) || '未设置域名';
-      return `<div class="home-tile tone-${escapeHtml(o.tone)}" style="--hue:${hueOf(host)}"${tileArrangeAttrs(o)}${o.attrs || ''}>
-        <a class="tile-link" ${tileHrefAttrs(o)}>
-          ${siteAvatarHtml(o.name, o.url, 'tile-avatar', o.emoji, o.customIcon)}
-          <span class="tile-title">${escapeHtml(o.name)}</span>
-          ${o.metric || ''}
-        </a>
-        ${tileExtrasHtml(o)}
-      </div>`;
+      const face = `${siteAvatarHtml(o.name, o.url, 'tile-avatar', o.emoji, o.customIcon)}
+          <span class="tile-title">${escapeHtml(o.name)}</span>${o.metric || ''}`;
+      const inner = o.groupMenu
+        ? `<details class="action-menu group-tile-menu"><summary class="tile-link" aria-label="${escapeHtml(o.name)} 的整理菜单">${face}</summary><div class="menu-popover">${o.menu}</div></details>`
+        : `<a class="tile-link" ${tileHrefAttrs(o)}>${face}</a>${tileExtrasHtml(o)}`;
+      return `<div class="home-tile tone-${escapeHtml(o.tone)}" style="--hue:${hueOf(host)}"${tileArrangeAttrs(o)}${o.attrs || ''}>${inner}</div>`;
     }
     function homeLinkMenuHtml(l, g) {
       const gid = escapeHtml(g.id), lid = escapeHtml(l.id);
@@ -3966,7 +4091,7 @@
       return homeTileHtml({ name: l.name, url: l.url, emoji: l.icon, customIcon: linkIconSrc(l), tone: g.color, arrangeId: l.id, menu: homeLinkMenuHtml(l, g) });
     }
     function homeSiteMenuHtml(b, i) {
-      const resetting = canEdit() && enabledFields(b).find(f => (f.type || 'amount') === 'time' && ['soon', 'expired'].includes(fieldAlert(f)) && RESET_LABEL_RE.test(String(f.label || '')));
+      const resetting = canEdit() && enabledFields(b).find(f => (f.type || 'amount') === 'time' && ['soon', 'expired'].includes(fieldAlert(f)) && maybeLegacyReset(f));
       return `${enabledFields(b).length ? `<button onclick="refreshBmBalance(${i})">刷新数据</button>` : ''}
          ${resetting ? `<button data-fix-field="${escapeHtml(resetting.id || '')}" onclick="fixBmField(${i}, this.dataset.fixField, 'quiet')">「${escapeHtml(resetting.label)}」不再提醒…</button>` : ''}
          <button onclick="editBm(${i})">编辑</button>
@@ -4233,12 +4358,11 @@
     // 首页上的预警只是个入口：看板里有站点取数失败 / 到期，就在这里提一句，点了去看板处理。
     function renderHomeNotice() {
       const strip = $('homeNotice');
-      const counts = { error: 0, expired: 0, low: 0, soon: 0 };
-      for (const b of STATE.bookmarks || []) { const k = bookmarkAlert(b); if (k) counts[k]++; }
-      const kinds = Object.keys(counts).filter(k => counts[k]);
+      const { counts, total } = monitorAlertSummary(STATE.bookmarks || []);
+      const kinds = ALERT_ORDER.filter(k => counts[k]);
       strip.hidden = !kinds.length;
-      strip.innerHTML = kinds.map(k => `<button type="button" class="alert-chip ${ALERT_META[k].cls}" data-home-alert="${k}" title="到站点看板查看">${icon(ALERT_META[k].icon)}${counts[k]} 个${ALERT_META[k].label}</button>`).join('');
-      window.HaloMotion?.telemetry({ alerts: kinds.reduce((n, k) => n + counts[k], 0) });   // 星核反应堆的读数
+      strip.innerHTML = alertTotalHtml(total) + kinds.map(k => `<button type="button" class="alert-chip ${ALERT_META[k].cls}" data-home-alert="${k}" title="到站点看板查看">${icon(ALERT_META[k].icon)}${counts[k]} 个${ALERT_META[k].label}</button>`).join('');
+      window.HaloMotion?.telemetry({ alerts: total });   // 星核反应堆的读数
     }
     $('homeNotice').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-home-alert]');
@@ -5837,22 +5961,25 @@
       btn.title = pending ? '正在添加这条待办' : '添加待办';
       btn.setAttribute('aria-label', btn.title);
     }
+    async function addTodoText(text, createId) {
+      if (pendingTodoAdds.has(text)) return false;
+      pendingTodoAdds.add(text);
+      syncTodoAdd();
+      try {
+        return await todoRun(() => todoApi('/api/todos', 'POST', createId ? { text, create_id: createId } : { text }));
+      } finally {
+        pendingTodoAdds.delete(text);
+        syncTodoAdd();
+      }
+    }
     $('todoInput').addEventListener('input', () => { todoDraftRevision++; syncTodoAdd(); });
     $('todoForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const input = $('todoInput'), text = todoDraftText(), revision = todoDraftRevision;
       if (!text) { input.focus(); return; }
-      if (pendingTodoAdds.has(text)) return;
       input.focus();
-      pendingTodoAdds.add(text);
-      syncTodoAdd();
-      try {
-        const ok = await todoRun(() => todoApi('/api/todos', 'POST', { text }));
-        if (ok && revision === todoDraftRevision && todoDraftText() === text) input.value = '';
-      } finally {
-        pendingTodoAdds.delete(text);
-        syncTodoAdd();
-      }
+      const ok = await addTodoText(text);
+      if (ok && revision === todoDraftRevision && todoDraftText() === text) input.value = '';
     });
     // 「清除已完成」原地二次确认（和字段编辑器的删除一个路数）：第一下只把按钮变成「确认清除 N 条？」，
     // 3 秒内再点才真删；超时、失焦、按 Esc 都还原。不用原生 confirm——它会把整页卡住，样子也和别处脱节。
@@ -6326,8 +6453,10 @@
         // 从首页搜索框按过来：带上已经打的字，并收起首页下拉（不然面板底下还挂着一份同样的结果）。
         const from = document.activeElement;
         const preset = from === $('bmSearch') || from === $('homeSearch') ? from.value : '';
+        const todoDraft = from === $('homeSearch') && searchTodoDrafts.get(from);
         if (from === $('homeSearch')) clearHomeSearch();
         openOmni(preset);
+        if (todoDraft) searchTodoDrafts.set($('omniInput'), todoDraft);
         return;
       }
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(tag || '');
@@ -6378,6 +6507,10 @@
       const nav = document.querySelector('.sidebar');
       const navTop = nav && getComputedStyle(nav).position === 'fixed' ? nav.getBoundingClientRect().top : window.innerHeight;
       const limit = Math.min(window.innerHeight, navTop) - gap / 2;
+      if (menu.classList.contains('group-tile-menu')) {
+        const left = Math.max(gap, Math.min(rect.left + (rect.width - pop.offsetWidth) / 2, document.documentElement.clientWidth - pop.offsetWidth - gap));
+        pop.style.left = (left - rect.left) + 'px';
+      }
       const above = rect.top - gap;
       const below = limit - rect.bottom - gap / 2;
       // 页头里的菜单（如手机分组页的「···」）默认向下长：向上会盖住顶上的分组标签条。
@@ -6404,6 +6537,7 @@
 
     // ===== 站点看板（多接口字段：金额 / 时间 / 原值） =====
     const FIELD_TYPE_LABELS = { amount: '金额', time: '时间', raw: '原值' };
+    const TIME_KIND_LABELS = { expiry: '到期 / 续费', quota_reset: '额度重置', ordinary: '普通日期' };
     const TS_UNIT_LABELS = { auto: '自动识别（秒 / 毫秒）', s: '秒', ms: '毫秒' };
     const LEGACY_FIELD_ID = 'balance';   // 由旧的单一余额配置迁移而来的字段 id
     const CARD_FIELD_LIMIT = 4;          // 卡片默认展示的字段数，超出折叠
@@ -6478,13 +6612,15 @@
       const limit = r.enabled ? 2 * (Number(r.interval_minutes) || 60) * 60000 : 2 * 86400000;
       return Date.now() - at > limit;
     }
-    const RESET_LABEL_RE = /刷新|重置|恢复|周期|下次|reset|refresh|renew|next/i;
+    // Names are only hints for an optional edit, never evidence of an amount/date relationship.
+    const RESET_LABEL_RE = /刷新|重置|reset|refresh/i;
+    function maybeLegacyReset(f) { return !f.time_kind && RESET_LABEL_RE.test(String(f.label || '')); }
     // 金额统一成首页小组件那样：千分位、最多两位小数；完整原值放在悬停提示里。
     function amountText(v) {
       const text = String(v == null ? '' : v).trim();
       return /^-?[\d,]*\.?\d+$/.test(text) ? fmtNum(parseNum(text)) : text;
     }
-    function fieldItemHtml(f, primary, bi, resets) {
+    function fieldItemHtml(f, primary, bi) {
       const type = f.type || 'amount';
       const old = !f.error && f.value != null && f.value !== '' && fieldOld(f);
       let head = f.updated_at ? `<span class="field-time${old ? ' is-old' : ''}" title="上次更新 ${escapeHtml(f.updated_at)}${old ? ' · 已经很久没更新，数值可能过时' : ''}">${old ? `较旧 · ${agoSpan(f.updated_at)}` : agoSpan(f.updated_at)}</span>` : '';
@@ -6507,16 +6643,16 @@
         const rel = relativeTime(f.raw, timeFieldQuiet(f));
         // 看名字像「重置 / 刷新时间」又还按到期在提醒的：给一个直达入口，把「提前几天提醒」设成 0。
         const alertKind = fieldAlert(f);
-        if (bi != null && canEdit() && (alertKind === 'soon' || alertKind === 'expired') && RESET_LABEL_RE.test(String(f.label || ''))) {
+        if (bi != null && canEdit() && (alertKind === 'soon' || alertKind === 'expired') && maybeLegacyReset(f)) {
           extra = `<div class="field-fix"><span>这是会反复到来的重置时间？</span><button type="button" class="btn ghost sm" data-fix-field="${escapeHtml(f.id || '')}" onclick="fixBmField(${Number(bi)}, this.dataset.fixField, 'quiet')" title="打开编辑，把「提前几天提醒」填成 0：只显示倒计时，不再算快到期">不再提醒…</button></div>`;
         }
         value = `<span title="${escapeHtml(f.value)}">${escapeHtml(expiryDateText(f.raw, f.value))}</span>`;
         valueCls = rel.cls;
-        if (rel.text) head = `<span class="field-badge ${rel.cls}" title="上次更新 ${escapeHtml(f.updated_at || '')}">${escapeHtml(rel.text)}</span>`;
+        if (rel.text) head = `<span class="field-badge ${rel.cls}" title="上次更新 ${escapeHtml(f.updated_at || '')}">${escapeHtml((f.time_kind === 'quota_reset' ? '额度重置 · ' : '') + rel.text)}</span>`;
       } else if (type === 'amount') {
         value = `<span title="${escapeHtml(f.value)}">${escapeHtml(amountText(f.value))}</span>` + (f.unit ? `<span class="field-unit">${escapeHtml(f.unit)}</span>` : '');
         // 每天一个点（服务端记在 field_history.json），满两天才画；主字段给整条走势，其它字段只写一句日均。
-        extra += trendHtml(f.daily, !primary, { resets }) || '';   // 不满两天的记录没有走势（返回 null，别把「null」印到卡片上）
+        extra += trendHtml(f.daily, !primary, { resets: !!f.reset_field_id }) || '';   // 不满两天的记录没有走势（返回 null，别把「null」印到卡片上）
         if (fieldAlert(f) === 'low') { valueCls = 'is-soon'; head = `<span class="field-badge is-soon" title="低于提醒阈值 ${escapeHtml(String(f.warn_below))}">余额偏低</span>`; }
       } else {
         value = `<span title="${escapeHtml(f.value)}">${escapeHtml(f.value)}</span>`;
@@ -6527,18 +6663,18 @@
           </div>`;
     }
     // 卡片字段区：仅展示启用字段；首个为主字段（通栏大字），其余双列；超过上限折叠为「+N 项」。
-    function fieldsBlockHtml(b, bi) {
-      const fields = enabledFields(b);
+    function fieldsBlockHtml(b, bi, alertFilter) {
+      const fields = matchingAlertFields(b, alertFilter);
       // 没配字段的站点只是个书签：一行说明 + 直接「添加」，不再撑着一整块空卡片。
       if (!fields.length) {
         const hint = (b.fields || []).length ? '字段都停用了' : '还没配监控字段';
         const add = bi != null && canEdit() ? `<button type="button" class="btn ghost sm" onclick="addBmField(${Number(bi)})">＋ 添加余额 / 到期字段</button>` : '';
         return `<div class="bm-fields-block is-empty"><span class="fields-empty-text">${hint}</span>${add}</div>`;
       }
-      const head = fields.slice(0, CARD_FIELD_LIMIT), rest = fields.slice(CARD_FIELD_LIMIT);
-      const resets = fields.some(f => (f.type || 'amount') === 'time' && RESET_LABEL_RE.test(String(f.label || '')));
-      let html = head.map((f, k) => fieldItemHtml(f, k === 0, bi, resets)).join('');
-      if (rest.length) html += `<details class="fields-more"><summary>+${rest.length} 项 ▾</summary><div class="fields-more-grid">${rest.map(f => fieldItemHtml(f, false, bi, resets)).join('')}</div></details>`;
+      // In a filtered view even the fifth failing field is immediately actionable.
+      const head = alertFilter ? fields : fields.slice(0, CARD_FIELD_LIMIT), rest = fields.slice(head.length);
+      let html = head.map((f, k) => fieldItemHtml(f, k === 0, bi)).join('');
+      if (rest.length) html += `<details class="fields-more"><summary>+${rest.length} 项 ▾</summary><div class="fields-more-grid">${rest.map(f => fieldItemHtml(f, false, bi)).join('')}</div></details>`;
       return `<div class="bm-fields-block">${html}</div>`;
     }
 
@@ -6546,15 +6682,25 @@
     // 看板的价值在于「有事要管的时候能一眼看见」，而不是让人逐张卡片找红字。
     // 四类需要处理的状态：取数失败、已过期、余额低于设定值、即将到期（默认 7 天内，字段可自设提前几天）。
     const SOON_DAYS = 7;
-    let bmAlertFilter = '';   // '' | 'error' | 'expired' | 'soon'
+    let bmAlertFilter = '';   // '' | 'error' | 'expired' | 'low' | 'soon'
+    const ALERT_ORDER = ['error', 'expired', 'low', 'soon'];
+    function alertNumber(value, unit) {
+      // No value, placeholders or malformed numbers are not zero. Support grouped thousands.
+      if (typeof value !== 'number' && typeof value !== 'string') return null;
+      let t = String(value).trim();
+      if (unit && t.endsWith(unit)) t = t.slice(0, -unit.length).trim();
+      t = t.replace(/^(?:[$€£¥￥]|USD|EUR|CNY|RMB|JPY)\s*/i, '').replace(/\s*(?:USD|EUR|CNY|RMB|JPY|元|[$€£¥￥])$/i, '').trim();
+      if (!/^[+-]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(t)) return null;
+      const n = Number(t.replace(/,/g, ''));
+      return Number.isFinite(n) ? n : null;
+    }
 
     function fieldAlert(f) {
       if (f.error) return fieldSnoozed(f) ? '' : 'error';
       const type = f.type || 'amount';
       if (type === 'amount') {
-        if (f.warn_below == null || f.warn_below === '' || f.value == null || f.value === '') return '';
-        const n = Number(String(f.value).replace(/[^\d.-]/g, ''));
-        return isFinite(n) && String(f.value).trim() !== '' && n < Number(f.warn_below) ? 'low' : '';
+        const n = alertNumber(f.value, f.unit), threshold = alertNumber(f.warn_below);
+        return n !== null && threshold !== null && n < threshold ? 'low' : '';
       }
       if (type !== 'time' || timeFieldQuiet(f)) return '';
       const t = Number(f.raw);
@@ -6568,12 +6714,26 @@
     // 取数失败「先不管」：snooze_until 之前照样显示失败，只是不算预警（首页提醒条、看板预警标签都不数它）。
     function fieldSnoozed(f) { return !!f && Number(f.snooze_until) > Date.now() / 1000; }
     // 「提前几天提醒」填 0 = 不提醒：这个时间只是倒计时（额度重置、下次刷新），不是到期日。
-    function timeFieldQuiet(f) { return (f.type || 'amount') === 'time' && f.warn_days !== '' && f.warn_days != null && Number(f.warn_days) === 0; }
-    // 一个站点归到哪一类：按严重程度取最高的那类（失败 > 已过期 > 余额偏低 > 即将到期）。
-    function bookmarkAlert(b) {
-      const kinds = enabledFields(b).map(fieldAlert);
-      for (const kind of ['error', 'expired', 'low', 'soon']) if (kinds.includes(kind)) return kind;
-      return '';
+    function timeFieldQuiet(f) {
+      return f.type === 'time' && (f.time_kind === 'quota_reset' || f.time_kind === 'ordinary' ||
+        (f.warn_days !== '' && f.warn_days != null && Number(f.warn_days) === 0));
+    }
+    function matchingAlertFields(b, kind) { return enabledFields(b).filter(f => !kind || fieldAlert(f) === kind); }
+    function bookmarkAlerts(b) {
+      const kinds = new Set(enabledFields(b).map(fieldAlert));
+      return ALERT_ORDER.filter(k => kinds.has(k));
+    }
+    // Only the main badge takes the highest severity; a site can belong to several filters.
+    function bookmarkAlert(b) { return bookmarkAlerts(b)[0] || ''; }
+    function monitorAlertSummary(bookmarks) {
+      const counts = Object.fromEntries(ALERT_ORDER.map(k => [k, 0]));
+      let total = 0;
+      for (const b of bookmarks) {
+        const kinds = bookmarkAlerts(b);
+        if (kinds.length) total++;
+        for (const k of kinds) counts[k]++;
+      }
+      return { counts, total };
     }
 
     const ALERT_META = {
@@ -6582,12 +6742,15 @@
       low: { icon: 'wallet', label: '余额偏低', cls: 'is-soon' },
       soon: { icon: 'hourglass', label: '快到期', cls: 'is-soon' },
     };
-    function renderBmAlerts(counts) {
+    function alertTotalHtml(total) {
+      return total ? `<span class="alert-total" title="同一站点可出现在多个分类，只计入总数一次">${total} 个站点需留意</span>` : '';
+    }
+    function renderBmAlerts(counts, total) {
       const strip = $('bmAlerts');
-      const kinds = ['error', 'expired', 'low', 'soon'].filter(k => counts[k]);
+      const kinds = ALERT_ORDER.filter(k => counts[k]);
       if (!kinds.length) { strip.hidden = true; strip.innerHTML = ''; bmAlertFilter = ''; return; }
       strip.hidden = false;
-      strip.innerHTML = kinds.map(k => {
+      strip.innerHTML = alertTotalHtml(total) + kinds.map(k => {
         const m = ALERT_META[k];
         const on = bmAlertFilter === k;
         return `<button type="button" class="alert-chip ${m.cls}${on ? ' active' : ''}" data-alert="${k}"
@@ -6610,6 +6773,12 @@
     function syncLibView() {
       const el = $('libView');
       const monitor = LIB.page === 'monitor';
+      const arrange = $('groupArrange');
+      arrange.hidden = !STATE_LOADED || monitor || LIB.page === '@home' || !findGroup(LIB.page) || !canEdit() || linkView() !== 'tiles';
+      if (arrange.hidden || LIB.organizing !== LIB.page) LIB.organizing = '';
+      arrange.textContent = LIB.organizing ? '完成整理' : '整理';
+      arrange.title = LIB.organizing ? '退出整理，恢复轻点打开网址' : '轻点图标，编辑或移动网址';
+      arrange.setAttribute('aria-pressed', String(!!LIB.organizing));
       el.hidden = LIB.page === '@home';
       if (el.hidden) return;
       const opts = monitor ? [['cards', '卡片'], ['list', '列表']] : [['rows', '列表'], ['tiles', '图标']];
@@ -6623,6 +6792,24 @@
         b.setAttribute('aria-checked', String(on));
       });
     }
+    $('groupArrange').addEventListener('click', () => {
+      if ($('groupArrange').hidden || !guardAdmin()) return;
+      LIB.organizing = LIB.organizing ? '' : LIB.page;
+      renderLinks();  // 临时操作，不经 setView / writePref，也不滚回页首。
+    });
+    $('linkList').addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !LIB.organizing) return;
+      e.preventDefault(); e.stopPropagation();
+      const menu = e.target.closest('.group-tile-menu');
+      if (menu && menu.open) {
+        menu.open = false;
+        menu.querySelector('summary').focus({ preventScroll: true });
+      } else {
+        LIB.organizing = '';
+        renderLinks();
+        $('groupArrange').focus({ preventScroll: true });
+      }
+    });
     $('libView').addEventListener('click', (e) => {
       const b = e.target.closest('[data-lib-view]');
       if (!b) return;
@@ -6630,20 +6817,20 @@
       renderCurrentLibraryPage();
     });
     // 看板的「列表」视图：一行一个站点——名字、主要数值（金额同首页小组件的格式）、第二个字段、状态和操作。
-    function bmRowHtml(b, i, filtering) {
-      const fields = enabledFields(b);
+    function bmRowHtml(b, i, filtering, alertFilter) {
+      const fields = matchingAlertFields(b, alertFilter);
       const safe = safeUrl(b.url);
       const host = siteHost(b.url) || '未设置域名';
       const alert = bookmarkAlert(b);
       let value = '', unit = '', sub = '未配置字段', valCls = '';
       if (fields.length) {
-        const p = siteWidgetParts(b);
-        value = p.value; unit = p.unit; sub = p.sub; valCls = p.valueCls || '';
+        const p = siteWidgetParts({ fields });
+        value = p.value; unit = p.unit; sub = alertFilter ? fields.map(f => f.label + '：' + (f.error || compactFieldValue(f))).join('；') : p.sub; valCls = p.valueCls || '';
       }
       const failed = fields.find(f => f.error && !fieldSnoozed(f));
       const snoozedField = !failed && fields.find(f => f.error && fieldSnoozed(f));
       // 重置时间类字段还按到期在提醒：列表里同样给「不再提醒…」（手机上看板默认就是列表）。
-      const resetting = !failed && fields.find(f => ['soon', 'expired'].includes(fieldAlert(f)) && (f.type || 'amount') === 'time' && RESET_LABEL_RE.test(String(f.label || '')));
+      const resetting = !failed && fields.find(f => ['soon', 'expired'].includes(fieldAlert(f)) && (f.type || 'amount') === 'time' && maybeLegacyReset(f));
       const fix = !canEdit() ? ''
         : failed ? `<button type="button" class="btn ghost sm" data-fix-field="${escapeHtml(failed.id || '')}" onclick="fixBmField(${i}, this.dataset.fixField)" title="${escapeHtml(failed.label + '：' + failed.error)}">${/\b40[13]\b/.test(String(failed.error)) ? '更新 cURL' : '检查字段'}</button>`
         : resetting ? `<button type="button" class="btn ghost sm" data-fix-field="${escapeHtml(resetting.id || '')}" onclick="fixBmField(${i}, this.dataset.fixField, 'quiet')" title="「${escapeHtml(resetting.label)}」是会反复到来的重置时间？打开编辑，把提醒天数填成 0">不再提醒…</button>`
@@ -6654,12 +6841,12 @@
             ${siteAvatarHtml(b.name, b.url, 'site-avatar')}
             <span class="bm-row-copy"><span class="bm-row-name">${escapeHtml(b.name)}</span><span class="bm-row-host">${escapeHtml(host)}</span></span>
           </a>
-          <span class="bm-row-val${valCls}">${fields.length ? `<b>${escapeHtml(value)}</b>${unit ? `<small>${escapeHtml(unit)}</small>` : ''}` : ''}<span class="bm-row-sub">${escapeHtml(sub)}</span></span>
+          <span class="bm-row-val${valCls}">${fields.length ? `<b>${escapeHtml(value)}</b>${unit ? `<small>${escapeHtml(unit)}</small>` : ''}` : ''}<span class="bm-row-sub" title="${escapeHtml(sub)}">${escapeHtml(sub)}</span></span>
           <span class="bm-row-state">${alert && !(alert === 'error' && value === '取数失败') ? `<span class="alert-chip ${ALERT_META[alert].cls}">${icon(ALERT_META[alert].icon)}${ALERT_META[alert].label}</span>` : ''}${fix}</span>
           <span class="bm-row-actions">${fields.length ? `<button class="btn sm ghost bm-refresh" onclick="refreshBmBalance(${i})" aria-label="刷新 ${escapeHtml(b.name)} 的数据">刷新</button>` : ''}
             <details class="action-menu">
               <summary class="menu-trigger sm" title="更多操作" aria-label="${escapeHtml(b.name)} 的更多操作">···</summary>
-              <div class="menu-popover">${bmMenuHtml(b, i, { filtering })}</div>
+              <div class="menu-popover">${bmMenuHtml(b, i, { filtering, alertFilter })}</div>
             </details></span>
         </article>`;
     }
@@ -6677,13 +6864,12 @@
       const bms = STATE.bookmarks || [];
       const query = (($('bmSearch') && $('bmSearch').value) || '').trim().toLowerCase();
       // 预警计数基于全部站点，不受搜索 / 筛选影响——否则筛完数字就跟着变了，没法当仪表盘看。
-      const counts = { error: 0, expired: 0, soon: 0 };
-      for (const b of bms) { const k = bookmarkAlert(b); if (k) counts[k]++; }
+      const { counts, total } = monitorAlertSummary(bms);
       if (bmAlertFilter && !counts[bmAlertFilter]) bmAlertFilter = '';
-      renderBmAlerts(counts);
+      renderBmAlerts(counts, total);
       const visible = bms.map((b, i) => ({ b, i })).filter(({ b }) =>
         (!query || `${b.name || ''} ${b.url || ''} ${siteHost(b.url)} ${(b.fields || []).map(f => f.label || '').join(' ')}`.toLowerCase().includes(query) || pinyinHit(b.name, query))
-        && (!bmAlertFilter || bookmarkAlert(b) === bmAlertFilter));
+        && (!bmAlertFilter || bookmarkAlerts(b).includes(bmAlertFilter)));
       const filtering = !!(query || bmAlertFilter);
       $('bmVisibleCount').innerHTML = escapeHtml(filtering ? `${visible.length} / ${bms.length} 个站点` : `${bms.length} 个站点`) + bmRefreshMetaHtml();
       if (!visible.length) {
@@ -6695,7 +6881,7 @@
       hideEmpty(empty);
       const rows = bmView() === 'list';
       list.className = rows ? 'bm-rows' : 'bookmark-grid';
-      list.innerHTML = visible.map(({ b, i }) => rows ? bmRowHtml(b, i, filtering) : bookmarkCardHtml(b, i, { filtering })).join('');
+      list.innerHTML = visible.map(({ b, i }) => rows ? bmRowHtml(b, i, filtering, bmAlertFilter) : bookmarkCardHtml(b, i, { filtering, alertFilter: bmAlertFilter })).join('');
       pumpFavicons();
     }
     // 看板页与首页「卡片」视图共用同一张卡片；首页上不排序（顺序跟随看板），所以收起移动项。
@@ -6722,7 +6908,7 @@
               </details>
             </div>
           </div>
-          ${fieldsBlockHtml(b, i)}
+          ${fieldsBlockHtml(b, i, o.alertFilter)}
         </article>`;
     }
     function bmMenuHtml(b, i, o) {
@@ -6732,7 +6918,7 @@
                 <button onclick="moveBm(${i},'up')" ${i === 0 ? 'disabled' : ''}>上移</button>
                 <button onclick="moveBm(${i},'down')" ${i === total - 1 ? 'disabled' : ''}>下移</button>`;
       // 手机上列表行不放「刷新」按钮（一行放不下），这里有同一个入口。
-      const failing = canEdit() && enabledFields(b).find(f => f.error);
+      const failing = canEdit() && matchingAlertFields(b, o.alertFilter).find(f => f.error);
       const snoozeItem = !failing ? ''
         : fieldSnoozed(failing) ? `<button data-fix-field="${escapeHtml(failing.id || '')}" onclick="snoozeBmField(${i}, this.dataset.fixField, 0)">恢复「${escapeHtml(failing.label)}」的提醒</button>`
         : `<button data-fix-field="${escapeHtml(failing.id || '')}" onclick="snoozeBmField(${i}, this.dataset.fixField, 7)">取数失败先不管 7 天</button>`;
@@ -6913,8 +7099,10 @@
       return parts.join(' \\\n  ');
     }
     function newDraftField() {
-      return { _key: 'new_' + Math.random().toString(36).slice(2, 10), _new: true, _open: true, _curl_text: '',
-        label: '', type: 'amount', enabled: true, json_path: '', divisor: '', unit: '', ts_unit: 'auto', tz: 'Asia/Shanghai', warn_below: '', warn_days: '' };
+      let id;
+      do { id = 'f_' + Math.random().toString(36).slice(2, 12); } while (bmDraftFields.some(f => f.id === id));
+      return { id, _key: id, _new: true, _open: true, _curl_text: '',
+        label: '', type: 'amount', time_kind: 'expiry', reset_field_id: '', enabled: true, json_path: '', divisor: '', unit: '', ts_unit: 'auto', tz: 'Asia/Shanghai', warn_below: '', warn_days: '' };
     }
     function draftFromField(f) {
       return Object.assign({}, f, { _key: f.id, _new: false, _open: false, _curl_text: cfgToCurl(f),
@@ -6924,18 +7112,20 @@
     // 草稿 → 提交给后端的字段对象。curl 文本未改动且原本没有 curl 的旧字段沿用分字段请求配置，避免反向拼接引入误差。
     function draftToPayload(d) {
       const p = { label: (d.label || '').trim(), type: d.type || 'amount', enabled: d.enabled !== false, json_path: (d.json_path || '').trim() };
-      if (!d._new) p.id = d.id;
+      if (d.id) p.id = d.id;
       const curlText = (d._curl_text || '').trim();
       if (d.curl || d._new || curlText !== cfgToCurl(d).trim()) p.curl = curlText;
       else { p.method = d.method; p.url = d.url; p.headers = d.headers || {}; p.body = d.body == null ? null : d.body; }
       if (p.type === 'amount') {
         if (String(d.divisor || '').trim()) p.divisor = Number(d.divisor);
         if ((d.unit || '').trim()) p.unit = d.unit.trim();
-        if (String(d.warn_below || '').trim()) p.warn_below = Number(d.warn_below);
+        p.warn_below = String(d.warn_below ?? '').trim() ? Number(d.warn_below) : null;
+        p.reset_field_id = d.reset_field_id || null;
       }
       if (p.type === 'time') {
         p.ts_unit = d.ts_unit || 'auto'; p.tz = (d.tz || '').trim() || 'Asia/Shanghai';
-        if (String(d.warn_days || '').trim()) p.warn_days = Number(d.warn_days);
+        p.warn_days = String(d.warn_days ?? '').trim() ? Number(d.warn_days) : null;
+        p.time_kind = d.time_kind || null;
       }
       return p;
     }
@@ -6953,6 +7143,14 @@
         if (!Number.isInteger(n) || n < 0 || n > 365) return '到期提醒天数需为 0–365 的整数（0 = 不提醒）';
       }
       return '';
+    }
+    function resetOptions(d) {
+      const targets = bmDraftFields.filter(f => f.type === 'time' && f.time_kind === 'quota_reset');
+      const ref = d.reset_field_id || '';
+      const option = (id, label) => `<option value="${escapeHtml(id)}"${ref === id ? ' selected' : ''}>${escapeHtml(label)}</option>`;
+      // Don't silently drop a reference if the user deletes/retypes its target in the same draft.
+      return option('', '不关联（按余额估算）') + (ref && !targets.some(f => f.id === ref) ? option(ref, '原重置日期已移除，请重新选择') : '') +
+        targets.map(f => option(f.id, f.label || '未命名重置日期')).join('');
     }
     // 单个字段的手风琴编辑项：折叠条 = 开关 + 标签 + 类型微标（+ 迁移标识）+ 排序/删除；展开 = 表单。
     function fieldEditorItemHtml(d, idx, total) {
@@ -6989,7 +7187,9 @@
               <div class="field"${hide('time')}><label>时间戳单位</label><select class="input" data-k="ts_unit">${['auto', 's', 'ms'].map(u => `<option value="${u}"${(d.ts_unit || 'auto') === u ? ' selected' : ''}>${TS_UNIT_LABELS[u]}</option>`).join('')}</select></div>
             </div>
             <div class="row-2 field-row"${hide('amount')}><div class="field"><label>单位后缀（可选）</label><input class="input" data-k="unit" value="${escapeHtml(d.unit || '')}" placeholder="如 USD、¥、积分" maxlength="12"></div><div class="field"><label>低于多少时提醒（可选）</label><input class="input" data-k="warn_below" type="number" step="any" value="${escapeHtml(d.warn_below || '')}" placeholder="如 5，看板标「余额偏低」"></div></div>
-            <div class="row-2 field-row"${hide('time')}><div class="field"><label>显示时区</label><input class="input" data-k="tz" value="${escapeHtml(d.tz || 'Asia/Shanghai')}" placeholder="Asia/Shanghai"><div class="hint">秒 / 毫秒时间戳自动识别；ISO 字符串无时区时按此时区解释。</div></div><div class="field"><label>提前几天提醒（可选）</label><input class="input" data-k="warn_days" type="number" min="0" max="365" step="1" value="${escapeHtml(d.warn_days == null ? '' : String(d.warn_days))}" placeholder="默认 7 天"><div class="hint">填 0 = 不提醒，只显示倒计时——适合「额度重置 / 下次刷新」这类每天、每月都会到的时间。</div></div></div>
+            <div class="field field-row"${hide('amount')}><label>此金额的额度重置日期（可选）</label><select class="input" aria-label="此金额的额度重置日期" data-k="reset_field_id">${resetOptions(d)}</select><div class="hint">普通钱包不用选。周期额度可关联本站用途为「额度重置」的日期；关联后只看走势，不跨周期估算还能用几天。</div></div>
+            <div class="field field-row"${hide('time')}><label>日期用途</label><select class="input" aria-label="日期用途" data-k="time_kind">${Object.entries({ '': '沿用原提醒设置', ...TIME_KIND_LABELS }).map(([k, label]) => `<option value="${k}"${(d.time_kind || '') === k ? ' selected' : ''}>${label}</option>`).join('')}</select><div class="hint">仅到期 / 续费计入到期预警；额度重置和普通日期只显示倒计时。切换用途不会改动已填的提醒天数。</div></div>
+            <div class="row-2 field-row"${hide('time')}><div class="field"><label>显示时区</label><input class="input" data-k="tz" value="${escapeHtml(d.tz || 'Asia/Shanghai')}" placeholder="Asia/Shanghai"><div class="hint">秒 / 毫秒时间戳自动识别；ISO 字符串无时区时按此时区解释。</div></div><div class="field"><label>到期前几天提醒（可选）</label><input class="input" data-k="warn_days" type="number" min="0" max="365" step="1" value="${escapeHtml(d.warn_days == null ? '' : String(d.warn_days))}" placeholder="默认 7 天"><div class="hint">到期 / 续费默认提前 7 天；填 0 = 不提醒，只显示倒计时。</div></div></div>
             <div class="field-test-row">
               <button type="button" class="btn sm ghost" data-act="test">测试取值</button>
               <span class="test-result" aria-live="polite"></span>
@@ -7026,7 +7226,15 @@
       const d = draftByKey(item.dataset.key);
       if (!d) return;
       if (e.target.dataset.act === 'toggle') { d.enabled = e.target.checked; item.classList.toggle('is-disabled', !d.enabled); }
-      else if (e.target.dataset.k) d[e.target.dataset.k] = e.target.value;
+      else if (e.target.dataset.k) {
+        d[e.target.dataset.k] = e.target.value;
+        if (['label', 'time_kind'].includes(e.target.dataset.k)) {
+          $('bmFieldList').querySelectorAll('select[data-k="reset_field_id"]').forEach(sel => {
+            const amount = draftByKey(sel.closest('[data-key]').dataset.key);
+            if (amount) sel.innerHTML = resetOptions(amount);
+          });
+        }
+      }
     });
     $('bmFieldList').addEventListener('click', async (e) => {
       const btn = e.target.closest('button[data-act]');
@@ -7071,7 +7279,7 @@
         const data = await resp.json();
         if (data.ok) {
           let shown = String(data.value);
-          if (data.type === 'time') { const rel = relativeTime(data.raw); if (rel.text) shown += `（${rel.text}）`; }
+          if (data.type === 'time') { const rel = relativeTime(data.raw, timeFieldQuiet(d)); if (rel.text) shown += `（${rel.text}）`; }
           else if (data.type === 'amount' && (d.unit || '').trim()) shown += ' ' + d.unit.trim();
           out.innerHTML = `<span class="tag-ok" title="${escapeHtml(shown)}">✓ ${escapeHtml(shown)}</span>`;
         } else {
@@ -7290,11 +7498,12 @@
               <button class="danger-text" onclick="deleteLink('${gid}','${lid}')">删除</button>`;
     }
     // 分组页的「图标」视图：和首页一样的大图标 + 名字，34 个网址手机上两屏看完。描述、标签、拖动排序留在「列表」视图；
-    // 打不开的网址在名字下面标一条。触屏上图标没有「···」（和首页一样），要编辑切回列表。
+    // 打不开的网址在名字下面标一条。平时保留原生链接和长按；「整理」里轻点整块图标就展开同一份菜单。
     function linkTileHtml(l, idx, g, total, searching) {
       const alert = linkCheckState(l);
       const metric = alert ? `<span class="tile-metric ${escapeHtml(LINK_CHECK_META[alert].cls)}" title="${escapeHtml(linkCheckTitle(l))}"><span class="tile-metric-dot"></span>${escapeHtml(LINK_CHECK_META[alert].label)}</span>` : '';
-      return homeTileHtml({ name: l.name, url: l.url, emoji: l.icon, customIcon: linkIconSrc(l), tone: g.color, metric, menu: linkMenuHtml(l, idx, g, total, searching) });
+      return homeTileHtml({ name: l.name, url: l.url, emoji: l.icon, customIcon: linkIconSrc(l), tone: g.color, metric,
+        attrs: ` data-link-id="${escapeHtml(l.id)}"`, groupMenu: LIB.organizing === g.id, menu: linkMenuHtml(l, idx, g, total, searching) });
     }
     // ===== 死链检查 =====
     // 「blocked」（401/403/429…）不算问题：服务器答了话就说明它还在，
@@ -7373,26 +7582,59 @@
       toast(next ? '已设为忽略检查' : '已恢复检查', 'ok');
     }
 
+    // 卡片和 Markdown 共用一个匹配结果；索引是完整分组中的位置，列表 / 图标 / 搜索顺序一致。
+    function currentGroupMatches(g) {
+      const links = g.links || [], query = ($('bmSearch').value || '').trim().toLowerCase();
+      const visible = links.map((l, i) => ({ l, i })).filter(({ l }) =>
+        (!query || `${l.name || ''} ${l.url || ''} ${siteHost(l.url)} ${l.desc || ''} ${(l.tags || []).join(' ')}`.toLowerCase().includes(query) || pinyinHit(l.name, query))
+        && (!linkAlertFilter || linkCheckState(l) === linkAlertFilter));
+      const filtering = !!(query || linkAlertFilter);
+      return { visible, filtering };
+    }
+    function groupMarkdownLine(l) {
+      if (!validShare(l.url, '')) return '';   // 不导出不明协议、含账号口令或畸形的网址
+      const title = (String(l.name || '').replace(/[\s\u0000-\u001f\u007f]+/g, ' ').trim() || siteHost(l.url))
+        .replace(/[\\\[\]`*_~|<>&]/g, ch => '\\' + ch);
+      // 括号在目标地址里是合法字符；转义 Markdown，不改网址语义。实体样式的 & 也必须按原样保留。
+      const url = l.url.replace(/[()&<>]/g, ch => ({ '(': '\\(', ')': '\\)', '&': '&amp;', '<': '%3C', '>': '%3E' })[ch]);
+      return `- [${title}](${url})`;
+    }
+    function syncGroupMarkdown(visible, filtering) {
+      const disabled = !visible.some(({ l }) => validShare(l.url, ''));
+      const label = filtering ? '复制筛选结果为 Markdown' : '复制本组为 Markdown';
+      for (const id of ['copyGroupMarkdown', 'copyGroupMarkdownMore']) {
+        const button = $(id);
+        button.disabled = disabled;
+        button.textContent = label;
+      }
+    }
+    $('copyGroupMarkdown').addEventListener('click', async () => {
+      const g = findGroup(LIB.page);
+      if (!g || !STATE_LOADED || libraryLocked()) return;
+      const lines = currentGroupMatches(g).visible.map(({ l }) => groupMarkdownLine(l)).filter(Boolean);
+      if (!lines.length) return;
+      const ok = await copyText(lines.join('\n'));
+      toast(ok ? `已复制 ${lines.length} 条网址（Markdown）` : '复制失败，请检查剪贴板权限', ok ? 'ok' : 'err');
+    });
     function renderLinks() {
       const list = $('linkList'), empty = $('linkEmpty');
       if (!STATE_LOADED) { renderBootPending(list, empty, 'rows'); return; }
       syncLibView();
       const g = findGroup(LIB.page);
-      if (!g) { list.innerHTML = ''; hideEmpty(empty); return; }
+      if (!g) { list.innerHTML = ''; hideEmpty(empty); syncGroupMarkdown([], false); return; }
       const links = g.links || [];
-      const query = ($('bmSearch').value || '').trim().toLowerCase();
       // 计数基于全部网址，不受搜索 / 筛选影响——否则一筛数字就跟着变。
       const counts = {};
       for (const l of links) { const k = linkCheckState(l); if (k) counts[k] = (counts[k] || 0) + 1; }
       if (linkAlertFilter && !counts[linkAlertFilter]) linkAlertFilter = '';
       renderLinkAlerts(counts);
-      const visible = links.map((l, i) => ({ l, i })).filter(({ l }) =>
-        (!query || `${l.name || ''} ${l.url || ''} ${siteHost(l.url)} ${l.desc || ''} ${(l.tags || []).join(' ')}`.toLowerCase().includes(query) || pinyinHit(l.name, query))
-        && (!linkAlertFilter || linkCheckState(l) === linkAlertFilter));
-      const filtering = !!(query || linkAlertFilter);
+      const { visible, filtering } = currentGroupMatches(g);
+      syncGroupMarkdown(visible, filtering);
+      const focusedTile = LIB.organizing && document.activeElement?.closest('#linkList [data-link-id]');
       $('bmVisibleCount').textContent = filtering ? `${visible.length} / ${links.length} 个网址` : `${links.length} 个网址`;
       if (!visible.length) {
         list.innerHTML = '';
+        if (focusedTile) $('groupArrange').focus({ preventScroll: true });
         if (links.length) showEmpty(empty, { icon: 'search', title: '没有匹配的网址', text: linkAlertFilter ? '再点一次上方的标签即可取消筛选。' : '换个关键词试试，或清空搜索框。' });
         else showEmpty(empty, { icon: g.icon, title: `「${g.name}」还是空的`, text: '把常用网址收进来：单条添加，或一次粘贴多行批量导入。', actions: [
           { label: '＋ 添加网址', onclick: `openLinkModal('${escapeHtml(g.id)}', null, 'single')` },
@@ -7404,6 +7646,10 @@
       const tiles = linkView() === 'tiles';
       list.className = tiles ? 'link-tiles' : 'link-grid';
       list.innerHTML = visible.map(({ l, i }) => (tiles ? linkTileHtml : linkCardHtml)(l, i, g, links.length, filtering)).join('');
+      if (focusedTile) {
+        const selector = `[data-link-id="${CSS.escape(focusedTile.dataset.linkId)}"] .group-tile-menu > summary`;
+        (list.querySelector(selector) || $('groupArrange')).focus({ preventScroll: true });
+      }
       pumpFavicons();
     }
     async function toggleHomeLink(gid, lid) {
@@ -7618,7 +7864,7 @@
     const TITLE_FETCH = { timer: 0, url: '' };
     async function fetchLinkTitle() {
       const url = normalizeUrlInput($('lk_url').value), name = $('lk_name');
-      if (linkEdit.lid || linkEdit.mode !== 'single' || !looksLikeUrl(url) || !canEdit()) return;
+      if (linkEdit.share || linkEdit.lid || linkEdit.mode !== 'single' || !looksLikeUrl(url) || !canEdit()) return;
       if (name.value.trim() && name.dataset.auto !== '1') return;
       if (url === TITLE_FETCH.url) return;
       TITLE_FETCH.url = url;
@@ -7629,7 +7875,7 @@
         data = await resp.json();
       } catch (_) { /* 读不到就算了：留空照样能保存，名称回落到域名 */ }
       name.placeholder = '留空则用域名';
-      if (normalizeUrlInput($('lk_url').value) !== url) return;          // 这期间网址又改了
+      if (linkEdit.share || normalizeUrlInput($('lk_url').value) !== url) return;          // 这期间网址又改了
       if (name.value.trim() && name.dataset.auto !== '1') return;           // 这期间用户自己填了名称
       if (data && data.ok && data.title) { name.value = data.title; name.dataset.auto = '1'; }
     }
@@ -7669,20 +7915,25 @@
       $('linkBulk').hidden = mode !== 'bulk';
       $('linkSave').textContent = mode === 'bulk' ? '批量添加' : '保存';
     }
-    function openLinkModal(gid, lid, mode) {
+    function openLinkModal(gid, lid, mode, share = null) {
       if (!guardAdmin()) return;
       const g = findGroup(gid) || libGroups()[0];
-      if (!g) { toast('请先新建一个分组', 'err'); return; }
-      const l = lid ? (g.links || []).find(x => x.id === lid) : null;
+      if (!g && !(share && askAvailable())) { toast('请先新建一个分组', 'err'); return false; }
+      const l = g && lid ? (g.links || []).find(x => x.id === lid) : null;
       iconUploadVersion++;
-      linkEdit = { gid: g.id, lid: l ? l.id : null, mode: 'single', customIcon: linkIconSrc(l), savedIcon: linkIconSrc(l) };
+      clearTimeout(TITLE_FETCH.timer);
+      linkEdit = { share, gid: g && g.id, lid: l ? l.id : null, mode: 'single', customIcon: linkIconSrc(l), savedIcon: linkIconSrc(l) };
       $('lk_icon_file').value = '';
       $('linkSave').disabled = false;
       renderUploadedIcon();
       $('lk_error').style.display = 'none';
-      $('linkModalTitle').textContent = l ? '编辑网址' : '添加网址';
-      $('linkModalSub').textContent = l ? `所在分组：${g.name}` : `添加到「${g.name}」`;
-      $('linkModeToggle').hidden = !!l;
+      $('linkModalTitle').textContent = share ? (g ? '收藏分享的网址' : '处理分享的网址') : (l ? '编辑网址' : '添加网址');
+      $('linkModalSub').textContent = !g ? '还没有分组，暂不能收藏。选择下方的去向，确认后才会发送。' : l ? `所在分组：${g.name}` : `添加到「${g.name}」`;
+      $('linkModeToggle').hidden = !!(l || share);
+      showShareActions(share && entryAuthorized());
+      $('sharePreview').hidden = !!g;
+      $('sharePreview').textContent = !g && share ? [share.name, share.url].filter(Boolean).join('\n') : '';
+      $('linkSave').hidden = !g;
       $('linkDelete').hidden = !l;
       $('lk_url').value = l ? l.url : '';
       $('lk_name').value = l ? l.name : '';
@@ -7694,15 +7945,18 @@
       $('lk_more').open = !!(l && (l.desc || (l.tags || []).length || l.icon || linkIconSrc(l)));
       $('lk_pinned').checked = !!(l && l.pinned);
       $('lk_home').checked = !!(l && l.show_on_home);
-      fillGroupSelect($('lk_group'), g.id);
-      fillGroupSelect($('lk_bulk_group'), g.id);
+      fillGroupSelect($('lk_group'), g && g.id);
+      fillGroupSelect($('lk_bulk_group'), g && g.id);
       $('lk_bulk').value = '';
       $('lk_preview').hidden = true;
       $('lk_skip_dup').checked = true;
       refreshDupHint();
       setLinkMode(l ? 'single' : (mode || 'single'));
+      if (share) { $('linkSingle').hidden = !g; $('linkSave').textContent = '收藏'; }
       $('linkModal').classList.add('show');
-      focusDialogField($('linkModal'), linkEdit.mode === 'bulk' ? $('lk_bulk') : $('lk_url'), !!l);
+      const focus = g ? (linkEdit.mode === 'bulk' ? $('lk_bulk') : $('lk_url')) : ($('shareAsk').hidden ? $('shareNote') : $('shareAsk'));
+      focusDialogField($('linkModal'), focus, !!(l || share));
+      return true;
     }
     function editLink(gid, lid) { openLinkModal(gid, lid, 'single'); }
     $('addLinkBtn').addEventListener('click', () => openLinkModal(LIB.page, null, 'single'));
@@ -7759,6 +8013,7 @@
     $('lk_skip_dup').addEventListener('change', renderBulkPreview);
     function showLinkError(msg) { $('lk_error').textContent = msg; $('lk_error').style.display = 'block'; }
     $('linkSave').addEventListener('click', async () => {
+      if (linkEdit.share && (!entryAuthorized() || !findGroup($('lk_group').value))) return;
       $('lk_error').style.display = 'none';
       const btn = $('linkSave');
       btn.classList.add('is-loading');
@@ -8009,7 +8264,8 @@
       else if (s.enabled && s.batch_state === 'running') status += ' · 本轮正在执行';
       else if (s.enabled && ranToday && s.retry_limit > 0) {
         const left = Math.max(0, (s.retry_limit || 0) - (s.retry_count || 0));
-        if (s.pending_today > 0 && left > 0) status += ` · ${s.pending_today} 个账号今日未签成，将在 ${s.retry_delay_minutes} 分钟内自动补签（剩 ${left} 次）`;
+        if (s.pending_today > 0 && s.dispatch === 'retry') status += ` · ${s.pending_today} 个账号${s.dispatch_note}`;
+        else if (s.pending_today > 0 && left > 0) status += ' · ' + (s.dispatch_note || '今日自动补签状态尚未确认');
         else if (s.pending_today > 0) status += ` · ${s.pending_today} 个账号今日未签成，自动补签次数已用完，请手动签到`;
         else if (s.retry_count > 0) status += ` · 今日补签 ${s.retry_count} 次后已全部签成`;
       }
@@ -8184,6 +8440,7 @@
       { keys: ['/'], desc: '聚焦当前页面的搜索框；在收藏首页直接打字也会开始搜索' },
       { keys: ['Tab'], desc: '首页搜索框有内容时，切换网页搜索引擎' },
       { keys: ['⌘/Ctrl', 'K'], desc: '在首页搜索框里按：带着已输入的字打开全局搜索，看到全部结果' },
+      { keys: ['待办', '空格'], desc: '首页搜索或全局搜索输入「待办 买电池」，选择「添加待办」；不选就不会保存' },
       { keys: ['#'], desc: '在全局搜索里输入 # 开头按标签筛选' },
       { keys: ['↑', '↓'], desc: '在全局搜索结果中上下选择；超过 40 条时用 Page Up / Page Down 翻页' },
       { keys: ['Enter'], desc: '打开选中的网址' },
@@ -8468,7 +8725,7 @@
     // 命令是「执行」、分组是「打开分组」、签到配置是「去服务配置」；只有网址和看板站点有 ⇧+Enter 的第二个动作。
     const OMNI_ENTER_LABEL = { link: '打开', bookmark: '打开', group: '打开分组', config: '去服务配置', command: '执行' };
     const OMNI_SHIFT_LABEL = { link: '跳到所在分组', bookmark: '去站点看板' };
-    const OMNI_ACTION_LABEL = { url: '打开', add: '收藏', web: '搜索', ai: '提问', notes: '搜索笔记', note: '打开笔记' };
+    const OMNI_ACTION_LABEL = { url: '打开', add: '收藏', todo: '添加待办', web: '搜索', ai: '提问', notes: '搜索笔记', note: '打开笔记' };
     function syncOmniHints(item, action) {
       $('omniEnterHint').hidden = !item && !action;
       $('omniEnterLabel').textContent = item ? OMNI_ENTER_LABEL[item.kind] || '打开' : action ? OMNI_ACTION_LABEL[action.type] || '执行' : '';
@@ -8546,6 +8803,7 @@
 
     function openOmni(preset) {
       const input = $('omniInput');
+      searchTodoDrafts.delete(input);
       input.value = preset || '';
       $('omniModal').classList.add('show');
       const panel = $('omniModal').querySelector('.omni');   // 刚打开的这一下结果逐行扫出来（样式见「⌘K 面板」）
@@ -8554,7 +8812,7 @@
       // 等弹窗显示后再聚焦，iOS Safari 对 display:none 元素的 focus 会被忽略。
       requestAnimationFrame(() => { input.focus(); input.select(); });
     }
-    function closeOmni() { $('omniModal').classList.remove('show'); }
+    function closeOmni() { searchTodoDrafts.delete($('omniInput')); $('omniModal').classList.remove('show'); }
     function omniShown() { return $('omniModal').classList.contains('show'); }
 
     // Shift+Enter：不打开网址，改为跳到它所在的分组页面，方便接着编辑 / 排序。
@@ -8580,7 +8838,7 @@
     }
 
     $('omniOpen').addEventListener('click', () => openOmni());
-    $('omniInput').addEventListener('input', omniRefresh);
+    $('omniInput').addEventListener('input', () => { searchTodoDrafts.delete($('omniInput')); omniRefresh(); });
     $('omniPrev').addEventListener('click', () => turnOmniPage(-1));
     $('omniNext').addEventListener('click', () => turnOmniPage(1));
     $('omniList').addEventListener('click', (e) => {
@@ -8691,11 +8949,18 @@
     }
     // 收藏以外的那几行（收藏它 / 网页搜索 / AI 回答 / 笔记）：首页搜索框和 ⌘K 面板（侧栏的搜索按钮）共用一套。
     // items：本次查询所有匹配项（不只当前页）——像网址、库里又没有时才给「收藏它」。
+    // 只有「待办 + 空格 + 内容」产生操作项。渲染 / 搜索从不写入；选择该项才提交。
+    function searchTodoText(raw) {
+      const match = /^待办\s+(.+)$/u.exec(String(raw || '').replace(/\s+/g, ' ').trim());
+      return match ? match[1] : '';
+    }
     function searchExtraRows(text, items) {
       const rows = [], direct = looksLikeUrl(text);
       if (direct && canEdit() && !items.some(item => siteOrigin(item.url) === siteOrigin(direct))) rows.push({ type: 'add', url: direct });
       // #标签 是收藏库内部的筛选语法，丢给搜索引擎、AI、笔记都没有意义。
       if (text.startsWith('#')) return rows;
+      const todo = searchTodoText(text);
+      if (todo) rows.push({ type: 'todo', text: todo });
       rows.push({ type: 'web', query: text });
       if (chatAvailable()) rows.push({ type: 'ai', query: text });
       // 笔记：只有明确选中这一行才真的去搜（跨机一次约半秒）。搜完这一行换成结果，
@@ -8727,9 +8992,10 @@
         const hit = row.hit;
         return `<span class="omni-ic">${icon('note')}</span><span class="omni-text"><span class="omni-title"><span>${escapeHtml(hit.title || hit.path)}</span></span><span class="omni-sub">${escapeHtml(hit.snippet || hit.path)}</span></span><span class="home-search-tag">笔记</span>`;
       }
-      const glyph = row.type === 'web' || row.type === 'more' ? 'search' : row.type === 'add' ? 'plus'
+      const glyph = row.type === 'todo' ? 'plus' : row.type === 'web' || row.type === 'more' ? 'search' : row.type === 'add' ? 'plus'
         : row.type === 'ai' ? 'chat' : row.type === 'notes' ? 'note' : 'globe';
-      const text = row.type === 'more' ? `查看全部 <b>${row.count}</b> 条结果`
+      const text = row.type === 'todo' ? `${STATE_LOADED && canEdit() ? '添加待办' : '解锁后可添加待办'}：<b>${escapeHtml(row.text)}</b>`
+        : row.type === 'more' ? `查看全部 <b>${row.count}</b> 条结果`
         : row.type === 'web' ? `用 <b>${escapeHtml(currentEngine().name)}</b> 搜索「${escapeHtml(row.query)}」`
         : row.type === 'ai' ? `用 <b>AI</b> 回答「${escapeHtml(row.query)}」`
         : row.type === 'notes' ? `在<b>笔记</b>里搜索「${escapeHtml(row.query)}」`
@@ -8779,14 +9045,31 @@
     }
     if (window.visualViewport) for (const type of ['resize', 'scroll']) window.visualViewport.addEventListener(type, fitHomeSearchList);
     function clearHomeSearch() {
+      searchTodoDrafts.delete($('homeSearch'));
       $('homeSearch').value = '';
       NOTE_SEARCH.query = '';   // 下一次搜「同样的字」还要重新去问一遍笔记
       renderHomeSearch();
+    }
+    // 保存期间可以继续输入；只有发起操作的那份草稿还能被本次成功清除。
+    const searchTodoDrafts = new WeakMap();
+    async function submitSearchTodo(text, leave) {
+      const input = leave === closeOmni ? $('omniInput') : $('homeSearch');
+      if (!STATE_LOADED || !text || searchTodoText(input.value) !== text || (leave === closeOmni && !omniShown()) || !guardAdmin()) return;
+      if (Array.from(text).length > 200) { toast('待办内容过长（最多 200 字）', 'err'); return; }
+      let draft = searchTodoDrafts.get(input);
+      if (!draft || draft.text !== text) {
+        draft = { text, id: captureKey().replace(/-/g, '') };
+        searchTodoDrafts.set(input, draft);
+      }
+      if (!await addTodoText(text, draft.id)) return;
+      if (searchTodoDrafts.get(input) === draft && searchTodoText(input.value) === text) leave();
+      toast('待办已添加', 'ok');
     }
     function runHomeSearchRow(row) { runSearchRow(row, clearHomeSearch); }
     // leave：执行前收起来源（首页清空搜索框；⌘K 面板关掉自己）。「在笔记里搜索」不收：结果要挂在这几个字下面。
     function runSearchRow(row, leave) {
       if (!row || row.type === 'noteState') return;
+      if (row.type === 'todo') return submitSearchTodo(row.text, leave);
       if (row.type === 'item') { leave(); omniOpen(row.item, false); return; }
       if (row.type === 'ai') { const q = row.query; leave(); openAsk(q, 'search', '用 AI 回答'); return; }
       if (row.type === 'notes') { runNoteSearch(row.query); return; }
@@ -8808,7 +9091,7 @@
       leave();
       openUrl(url);
     }
-    $('homeSearch').addEventListener('input', () => { if (engineMenuOpen()) setEngineMenu(false); renderHomeSearch(); });
+    $('homeSearch').addEventListener('input', () => { searchTodoDrafts.delete($('homeSearch')); if (engineMenuOpen()) setEngineMenu(false); renderHomeSearch(); });
     $('homeSearch').addEventListener('focus', () => renderHomeSearch(true));
     $('homeSearch').addEventListener('keydown', (e) => {
       if (imeComposing(e)) return;   // 见 imeComposing：组字时的回车 / 方向键归输入法
@@ -9295,12 +9578,12 @@
     const ENTRY_HANDOFF_KEY = 'bh.entry-handoff.v1', ENTRY_HANDOFF_TTL = 10 * 60 * 1000;
     let entryRead = false, entryPending = null, entryTimer = 0;
     function validShare(url, name) {
-      if (typeof url !== 'string' || !url || url.length > 2048 || /[\s\\\x00-\x1f\x7f]/.test(url)) return null;
+      if (typeof url !== 'string' || !/^https?:\/\/[^/?#]/i.test(url) || url.length > 2048 || /[\s\\\x00-\x1f\x7f]/.test(url)) return null;
       try {
         const u = new URL(url);
         if (!['http:', 'https:'].includes(u.protocol) || !u.hostname || u.username || u.password) return null;
       } catch (_) { return null; }
-      return { url, name: typeof name === 'string' ? name.trim().slice(0, 60) : '' };
+      return { url, name: typeof name === 'string' ? name.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 1600) : '' };
     }
     function pendingShare(q = new URLSearchParams(location.search)) {
       // 部分应用把网址塞在 text 里（比如只分享了一段带链接的文字）。
@@ -9308,7 +9591,7 @@
       const text = q.get('text') || '';
       const fromText = raw || (text.match(/https?:\/\/\S+/) || [''])[0];
       const url = safeUrl(normalizeUrlInput(fromText));
-      const name = q.get('title') || q.get('name') || (text !== fromText ? text.split(/\r?\n/)[0] : '');
+      const name = q.get('title') || q.get('name') || (text !== fromText ? text.split(/\r?\n/)[0].slice(0, 60) : '');
       return validShare(url, name);
     }
     function cleanEntryIntent(value) {
@@ -9365,7 +9648,7 @@
       history.replaceState(null, '', location.pathname + marker + '#settings');
       switchView('settings', false);
       ADMIN_PWD.focus();
-      toast(intent.kind === 'note' ? '请先解锁，解锁后会打开这篇笔记' : '请先在「系统设置」中解锁后再收藏', 'err');
+      toast(intent.kind === 'note' ? '请先解锁，解锁后会打开这篇笔记' : '请先在「系统设置」中解锁，再选择如何处理分享的网址', 'err');
     }
     function entryAuthorized() {
       // 用刚成功加载的配置判断，不把初始化占位值、缺字段的响应或一次 /api/auth 回执当成已解锁。
@@ -9386,18 +9669,32 @@
         return;
       }
       const target = findGroup(LIB.page) ? LIB.page : (libGroups()[0] || {}).id;
-      if (!target) { toast('请先新建一个分组', 'err'); return; }
       prefillLink(target, intent);
     }
-    // 分享、书签小工具、拖进来的链接共用：打开「添加网址」并预填；没带标题就马上去读网页标题。
-    function prefillLink(target, share) {
-      openLinkModal(target, null, 'single');
+    // 外部分享只进预览；标题为空也不探测来源站。确认前不签票、不写入笔记、不新建收藏。
+    function prefillLink(target, input) {
+      const share = input && validShare(input.url, input.name);
+      if (!share || !entryAuthorized() || !openLinkModal(target, null, 'single', share)) return;
       $('lk_url').value = share.url;
-      if (share.name) $('lk_name').value = share.name;
+      $('lk_name').value = share.name.slice(0, 60);   // 仅收藏的名称有 60 字上限；聊天 / 笔记沿用原分享标题
       refreshDupHint();
-      if (!share.name) fetchLinkTitle();
-      $('lk_name').focus();
     }
+    function showShareActions(available) {
+      $('shareAsk').hidden = !available || !chatAvailable();
+      $('shareNote').hidden = !available || !vaultAvailable();
+      $('shareActions').hidden = $('shareAsk').hidden && $('shareNote').hidden;
+    }
+    function routeSharedLink(destination) {
+      const share = linkEdit.share;
+      if (!share || !entryAuthorized() || !$('linkModal').classList.contains('show')) return;
+      if (!(destination === 'chat' ? chatAvailable() : destination === 'vault' && vaultAvailable())) return;
+      const details = [share.name, share.url].filter(Boolean).join('\n');
+      $('linkModal').classList.remove('show');
+      openAsk(destination === 'chat' ? '请帮我了解这个链接：\n' + details : details, 'link',
+        destination === 'chat' ? '问 Halo：确认问题' : '存笔记：确认内容', destination);
+    }
+    $('shareAsk').addEventListener('click', () => routeSharedLink('chat'));
+    $('shareNote').addEventListener('click', () => routeSharedLink('vault'));
     function dropTargetGroup() { return findGroup(LIB.page) ? LIB.page : (libGroups()[0] || {}).id; }
 
     // ===== 把链接拖进来收藏 =====
@@ -9409,7 +9706,7 @@
     function dropAccepts(e) {
       const types = e.dataTransfer ? Array.from(e.dataTransfer.types || []) : [];
       return !DROP.internal && types.includes('text/uri-list') && !types.includes('Files') && canEdit() && !libraryLocked()
-        && !document.querySelector('.modal-mask.show') && !!dropTargetGroup();
+        && entryAuthorized() && !document.querySelector('.modal-mask.show') && (!!dropTargetGroup() || askAvailable());
     }
     function droppedLink(dt) {
       const moz = (dt.getData('text/x-moz-url') || '').split(/\r?\n/);
@@ -9419,17 +9716,19 @@
       if (!name) {
         // 从网页里拖出来的链接带着 text/html：链接文字就是现成的名称（文字就是网址本身时不算）。
         const html = dt.getData('text/html');
-        const a = html ? new DOMParser().parseFromString(html, 'text/html').querySelector('a') : null;
+        const template = document.createElement('template');   // inert：取文字，不加载拖入的页面资源
+        if (html) template.innerHTML = html;
+        const a = html && template.content.querySelector('a');
         const text = a ? a.textContent.replace(/\s+/g, ' ').trim() : '';
         if (text && !looksLikeUrl(text)) name = text;
       }
-      return url ? { url, name: name.slice(0, 60) } : null;
+      return validShare(url, name);
     }
     window.addEventListener('dragenter', (e) => {
       if (!dropAccepts(e)) return;
       e.preventDefault();
       const g = findGroup(dropTargetGroup());
-      $('dropHintTo').textContent = g ? `添加到「${g.name}」` : '';
+      $('dropHintTo').textContent = g ? `添加到「${g.name}」` : '选择处理方式';
       $('dropHint').hidden = false;
     });
     $('dropHint').addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });

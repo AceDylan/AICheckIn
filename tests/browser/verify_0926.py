@@ -347,6 +347,9 @@ def dashboard_more(b):
     import datetime as _dt
     def mutate(store):
         seed_dashboard(store)
+        fields = store["bookmarks"][0]["fields"]
+        next(f for f in fields if f["id"] == "reset")["time_kind"] = "quota_reset"
+        next(f for f in fields if f["id"] == "bal")["reset_field_id"] = "reset"
         bf = store["bookmarks"][1]["fields"][0]   # 中转站 B：没有重置时间的普通余额，用它看日均和还能用几天
         bf.pop("error", None); bf["value"] = "40"
         store["bookmarks"].append({"name": "只是书签", "url": "https://plain.example.com", "fields": [], "show_on_home": False})

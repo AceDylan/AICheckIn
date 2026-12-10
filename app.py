@@ -19,6 +19,7 @@ import hashlib
 import hmac
 import html
 import json
+import math
 import os
 import random
 import re
@@ -757,6 +758,7 @@ def _fetch_json_value(cfg, proxy_url):
 
 FIELD_TYPES = ("amount", "time", "raw")
 TS_UNITS = ("auto", "s", "ms")
+TIME_KINDS = ("expiry", "quota_reset", "ordinary")
 DEFAULT_TZ = "Asia/Shanghai"
 # 旧数据单一 balance_config 迁移后的字段 id，前端据此标识「由旧余额配置迁移」。
 LEGACY_FIELD_ID = "balance"
@@ -1046,7 +1048,16 @@ def clean_field(raw, existing=None, taken=()):
     if curl_text:
         field["curl"] = curl_text
 
+    # Older clients do not know these display/reminder options. Missing retains the
+    # previous setting; null / empty explicitly clears it. Never infer from a label.
+    old_options = existing if existing and existing.get("type") == ftype else {}
     if ftype == "amount":
+        ref = raw.get("reset_field_id", old_options.get("reset_field_id"))
+        if ref not in (None, ""):
+            if not isinstance(ref, str) or not _FIELD_ID_RE.fullmatch(ref):
+                errors.append("关联的额度重置字段 ID 无效")
+            else:
+                field["reset_field_id"] = ref
         divisor_raw = raw.get("divisor")
         if divisor_raw is not None and str(divisor_raw).strip() != "":
             try:
@@ -1064,7 +1075,7 @@ def clean_field(raw, existing=None, taken=()):
         elif unit:
             field["unit"] = unit
         # 低于多少时在看板上标「余额偏低」（可选）。
-        warn_raw = raw.get("warn_below")
+        warn_raw = raw.get("warn_below", old_options.get("warn_below"))
         if warn_raw is not None and str(warn_raw).strip() != "":
             try:
                 warn_below = float(warn_raw)
@@ -1075,6 +1086,12 @@ def clean_field(raw, existing=None, taken=()):
             else:
                 field["warn_below"] = warn_below
     elif ftype == "time":
+        kind = raw.get("time_kind", old_options.get("time_kind"))
+        if kind not in (None, ""):
+            if kind not in TIME_KINDS:
+                errors.append("日期用途需为到期 / 续费、额度重置或普通日期")
+            else:
+                field["time_kind"] = kind
         ts_unit = str(raw.get("ts_unit") or "auto").strip().lower()
         if ts_unit not in TS_UNITS:
             errors.append("时间戳单位需为 auto / s / ms")
@@ -1087,7 +1104,7 @@ def clean_field(raw, existing=None, taken=()):
         field["tz"] = tz
         # 到期前几天开始提醒（可选，默认 7 天）：VPS、域名续费往往要提前更久。
         # 0 = 不提醒，只显示倒计时：「额度重置时间」这类每天 / 每月都会到的时间，按到期算会永远「快到期」。
-        days_raw = raw.get("warn_days")
+        days_raw = raw.get("warn_days", old_options.get("warn_days"))
         if days_raw is not None and str(days_raw).strip() != "":
             try:
                 warn_days = int(str(days_raw).strip())
@@ -1200,6 +1217,12 @@ def clean_bookmark(payload, existing=None):
                 pos = next((i for i, o in enumerate(existing_fields) if o["id"] == LEGACY_FIELD_ID), 0)
                 fields = others[:pos] + [f] + others[pos:]
 
+    # Validate after all fields have stable IDs; forward references and reordering
+    # are valid, but links across sites, to a deleted date or to an expiry are not.
+    resets = {f["id"] for f in fields if f.get("type") == "time" and f.get("time_kind") == "quota_reset"}
+    for f in fields:
+        if f.get("reset_field_id") and f["reset_field_id"] not in resets:
+            errors.append("字段「{0}」关联的额度重置日期不存在或用途已变，请重新选择或取消关联".format(f["label"]))
     if errors:
         raise ValueError("；".join(errors))
 
@@ -1470,7 +1493,7 @@ def public_config(item, reveal=False):
 # 请求体、接口 URL（常带 key / token 查询参数）。这些一律不出现在开放接口里。
 _FIELD_SECRET_KEYS = ("headers", "curl", "body", "url", "method")
 # 展示用的非敏感元信息（缺失则不输出，保持响应精简）。
-_FIELD_PUBLIC_META = ("unit", "divisor", "ts_unit", "tz", "warn_below", "warn_days", "snooze_until")
+_FIELD_PUBLIC_META = ("unit", "divisor", "ts_unit", "tz", "warn_below", "warn_days", "snooze_until", "time_kind", "reset_field_id")
 
 
 def public_error(message):
@@ -1630,9 +1653,9 @@ def _now_str():
     return datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
-def server_clock():
+def server_clock(now=None):
     """服务器本地时间与时区：定时签到按它执行，页面拿来和浏览器所在时区比对。"""
-    now = datetime.datetime.now().astimezone()
+    now = (now or datetime.datetime.now()).astimezone()
     offset = now.utcoffset() or datetime.timedelta(0)
     minutes = int(offset.total_seconds() // 60)
     sign = "+" if minutes >= 0 else "-"
@@ -1695,16 +1718,19 @@ def metrics_key(config):
     )
 
 
-def read_metrics():
-    """读取指标快照映射 {key: {quota_awarded, wallet_balance, used_quota, request_count, updated_at}}。"""
-    path = Path(METRICS_FILE)
-    if not path.is_file():
-        return {}
+def read_metrics(strict=False):
+    """展示可回退为空；写人工标记时必须能完整读回快照，不能覆盖读坏的原文件。"""
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (ValueError, OSError):
+        data = json.loads(Path(METRICS_FILE).read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("快照不是对象")
+        return data
+    except FileNotFoundError:
         return {}
-    return data if isinstance(data, dict) else {}
+    except (ValueError, OSError):
+        if strict:
+            raise
+        return {}
 
 
 def update_metric(config, serialized, mark_signed=False, outcome=False):
@@ -3567,15 +3593,23 @@ def api_configs():
         })
     schedule = store.get("schedule") or {}
     refresh = store.get("refresh") or {}
-    metrics = read_metrics()
-    today = _today_str()
+    try:
+        metrics, metrics_readable = read_metrics(strict=True), True
+    except (OSError, ValueError):
+        metrics, metrics_readable = {}, False
+    now = _schedule_now()
+    today = now.date().isoformat()
+    dispatch, dispatch_note = _today_dispatch(schedule, now) if unlocked else ("", "")
     configs_out = []
     for c in store["configs"]:
         pc = public_config(c, reveal=unlocked)
-        snap = metrics.get(metrics_key(c)) or None
+        raw_snap = metrics.get(metrics_key(c), {})
+        pc["snapshot_unknown"] = not metrics_readable or not isinstance(raw_snap, dict)
+        snap = raw_snap if isinstance(raw_snap, dict) and raw_snap else None
         pc["metrics"] = snap  # 上一次获取的指标快照，供刷新后填充。
         # 今日是否已签到（手动/定时签到成功或已签到跳过时写入），供前端「待签到」跨刷新统计。
         pc["checked_in_today"] = bool(snap and snap.get("last_checkin_date") == today)
+        pc["manual_done_today"] = bool(not pc["enabled"] and snap and snap.get("manual_done_date") == today)
         configs_out.append(pc)
     proxy_url = str(store.get("proxy_url") or "")
     # 签到现在完全是管理功能（执行、历史、编辑都要解锁），账号清单对未解锁访客
@@ -3618,11 +3652,13 @@ def api_configs():
             "retry_limit": SCHEDULE_RETRY_LIMIT,
             "retry_delay_minutes": SCHEDULE_RETRY_DELAY_MIN,
             "batch_state": _batch_state(schedule, today) if unlocked else "",
-            # 今天还没签成功的启用配置数：>0 且未用完重试次数时，后台还会自动补签。
-            "pending_today": len(pending_configs(store, metrics)) if schedule.get("enabled") else 0,
+            "day": today if unlocked else "",
+            "dispatch": dispatch, "dispatch_note": dispatch_note,
+            # 未收到今日平台成功回执的启用账户数。是否等补签另看 dispatch。
+            "pending_today": sum(1 for c in configs_out if c["enabled"] and not c["checked_in_today"]) if schedule.get("enabled") else 0,
             # 服务器时钟：页面只在它与浏览器所在时区不一致时才提示设置 TZ，并在执行时间旁显示服务器现在几点。
             # 属于部署信息，只给已解锁的人（和部署自检同一待遇）。
-            "clock": server_clock() if unlocked else None,
+            "clock": server_clock(now) if unlocked else None,
         },
         "refresh": {
             "enabled": bool(refresh.get("enabled")),
@@ -3689,6 +3725,48 @@ def _admin_store_edit(edit):
         with _store_lock:
             return edit(payload, *args, **kwargs)
     return wrapped
+
+
+@app.put("/api/configs/<int:idx>/manual-done")
+@_admin_store_edit
+def api_manual_done(payload, idx):
+    """用户自己在站点签完后的个人标记。不是平台回执，不改签到日期、额度或历史。"""
+    if not isinstance(payload, dict) or type(payload.get("done")) is not bool or not request.args.get("expect"):
+        return jsonify({"ok": False, "error": "需要账户标识和明确的完成状态"}), 400
+    store, err = _load_store_or_error()
+    if err:
+        return err
+    configs = store["configs"]
+    if idx >= len(configs):
+        return jsonify({"ok": False, "stale": True, "error": "账户已被移除，请刷新"}), 409
+    cfg = configs[idx]
+    stale = _stale_target(cfg, metrics_key, "这个账户")
+    if stale:
+        return stale
+    if cfg.get("enabled", True):
+        return jsonify({"ok": False, "stale": True, "error": "此账户不是手动签到账户"}), 409
+    with _metrics_lock:
+        day = _schedule_now().date().isoformat()
+        if payload.get("day") != day:
+            return jsonify({"ok": False, "stale": True, "error": "服务器日期已改变，请刷新后重新确认"}), 409
+        try:
+            metrics = read_metrics(strict=True)
+            key = metrics_key(cfg)
+            snap = metrics.get(key, {})
+            if not isinstance(snap, dict):
+                raise ValueError("快照损坏")
+            if payload["done"] != (snap.get("manual_done_date") == day):
+                if payload["done"]:
+                    snap["manual_done_date"] = day
+                else:
+                    snap.pop("manual_done_date", None)
+                metrics[key] = snap
+                path = Path(METRICS_FILE)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                _write_text_atomic(path, json.dumps(metrics, ensure_ascii=False, indent=2))
+        except (OSError, ValueError):
+            return jsonify({"ok": False, "error": "人工标记未保存，请检查指标快照及数据目录权限"}), 500
+    return jsonify({"ok": True, "day": day, "done": payload["done"]})
 
 
 @app.post("/api/configs")
@@ -5697,12 +5775,14 @@ def _write_todos_locked(items):
         raise RuntimeError("待办写入失败（请检查数据目录是否可写）：{0}".format(exc))
 
 
-def mutate_todos(change):
-    """锁内「读 → 改 → 写」。change(items) 就地修改列表，可抛 ValueError / LookupError；返回写入后的列表。"""
+def mutate_todos(change, *, mirror=False):
+    """锁内读改写，返回当前列表。change 显式返回 False 表示无需落盘 / 排队镜像。"""
     with _todos_lock:
         items = read_todos()
-        change(items)
-        _write_todos_locked(items)
+        if change(items) is not False:   # 同一条创建请求重送：只回当前列表，不重复落盘 / 镜像
+            _write_todos_locked(items)
+            if mirror:
+                mirror_todos_later(items)   # 只排队；按落盘顺序交给后台镜像
         return items
 
 
@@ -5712,14 +5792,13 @@ def _todos_call(change):
     if guard:
         return guard
     try:
-        items = mutate_todos(change)
+        items = mutate_todos(change, mirror=True)
     except ValueError as exc:
         return jsonify({"ok": False, "error": str(exc)}), 400
     except LookupError as exc:
         return jsonify({"ok": False, "error": str(exc)}), 404
     except RuntimeError as exc:
         return jsonify({"ok": False, "error": str(exc)}), 500
-    mirror_todos_later(items)   # 开了镜像才会做，且只丢一个后台线程，不影响这次响应
     return jsonify({"ok": True, "todos": items})
 
 
@@ -5748,11 +5827,18 @@ def api_todo_create():
 
     def change(items):
         text = _clean_todo_text(payload.get("text"))
+        tid = payload.get("create_id")
+        if tid is not None:
+            if not isinstance(tid, str) or not re.fullmatch(r"[0-9a-f]{32}", tid):
+                raise ValueError("无效的待办提交标识")
+            # 客户端只在重试同一草稿时复用此 id。迟到的重试也不能覆盖另一台设备后来的编辑。
+            if any(t["id"] == tid for t in items):
+                return False
         if len(items) >= MAX_TODOS:
             raise ValueError("待办最多 {0} 条，先清掉一些已完成的吧".format(MAX_TODOS))
         now = _now_str()
         # 新待办放最前面：刚记下的事通常就是接下来要做的事。
-        items.insert(0, {"id": _gen_link_id({t["id"] for t in items}), "text": text, "done": False,
+        items.insert(0, {"id": tid or _gen_link_id({t["id"] for t in items}), "text": text, "done": False,
                          "created_at": now, "updated_at": now, "done_at": ""})
     return _todos_call(change)
 
@@ -7808,6 +7894,42 @@ def _batch_state(schedule, today):
     if not isinstance(claim, dict) or claim.get("day") != today:
         return ""
     return "running" if _active_schedule_claim and claim.get("id") == _active_schedule_claim else "unconfirmed"
+
+
+def _today_dispatch(schedule, now):
+    """只读说明，不登记轮次、不派发。没有明确资格就不告诉用户等自动补签。"""
+    day = now.date().isoformat()
+    state = _batch_state(schedule, day)
+    if state == "unconfirmed":
+        return "unconfirmed", "今日有未确认的轮次；请先核对运行记录，不要重复签到"
+    if state == "running":
+        return "running", "定时轮次正在执行，等待回执"
+    if not schedule.get("enabled"):
+        return "action", "未开启每日定时签到"
+    if not (SCHEDULER_ENABLED and _sched_thread and _sched_thread.is_alive()):
+        return "action", "后台调度未运行"
+    at = str(schedule.get("time") or "").strip()
+    if not re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", at):
+        return "unknown", "定时时刻不明确，请检查系统设置"
+    if schedule.get("last_run_date") != day:
+        return "scheduled", "今日定时轮次尚未完成（服务器时间 " + at + "）"
+    if SCHEDULE_RETRY_LIMIT <= 0:
+        return "action", "自动补签已关闭"
+    # 旧配置缺少轮次或出错时不推测；实际调度仍按 _due_batch 自己的规则判断。
+    try:
+        count = int(str(schedule["retry_count"]))
+        last = float(schedule["last_attempt_ts"])
+        if count < 0 or not math.isfinite(last) or last < 0:
+            raise ValueError()
+    except (KeyError, ValueError, TypeError, OverflowError):
+        return "unknown", "补签轮次或时间无法确认，请核对运行记录"
+    if count >= SCHEDULE_RETRY_LIMIT:
+        return "action", "今日自动补签次数已用完"
+    # 跨日后旧轮次不再派发；时钟回拨时调度器不等待未来的时间戳。
+    midnight = datetime.datetime.combine(now.date() + datetime.timedelta(days=1), datetime.time()).timestamp()
+    if 0 < last <= now.timestamp() and last + SCHEDULE_RETRY_DELAY_MIN * 60 >= midnight:
+        return "action", "补签间隔跨过服务器零点，今天不再补签"
+    return "retry", "等待自动补签（今日剩余 {0} 次）".format(SCHEDULE_RETRY_LIMIT - count)
 
 
 def _due_batch(store, kind, now):
