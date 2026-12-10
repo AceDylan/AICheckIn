@@ -31,7 +31,9 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import weakref
 from concurrent.futures import ThreadPoolExecutor
+from functools import wraps
 from urllib.parse import quote, urlencode, urljoin, urlparse
 from pathlib import Path
 
@@ -113,7 +115,9 @@ elif len(ADMIN_PASSWORD) < MIN_ADMIN_PASSWORD_LEN:
     )
 
 # 并发保护：配置写、历史写、签到执行各一把锁。
-_store_lock = threading.Lock()
+# 同一服务进程内，共用这把锁覆盖 config.json 的整个读—改—写，而不只锁最后的 rename。
+# write_store 也会获取它：让直接替换、恢复与各类增量更新参加同一个事务顺序。
+_store_lock = threading.RLock()
 _history_lock = threading.Lock()
 _run_lock = threading.Lock()
 _metrics_lock = threading.Lock()
@@ -198,14 +202,9 @@ def read_store():
 
 
 def _write_text_atomic(path, text):
-    """先写同目录临时文件再原子替换；替换不可用时退回就地写入。
+    """只通过同目录临时文件替换目标；写入、刷盘或替换失败时，原文件不能动。
 
-    config.json 装着全部凭据，就地截断写入一旦中途失败（磁盘写满、容器被杀），
-    留下的就是半截 JSON，下次启动整份配置都读不出来。同一文件系统内的 rename
-    要么全成要么全不成，配合 fsync 才能保证「要么是旧的完整内容，要么是新的完整内容」。
-
-    少数部署把 config.json 本身做成 bind mount（而不是挂它所在的目录），这时
-    rename 会失败（EBUSY / EXDEV / EINVAL），回退到就地写入，行为与从前一致。
+    直接 bind mount 单个文件不支持原子替换；请挂载它所在的可写目录。
     """
     # 新建时用 0600（里面是凭据）；文件已存在则沿用它的权限，不擅自改变部署现状。
     try:
@@ -227,14 +226,12 @@ def _write_text_atomic(path, text):
         os.chmod(tmp_path, mode)
         os.replace(tmp_path, str(path))
         tmp_path = None
-    except OSError:
-        if tmp_path:
+    finally:
+        if tmp_path is not None:
             try:
                 os.unlink(tmp_path)
             except OSError:
                 pass
-        path.write_text(text, encoding="utf-8")  # 失败则由调用方转成 RuntimeError
-        return
     # 目录项也刷一次，确保 rename 本身落盘（掉电后新文件名才真的存在）。
     try:
         dir_fd = os.open(str(path.parent), os.O_RDONLY)
@@ -293,7 +290,7 @@ def write_store(store):
             _write_text_atomic(path, text)
         except OSError as exc:
             raise RuntimeError(
-                "配置写入失败（请检查挂载是否只读、容器用户对数据目录是否有写权限）：{0}".format(exc)
+                "配置写入失败（请挂载可写的数据目录，而非单个配置文件；检查可用空间和写权限）：{0}".format(exc)
             )
 
 
@@ -1217,7 +1214,6 @@ def _apply_field(field, proxy_url):
 
     成功：写 value（+raw）与 updated_at，清除 error。失败：写 error + updated_at，保留上次 value 不动。
     """
-    now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     display, raw, err = None, None, None
     try:
         value, err = _fetch_json_value(field, proxy_url)
@@ -1225,7 +1221,7 @@ def _apply_field(field, proxy_url):
             display, raw, err = convert_value(value, field)
     except Exception as exc:  # noqa: BLE001 - 单个字段异常不应影响批量流程。
         err = "刷新失败：{0}".format(exc)
-    field["updated_at"] = now
+    field["updated_at"] = _now_str()
     if err:
         field["error"] = err
         return False, err
@@ -1238,27 +1234,6 @@ def _apply_field(field, proxy_url):
     return True, display
 
 
-def refresh_bookmark_fields(bookmark, proxy_url, field_id=None):
-    """刷新收藏的全部启用字段（或 field_id 指定的单个字段，不论启用与否），并同步旧键镜像。
-
-    返回 [{id, label, ok, value|error}]；field_id 不存在时返回空列表。
-    """
-    normalize_bookmark(bookmark)
-    results = []
-    for f in bookmark.get("fields") or []:
-        if field_id is not None:
-            if f.get("id") != field_id:
-                continue
-        elif not f.get("enabled", True):
-            continue
-        ok, msg = _apply_field(f, proxy_url)
-        entry = {"id": f["id"], "label": f.get("label"), "ok": ok}
-        entry["value" if ok else "error"] = msg
-        results.append(entry)
-    sync_legacy_balance(bookmark)
-    return results
-
-
 def bookmark_snapshot_key(bookmark):
     """收藏的稳定标识：网址 + 名称。独立于数组下标，增删改导入都不会错位。"""
     return "{0}|{1}".format(
@@ -1267,18 +1242,47 @@ def bookmark_snapshot_key(bookmark):
     )
 
 
-def collect_field_snapshots(bookmark):
-    """取出该收藏各字段的取值快照：{field_id: {value/raw/updated_at/error}}。"""
-    out = {}
+# 单 worker、多线程：只保留正在处理的请求。较新的请求即使已结束，旧请求也不会再是当前请求。
+_latest_field_refresh = weakref.WeakValueDictionary()
+
+
+def _field_target(bookmark, field):
+    # 分项比对，不用显示 / 历史键的分隔符拼接来识别配置。
+    return bookmark.get("url"), bookmark.get("name"), field.get("id")
+
+
+def _refresh_signature(field):
+    return _field_signature(field), field.get("enabled", True), field.get("unit")
+
+
+class _FieldSample:
+    """一次实际取数。登记顺序先于网络 I/O，快照只属于这个字段，没有整站缓存副本。"""
+
+    def __init__(self, bookmark, field, proxy_url):
+        self.target = _field_target(bookmark, field)
+        self.signature = _refresh_signature(field)
+        self.proxy_url = proxy_url
+        self.field = dict(field)
+        self.ok = None
+        self.accepted = False
+
+    def fetch(self):
+        self.ok, _ = _apply_field(self.field, self.proxy_url)
+
+
+def _begin_field_refresh(bookmark, proxy_url, field_id=None):
+    """在 _store_lock 内登记（一组请求一起登记）；返回后放锁，再发请求。"""
+    samples = []
     for field in bookmark.get("fields") or []:
-        fid = field.get("id")
-        if not fid:
+        if field_id is None and not field.get("enabled", True):
             continue
-        out[fid] = {k: field[k] for k in _SNAPSHOT_KEYS if field.get(k) not in (None, "")}
-    return out
+        if field_id is not None and field.get("id") != field_id:
+            continue
+        sample = _FieldSample(bookmark, field, proxy_url)
+        _latest_field_refresh[sample.target] = sample
+        samples.append(sample)
+    return samples
 
-
-_snapshot_merge_lock = threading.Lock()
 
 # 看板金额字段的每日余额点：data/field_history.json = {"<网址|名称>|<字段 id>": [["YYYY-MM-DD", 12.34], …]}。
 # 每次取数成功（手动刷新、后台自动刷新）把当前值记成「今天」的一个点，同一天只留最后一次；
@@ -1325,27 +1329,18 @@ def _amount_number(value):
         return None
 
 
-def record_field_history(store):
-    """把各看板站点金额字段的当前值记成今天的点；取数失败的字段不记（它显示的是上次成功的旧值）。"""
-    today = _today_str()
+def record_field_history(points_to_add):
+    """只接收这次成功合并的金额采样；沿用的展示值、失败和空调度都不能产生新点。"""
     history = dict(read_field_history())
     changed = False
-    for bookmark in store.get("bookmarks") or []:
-        bkey = bookmark_snapshot_key(bookmark)
-        for field in bookmark.get("fields") or []:
-            if (field.get("type") or "amount") != "amount" or field.get("error"):
-                continue
-            number = _amount_number(field.get("value"))
-            if number is None:
-                continue
-            key = "{0}|{1}".format(bkey, field.get("id"))
-            old = history.get(key) or []
-            points = [p for p in old if isinstance(p, list) and len(p) == 2 and p[0] != today]
-            points.append([today, round(number, 6)])
-            points = points[-FIELD_HISTORY_KEEP:]
-            if points != old:
-                history[key] = points
-                changed = True
+    for key, day, number in points_to_add:
+        old = history.get(key) or []
+        points = [p for p in old if isinstance(p, list) and len(p) == 2 and p[0] != day]
+        points.append([day, round(number, 6)])
+        points = sorted(points, key=lambda p: str(p[0]))[-FIELD_HISTORY_KEEP:]
+        if points != old:
+            history[key] = points
+            changed = True
     # 改名 / 删掉的站点留下的旧序列：最后一个点也在保留期之外的就清掉。
     cutoff = (datetime.date.today() - datetime.timedelta(days=FIELD_HISTORY_KEEP)).isoformat()
     for key in [k for k, v in history.items() if not v or not isinstance(v[-1], list) or str(v[-1][0]) < cutoff]:
@@ -1360,37 +1355,47 @@ def record_field_history(store):
 
 
 def persist_field_snapshots(snapshots, schedule_run=None, refresh_run=False):
-    """把刷新拿到的取值快照合并回**最新的** store 并落盘；成功返回 True。
-
-    后台任务（定时签到、定时刷新）可能跑几十秒，页面上的「刷新」也要等对方接口几秒，
-    其间用户完全可能保存过配置，或者另一个站点的刷新先写完了。如果把开始时读到的
-    那份 store 整个写回去，这些改动就被静默冲掉了。所以这里重新读一次，只按
-    (收藏标识, 字段 id) 把快照贴回去；期间被删掉、改了名或换了接口配置的字段找不到
-    对应项，直接丢弃这份快照。读—改—写整段加锁：几个站点同时刷新也不会互相覆盖。
-    """
-    with _snapshot_merge_lock:
+    """重新读取配置，只合并本次采样；返回写入后的 store（失败则 None）。不在锁内请求上游。"""
+    with _store_lock:
         return _persist_field_snapshots_locked(snapshots, schedule_run, refresh_run)
 
 
-def _persist_field_snapshots_locked(snapshots, schedule_run, refresh_run):
+def _persist_field_snapshots_locked(samples, schedule_run, refresh_run):
     try:
         store = read_store()
     except RuntimeError:
-        return False
+        return None
+    targets = {}
     for bookmark in store.get("bookmarks") or []:
-        snap = snapshots.get(bookmark_snapshot_key(bookmark))
-        if not snap:
-            continue
         for field in bookmark.get("fields") or []:
-            values = snap.get(field.get("id"))
-            if values is None:
-                continue
-            for key in _SNAPSHOT_KEYS:
-                if key in values:
-                    field[key] = values[key]
-                else:
-                    field.pop(key, None)
+            key = _field_target(bookmark, field)
+            # 导入的重复站点甚至可能共享字段 id。不能分辨是哪条时不猜。
+            targets[key] = (bookmark, field) if key not in targets else None
+
+    points, changed = [], False
+    for sample in samples:
+        target = targets.get(sample.target)
+        if _latest_field_refresh.get(sample.target) is not sample:
+            continue
+        del _latest_field_refresh[sample.target]
+        if target is None or sample.ok is None:
+            continue
+        bookmark, field = target
+        if _refresh_signature(field) != sample.signature or store.get("proxy_url", "") != sample.proxy_url:
+            continue
+        # 失败只贴错误和尝试时间，绝不拿请求开始时缓存的 value/raw 替换最新值。
+        for key in (_SNAPSHOT_KEYS if sample.ok else ("error", "updated_at")):
+            if key in sample.field:
+                field[key] = sample.field[key]
+            else:
+                field.pop(key, None)
+        sample.accepted = changed = True
         sync_legacy_balance(bookmark)
+        if sample.ok and field.get("type") == "amount":
+            number = _amount_number(field.get("value"))
+            if number is not None:
+                points.append(("%s|%s" % (bookmark_snapshot_key(bookmark), field["id"]),
+                               field["updated_at"][:10], number))
     if schedule_run:
         schedule = dict(store.get("schedule") or {})
         schedule.update(schedule_run)
@@ -1400,37 +1405,24 @@ def _persist_field_snapshots_locked(snapshots, schedule_run, refresh_run):
         refresh["last_run_time"] = _now_str()
         refresh["last_run_ts"] = time.time()
         store["refresh"] = refresh
-    try:
-        write_store(store)
-    except RuntimeError:
-        return False
-    record_field_history(store)
-    return True
-
-
-def refresh_all_bookmarks(store):
-    """刷新 store 里所有配置了接口字段的收藏，返回可合并的快照映射。"""
-    snapshots = {}
-    for bookmark in store.get("bookmarks") or []:
-        if not bookmark.get("fields"):
-            continue
+    if changed or schedule_run or refresh_run:
         try:
-            refresh_bookmark_fields(bookmark, store.get("proxy_url", ""))
-        except Exception:  # noqa: BLE001 - 单条收藏失败不影响整体调度。
-            continue
-        snapshots[bookmark_snapshot_key(bookmark)] = collect_field_snapshots(bookmark)
-    return snapshots
+            write_store(store)
+        except RuntimeError:
+            return None
+    record_field_history(points)
+    return store
 
 
-def _apply_balance_to_bookmark(bookmark, proxy_url):
-    """兼容旧调用：刷新全部启用字段。返回 (all_ok, balance_or_errmsg)。"""
-    results = refresh_bookmark_fields(bookmark, proxy_url)
-    if not results:
-        return False, "未配置接口字段"
-    failed = [r for r in results if not r["ok"]]
-    if failed:
-        return False, "；".join("{0}：{1}".format(r["label"], r["error"]) for r in failed)
-    return True, bookmark.get("balance") or results[0].get("value")
+def refresh_all_bookmarks(_trigger_store):
+    """全量刷新从最新配置一次登记各个启用字段，之后不持锁取数。签到期间的配置可能已变。"""
+    with _store_lock:
+        store = read_store()
+        samples = [sample for bookmark in store.get("bookmarks") or []
+                   for sample in _begin_field_refresh(bookmark, store.get("proxy_url", ""))]
+    for sample in samples:
+        sample.fetch()
+    return samples
 
 
 # 完全不透露内容的占位掩码：长度也固定，免得从掩码长度反推出 token 长度。
@@ -3225,7 +3217,12 @@ def collect_diagnostics(request_is_https=None):
                 detail += " · 上次 {0}".format(schedule["last_run_time"])
             ran_today = schedule.get("last_run_date") == _today_str()
             pending = len(pending_configs(store))
-            if not ran_today:
+            state = _batch_state(schedule, _today_str())
+            if state == "unconfirmed":
+                checks.append(_check("error", "定时签到", detail + " · 今日有未确认的轮次，已暂停自动补签，请核对运行记录"))
+            elif state == "running":
+                checks.append(_check("ok", "定时签到", detail + " · 本轮正在执行"))
+            elif not ran_today:
                 # 今天的主轮次还没到点。此时 pending 只是「还没轮到」，不是失败。
                 checks.append(_check("ok", "定时签到", detail + " · 今日尚未执行"))
             elif pending:
@@ -3620,6 +3617,7 @@ def api_configs():
             "retry_count": schedule.get("retry_count") or 0,
             "retry_limit": SCHEDULE_RETRY_LIMIT,
             "retry_delay_minutes": SCHEDULE_RETRY_DELAY_MIN,
+            "batch_state": _batch_state(schedule, today) if unlocked else "",
             # 今天还没签成功的启用配置数：>0 且未用完重试次数时，后台还会自动补签。
             "pending_today": len(pending_configs(store, metrics)) if schedule.get("enabled") else 0,
             # 服务器时钟：页面只在它与浏览器所在时区不一致时才提示设置 TZ，并在执行时间旁显示服务器现在几点。
@@ -3677,12 +3675,25 @@ def api_config_secret(idx):
 # 路由：配置增删改（管理）
 # =========================
 
+def _admin_store_edit(edit):
+    """短小的管理编辑：先鉴权并收完请求，再锁住从读取最新配置到提交的整个过程。
+
+    仅用于本地配置编辑。需访问外部站点的操作先在锁外完成，只锁最后的结果合并。
+    """
+    @wraps(edit)
+    def wrapped(*args, **kwargs):
+        guard = _guard_admin()
+        if guard:
+            return guard
+        payload = (request.get_json(silent=True) or {}) if request.method != "DELETE" else {}
+        with _store_lock:
+            return edit(payload, *args, **kwargs)
+    return wrapped
+
+
 @app.post("/api/configs")
-def api_config_create():
-    guard = _guard_admin()
-    if guard:
-        return guard
-    payload = request.get_json(silent=True) or {}
+@_admin_store_edit
+def api_config_create(payload):
     try:
         cleaned = clean_config(payload)
     except ValueError as exc:
@@ -3697,11 +3708,8 @@ def api_config_create():
 
 
 @app.put("/api/configs/<int:idx>")
-def api_config_update(idx):
-    guard = _guard_admin()
-    if guard:
-        return guard
-    payload = request.get_json(silent=True) or {}
+@_admin_store_edit
+def api_config_update(payload, idx):
     try:
         store = read_store()
     except RuntimeError as exc:
@@ -3724,10 +3732,8 @@ def api_config_update(idx):
 
 
 @app.delete("/api/configs/<int:idx>")
-def api_config_delete(idx):
-    guard = _guard_admin()
-    if guard:
-        return guard
+@_admin_store_edit
+def api_config_delete(_payload, idx):
     try:
         store = read_store()
     except RuntimeError as exc:
@@ -3751,11 +3757,8 @@ def api_config_delete(idx):
 # =========================
 
 @app.post("/api/bookmarks")
-def api_bookmark_create():
-    guard = _guard_admin()
-    if guard:
-        return guard
-    payload = request.get_json(silent=True) or {}
+@_admin_store_edit
+def api_bookmark_create(payload):
     try:
         cleaned = clean_bookmark(payload)
     except ValueError as exc:
@@ -3792,10 +3795,8 @@ def bookmark_from_config(config):
 
 
 @app.post("/api/bookmarks/from_config/<int:idx>")
-def api_bookmark_from_config(idx):
-    guard = _guard_admin()
-    if guard:
-        return guard
+@_admin_store_edit
+def api_bookmark_from_config(_payload, idx):
     store, err = _load_store_or_error()
     if err:
         return err
@@ -3819,11 +3820,8 @@ def api_bookmark_from_config(idx):
 
 
 @app.put("/api/bookmarks/<int:idx>")
-def api_bookmark_update(idx):
-    guard = _guard_admin()
-    if guard:
-        return guard
-    payload = request.get_json(silent=True) or {}
+@_admin_store_edit
+def api_bookmark_update(payload, idx):
     try:
         store = read_store()
     except RuntimeError as exc:
@@ -3846,10 +3844,8 @@ def api_bookmark_update(idx):
 
 
 @app.delete("/api/bookmarks/<int:idx>")
-def api_bookmark_delete(idx):
-    guard = _guard_admin()
-    if guard:
-        return guard
+@_admin_store_edit
+def api_bookmark_delete(_payload, idx):
     try:
         store = read_store()
     except RuntimeError as exc:
@@ -3869,12 +3865,9 @@ def api_bookmark_delete(idx):
 
 
 @app.post("/api/bookmarks/reorder")
-def api_bookmark_reorder():
+@_admin_store_edit
+def api_bookmark_reorder(payload):
     """重排收藏顺序：接收旧下标的新排列 order，须为 0..n-1 的一个全排列。"""
-    guard = _guard_admin()
-    if guard:
-        return guard
-    payload = request.get_json(silent=True) or {}
     order = payload.get("order")
     try:
         store = read_store()
@@ -3897,29 +3890,59 @@ def api_bookmark_reorder():
     return jsonify({"ok": True})
 
 
-def _bookmark_refresh_response(store, bookmark, results):
-    """刷新结果统一响应：ok 表示所请求字段全部成功；附带最新收藏对象与旧键 balance 供前端就地更新。
+def _refresh_bookmark(idx, field_id=None):
+    guard = _guard_admin()
+    if guard:
+        return guard
+    with _store_lock:
+        store, err = _load_store_or_error()
+        if err:
+            return err
+        bookmarks = store["bookmarks"]
+        if idx >= len(bookmarks):
+            return jsonify({"ok": False, "error": "收藏不存在"}), 404
+        bookmark = bookmarks[idx]
+        stale = _stale_target(bookmark, bookmark_snapshot_key, "这个站点")
+        if stale:
+            return stale
+        # 自动刷新遇到新鲜的缓存：没有采样，不写历史，也不打断另一个正在执行的刷新。
+        max_age = request.args.get("max_age", type=int) or 0
+        if field_id is None and 0 < max_age <= 86400 and _fields_fetched_within(bookmark, max_age):
+            return jsonify({"ok": True, "fresh": True, "results": [], "bookmark": public_bookmark(bookmark),
+                            "balance": bookmark.get("balance"), "balance_updated_at": bookmark.get("balance_updated_at")})
+        samples = _begin_field_refresh(bookmark, store.get("proxy_url", ""), field_id)
+        if not samples:
+            if field_id is not None:
+                return jsonify({"ok": False, "error": "字段不存在"}), 404
+            return jsonify({"ok": False, "error": "该收藏没有启用的接口字段"}), 400
 
-    只把这个站点刚取到的值合并回最新的配置（见 persist_field_snapshots），不整份写回请求开始时读到的那份：
-    否则等对方接口的这几秒里别处的改动、别的站点的刷新结果都会被冲掉。
-    """
-    if not persist_field_snapshots({bookmark_snapshot_key(bookmark): collect_field_snapshots(bookmark)}):
-        return jsonify({"ok": False, "error": "配置写入失败（请检查数据目录是否可写）"}), 500
-    failed = [r for r in results if not r["ok"]]
-    resp = {
-        "ok": bool(results) and not failed,
-        "results": results,
-        # 前端拿到后直接替换 STATE.bookmarks[i]，因此这里也用公开视图，
-        # 免得凭据经由刷新响应重新回到页面内存里。
-        "bookmark": public_bookmark(bookmark),
-        "balance": bookmark.get("balance"),
-        "balance_updated_at": bookmark.get("balance_updated_at"),
-    }
-    if not results:
-        resp["error"] = "没有可刷新的字段"
-    elif failed:
-        resp["error"] = "；".join("{0}：{1}".format(r["label"], r["error"]) for r in failed)
-    return jsonify(resp)
+    for sample in samples:
+        sample.fetch()
+    with _store_lock:
+        store = _persist_field_snapshots_locked(samples, None, False)
+        if store is None:
+            return jsonify({"ok": False, "error": "配置读写失败（请检查数据目录）"}), 500
+        bookmarks = store["bookmarks"]
+        if idx >= len(bookmarks) or (bookmarks[idx].get("url"), bookmarks[idx].get("name")) != samples[0].target[:2]:
+            return jsonify({"ok": False, "stale": True, "error": "站点已调整或删除，请刷新页面"}), 409
+        # 响应也取合并后的公开视图（包括这期间其它字段刷新 / 编辑的结果）。
+        bookmark = bookmarks[idx]
+        fields = {f["id"]: f for f in bookmark["fields"]}
+        results = []
+        for sample in samples:
+            if sample.accepted:
+                field = fields[sample.target[2]]
+                key = "value" if sample.ok else "error"
+                results.append({"id": field["id"], "label": field["label"], "ok": sample.ok,
+                                key: field.get(key) if sample.ok else public_error(field.get(key))})
+        resp = {"ok": all(r["ok"] for r in results), "results": results, "bookmark": public_bookmark(bookmark),
+                "balance": bookmark.get("balance"), "balance_updated_at": bookmark.get("balance_updated_at")}
+        if len(results) != len(samples):
+            resp.update(ok=False, stale=True, error="已有更新的刷新请求，或字段配置已变；旧结果未采用")
+            return jsonify(resp), 409
+        if not resp["ok"]:
+            resp["error"] = "；".join("{0}：{1}".format(r["label"], r["error"]) for r in results if not r["ok"])
+        return jsonify(resp)
 
 
 @app.get("/api/bookmarks/<int:idx>/secret")
@@ -3947,29 +3970,7 @@ def api_bookmark_secret(idx):
 @app.post("/api/bookmarks/<int:idx>/refresh_balance")
 def api_bookmark_refresh_balance(idx):
     """刷新指定收藏的全部启用字段（旧路径名保留以兼容）；需管理密码。"""
-    guard = _guard_admin()
-    if guard:
-        return guard
-    try:
-        store = read_store()
-    except RuntimeError as exc:
-        return jsonify({"ok": False, "error": str(exc)}), 500
-    bookmarks = store["bookmarks"]
-    if idx < 0 or idx >= len(bookmarks):
-        return jsonify({"ok": False, "error": "收藏不存在"}), 404
-    stale = _stale_target(bookmarks[idx], bookmark_snapshot_key, "这个站点")
-    if stale:
-        return stale
-    bookmark = bookmarks[idx]
-    if not [f for f in bookmark.get("fields") or [] if f.get("enabled", True)]:
-        return jsonify({"ok": False, "error": "该收藏没有启用的接口字段"}), 400
-    # 页面「看见时自动刷新」带 max_age（秒）：别的设备 / 标签页刚取过数，就把现有的值回给它，不再打扰对方接口。
-    max_age = request.args.get("max_age", type=int) or 0
-    if 0 < max_age <= 86400 and _fields_fetched_within(bookmark, max_age):
-        return jsonify({"ok": True, "fresh": True, "results": [], "bookmark": public_bookmark(bookmark),
-                        "balance": bookmark.get("balance"), "balance_updated_at": bookmark.get("balance_updated_at")})
-    results = refresh_bookmark_fields(bookmark, store.get("proxy_url", ""))
-    return _bookmark_refresh_response(store, bookmark, results)
+    return _refresh_bookmark(idx)
 
 
 def _fields_fetched_within(bookmark, seconds):
@@ -3994,24 +3995,7 @@ def _fields_fetched_within(bookmark, seconds):
 @app.post("/api/bookmarks/<int:idx>/fields/<field_id>/refresh")
 def api_bookmark_refresh_field(idx, field_id):
     """刷新指定收藏的单个字段（即使已禁用也可手动刷新）；需管理密码。"""
-    guard = _guard_admin()
-    if guard:
-        return guard
-    try:
-        store = read_store()
-    except RuntimeError as exc:
-        return jsonify({"ok": False, "error": str(exc)}), 500
-    bookmarks = store["bookmarks"]
-    if idx < 0 or idx >= len(bookmarks):
-        return jsonify({"ok": False, "error": "收藏不存在"}), 404
-    stale = _stale_target(bookmarks[idx], bookmark_snapshot_key, "这个站点")
-    if stale:
-        return stale
-    bookmark = bookmarks[idx]
-    if not any(f.get("id") == field_id for f in bookmark.get("fields") or []):
-        return jsonify({"ok": False, "error": "字段不存在"}), 404
-    results = refresh_bookmark_fields(bookmark, store.get("proxy_url", ""), field_id=field_id)
-    return _bookmark_refresh_response(store, bookmark, results)
+    return _refresh_bookmark(idx, field_id)
 
 
 @app.post("/api/bookmarks/<int:idx>/fields/<field_id>/snooze")
@@ -4028,7 +4012,7 @@ def api_bookmark_field_snooze(idx, field_id):
     if not 0 <= days <= FIELD_SNOOZE_MAX_DAYS:
         return jsonify({"ok": False, "error": "暂停天数需为 0–%d 的整数（0 = 恢复提醒）" % FIELD_SNOOZE_MAX_DAYS}), 400
     # 和刷新结果的合并共用一把锁：读—改—写之间不会被别的刷新冲掉。
-    with _snapshot_merge_lock:
+    with _store_lock:
         try:
             store = read_store()
         except RuntimeError as exc:
@@ -4511,22 +4495,23 @@ def persist_link_checks(gid, results):
     探测可能跑几十秒，其间用户完全可能改过这个分组。重新读一次，只按 link id 贴回
     结果；期间被删掉或换了网址的链接直接跳过。
     """
-    try:
-        store = read_store()
-    except RuntimeError:
-        return None
-    _, group = _find_group(store, gid)
-    if group is None:
-        return None
-    for link in group.get("links") or []:
-        found = results.get(link.get("id"))
-        if found:
-            link["check"] = found
-    try:
-        write_store(store)
-    except RuntimeError:
-        return None
-    return store
+    with _store_lock:
+        try:
+            store = read_store()
+        except RuntimeError:
+            return None
+        _, group = _find_group(store, gid)
+        if group is None:
+            return None
+        for link in group.get("links") or []:
+            found = results.get(link.get("id"))
+            if found:
+                link["check"] = found
+        try:
+            write_store(store)
+        except RuntimeError:
+            return None
+        return store
 
 
 def _find_group(store, gid):
@@ -4642,17 +4627,14 @@ def _bookmark_home_target(store, item):
 
 
 @app.put("/api/library/home")
-def api_library_home():
+@_admin_store_edit
+def api_library_home(payload):
     """一次保存首页选择；以分组 + 链接 id 定位，不复制链接数据。
 
     links 必填（网址分组里的选择）；bookmarks 可选（站点看板里的选择，
     形如 [{"index": 0, "url": "https://…"}]）。不带 bookmarks 键时看板的选择保持不变，
     旧客户端因此不会把看板站点从首页清掉。
     """
-    guard = _guard_admin()
-    if guard:
-        return guard
-    payload = request.get_json(silent=True)
     selections = payload.get("links") if isinstance(payload, dict) else None
     if not isinstance(selections, list):
         return jsonify({"ok": False, "error": "请选择首页网址"}), 400
@@ -4695,12 +4677,9 @@ def api_library_home():
 
 
 @app.put("/api/bookmarks/<int:idx>/home")
-def api_bookmark_home(idx):
+@_admin_store_edit
+def api_bookmark_home(payload, idx):
     """单个看板站点「展示到首页 / 从首页移除」。只改这一个标记，不碰接口字段与快照。"""
-    guard = _guard_admin()
-    if guard:
-        return guard
-    payload = request.get_json(silent=True)
     if not isinstance(payload, dict) or not isinstance(payload.get("show_on_home"), bool):
         return jsonify({"ok": False, "error": "缺少 show_on_home"}), 400
     store, err = _load_store_or_error()
@@ -4741,11 +4720,8 @@ def api_link_title():
 
 
 @app.post("/api/link_groups")
-def api_link_group_create():
-    guard = _guard_admin()
-    if guard:
-        return guard
-    payload = request.get_json(silent=True) or {}
+@_admin_store_edit
+def api_link_group_create(payload):
     store, err = _load_store_or_error()
     if err:
         return err
@@ -4763,11 +4739,8 @@ def api_link_group_create():
 
 
 @app.put("/api/link_groups/<gid>")
-def api_link_group_update(gid):
-    guard = _guard_admin()
-    if guard:
-        return guard
-    payload = request.get_json(silent=True) or {}
+@_admin_store_edit
+def api_link_group_update(payload, gid):
     store, err = _load_store_or_error()
     if err:
         return err
@@ -4785,10 +4758,8 @@ def api_link_group_update(gid):
 
 
 @app.delete("/api/link_groups/<gid>")
-def api_link_group_delete(gid):
-    guard = _guard_admin()
-    if guard:
-        return guard
+@_admin_store_edit
+def api_link_group_delete(_payload, gid):
     store, err = _load_store_or_error()
     if err:
         return err
@@ -4803,12 +4774,9 @@ def api_link_group_delete(gid):
 
 
 @app.post("/api/link_groups/reorder")
-def api_link_group_reorder():
+@_admin_store_edit
+def api_link_group_reorder(payload):
     """按分组 id 列表重排；order 须恰好为现有全部分组 id 的一个排列。"""
-    guard = _guard_admin()
-    if guard:
-        return guard
-    payload = request.get_json(silent=True) or {}
     order = payload.get("order")
     store, err = _load_store_or_error()
     if err:
@@ -4824,12 +4792,9 @@ def api_link_group_reorder():
 
 
 @app.post("/api/link_groups/<gid>/links")
-def api_link_create(gid):
+@_admin_store_edit
+def api_link_create(payload, gid):
     """新增链接：请求体为单条链接对象，或 {links: [...]} 批量新增（逐条校验，任一失败整体不写入）。"""
-    guard = _guard_admin()
-    if guard:
-        return guard
-    payload = request.get_json(silent=True) or {}
     store, err = _load_store_or_error()
     if err:
         return err
@@ -4865,12 +4830,9 @@ def api_link_create(gid):
 
 
 @app.put("/api/link_groups/<gid>/links/<lid>")
-def api_link_update(gid, lid):
+@_admin_store_edit
+def api_link_update(payload, gid, lid):
     """更新链接；请求体可带 group 指定目标分组 id 以移动链接（追加到目标分组末尾）。"""
-    guard = _guard_admin()
-    if guard:
-        return guard
-    payload = request.get_json(silent=True) or {}
     store, err = _load_store_or_error()
     if err:
         return err
@@ -4909,10 +4871,8 @@ def api_link_update(gid, lid):
 
 
 @app.delete("/api/link_groups/<gid>/links/<lid>")
-def api_link_delete(gid, lid):
-    guard = _guard_admin()
-    if guard:
-        return guard
+@_admin_store_edit
+def api_link_delete(_payload, gid, lid):
     store, err = _load_store_or_error()
     if err:
         return err
@@ -4963,12 +4923,9 @@ def api_link_group_check(gid):
 
 
 @app.post("/api/link_groups/<gid>/links/reorder")
-def api_link_reorder(gid):
+@_admin_store_edit
+def api_link_reorder(payload, gid):
     """按链接 id 列表重排分组内顺序；order 须恰好为该分组全部链接 id 的一个排列。"""
-    guard = _guard_admin()
-    if guard:
-        return guard
-    payload = request.get_json(silent=True) or {}
     order = payload.get("order")
     store, err = _load_store_or_error()
     if err:
@@ -7189,21 +7146,22 @@ def api_import():
             cleaned_groups.append(cg)
 
     try:
-        store = read_store()
-        store["configs"] = cleaned
-        if proxy_url is not None:
-            store["proxy_url"] = str(proxy_url or "").strip()
-        # 这两个的校验会抛 ValueError（时间格式、刷新间隔档位）。不单独接住的话
-        # 会一路冒到 500 处理器，用户只看到「服务器内部错误」，不知道哪个字段不对。
-        if isinstance(schedule, dict):
-            store["schedule"] = _clean_schedule(schedule, store.get("schedule") or {})
-        if isinstance(payload, dict) and isinstance(payload.get("refresh"), dict):
-            store["refresh"] = _clean_refresh(payload["refresh"], store.get("refresh") or {})
-        if cleaned_bookmarks is not None:
-            store["bookmarks"] = cleaned_bookmarks
-        if cleaned_groups is not None:
-            store["link_groups"] = cleaned_groups
-        write_store(store)
+        with _store_lock:
+            store = read_store()
+            store["configs"] = cleaned
+            if proxy_url is not None:
+                store["proxy_url"] = str(proxy_url or "").strip()
+            # 这两个的校验会抛 ValueError（时间格式、刷新间隔档位）。不单独接住的话
+            # 会一路冒到 500 处理器，用户只看到「服务器内部错误」，不知道哪个字段不对。
+            if isinstance(schedule, dict):
+                store["schedule"] = _clean_schedule(schedule, store.get("schedule") or {})
+            if isinstance(payload, dict) and isinstance(payload.get("refresh"), dict):
+                store["refresh"] = _clean_refresh(payload["refresh"], store.get("refresh") or {})
+            if cleaned_bookmarks is not None:
+                store["bookmarks"] = cleaned_bookmarks
+            if cleaned_groups is not None:
+                store["link_groups"] = cleaned_groups
+            write_store(store)
         # 待办同样是可选项：导入数据带了 todos 数组才覆盖（旧版导出的文件没有这个键）。
         if isinstance(payload, dict) and isinstance(payload.get("todos"), list):
             imported_todos = _coerce_todos(payload["todos"])
@@ -7245,20 +7203,20 @@ def api_restore():
     source = _backup_path(backup_id)
     if source is None:
         return jsonify({"ok": False, "error": "备份标识无效"}), 400
-    if not source.is_file():
-        return jsonify({"ok": False, "error": "该备份不存在"}), 404
-
-    valid, summary = _describe_backup(source)
-    if not valid:
-        # 拿一份坏备份去覆盖，只会把一个问题变成两个。
-        return jsonify({"ok": False, "error": "这份备份本身也读不出来：{0}".format(summary)}), 400
-
-    path = Path(CONFIG_FILE)
     try:
-        text = source.read_text(encoding="utf-8")
         with _store_lock:
+            if not source.is_file():
+                return jsonify({"ok": False, "error": "该备份不存在"}), 404
+
+            valid, summary = _describe_backup(source)
+            if not valid:
+                # 拿一份坏备份去覆盖，只会把一个问题变成两个。
+                return jsonify({"ok": False, "error": "这份备份本身也读不出来：{0}".format(summary)}), 400
+
+            path = Path(CONFIG_FILE)
+            text = source.read_text(encoding="utf-8")
             if path.is_file():
-                stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+                stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
                 keep = path.with_name("{0}.corrupt-{1}".format(path.name, stamp))
                 _write_text_atomic(keep, path.read_text(encoding="utf-8", errors="replace"))
             _write_text_atomic(path, text)
@@ -7308,11 +7266,8 @@ def _clean_schedule(payload, existing):
 
 
 @app.put("/api/settings")
-def api_settings():
-    guard = _guard_admin()
-    if guard:
-        return guard
-    payload = request.get_json(silent=True) or {}
+@_admin_store_edit
+def api_settings(payload):
     try:
         store = read_store()
     except RuntimeError as exc:
@@ -7840,55 +7795,144 @@ def api_vault_todos_sync():
 # 后台定时调度
 # =========================
 
-def _scheduler_tick():
-    """每分钟检查一次：到达设定时间且当天未跑过，则执行一次全量签到。"""
-    try:
-        store = read_store()
-    except RuntimeError:
-        return
+# 仅用来区分「本进程正在执行」与「上次中断」；禁止重放的依据始终是磁盘上的 claim。
+_active_schedule_claim = None
+
+
+def _schedule_now():
+    return datetime.datetime.now()
+
+
+def _batch_state(schedule, today):
+    claim = schedule.get("batch_claim")
+    if not isinstance(claim, dict) or claim.get("day") != today:
+        return ""
+    return "running" if _active_schedule_claim and claim.get("id") == _active_schedule_claim else "unconfirmed"
+
+
+def _due_batch(store, kind, now):
+    """执行资格：每次用同一时间点核对日期、时刻、轮次、补签间隔与最新账户。"""
     schedule = store.get("schedule") or {}
     if not schedule.get("enabled"):
-        return
-    t = str(schedule.get("time") or "").strip()
-    m = re.match(r"^([01]?\d|2[0-3]):([0-5]\d)$", t)
-    if not m:
-        return
-    hh, mm = int(m.group(1)), int(m.group(2))
-    now = datetime.datetime.now()
-    today = now.strftime("%Y-%m-%d")
-    if schedule.get("last_run_date") == today:
-        return
-    if (now.hour, now.minute) < (hh, mm):
-        return
+        return None
+    day = now.date().isoformat()
+    if _batch_state(schedule, day):
+        return None  # 没有收尾回执，不能推断哪些请求已经送达（也不能换成「补签」重放）
+    match = re.fullmatch(r"([01]?\d|2[0-3]):([0-5]\d)", str(schedule.get("time") or "").strip())
+    if not match or (now.hour, now.minute) < tuple(map(int, match.groups())):
+        return None
+    if kind == "scheduled":
+        if schedule.get("last_run_date") == day:
+            return None
+        configs = [cfg for cfg in store["configs"] if cfg.get("enabled", True)]
+        # 没有启用账户时不调用签到服务；原本依赖每日联动取数的看板仍可刷新。
+        if not configs and not any(b.get("fields") for b in store.get("bookmarks") or []):
+            return None
+        return day, 0, configs
 
-    with _run_lock:
-        # 二次确认，避免与并发触发重复。
+    if schedule.get("last_run_date") != day or SCHEDULE_RETRY_LIMIT <= 0:
+        return None
+    try:
+        attempts = int(schedule.get("retry_count") or 0)
+        last_ts = float(schedule.get("last_attempt_ts") or 0)
+    except (TypeError, ValueError):
+        return None  # 计数 / 时间损坏时不猜测可用的次数
+    if attempts < 0 or attempts >= SCHEDULE_RETRY_LIMIT:
+        return None
+    if last_ts and 0 <= now.timestamp() - last_ts < SCHEDULE_RETRY_DELAY_MIN * 60:
+        return None
+    pending = pending_configs(store, today=day)
+    return (day, attempts + 1, pending) if pending else None
+
+
+def _claim_batch(kind, candidate):
+    # _run_lock 已持有。配置锁只覆盖重新判定与占位这一小段；绝不持它打网络。
+    with _store_lock:
         store = read_store()
-        schedule = store.get("schedule") or {}
-        if schedule.get("last_run_date") == today:
-            return
-        configs = store["configs"]
+        now = _schedule_now()
+        batch = _due_batch(store, kind, now)
+        if not batch or batch[:2] != candidate[:2]:
+            return None
+        day, attempt, configs = batch
+        claim = {"id": secrets.token_hex(12), "day": day, "kind": kind, "attempt": attempt}
+        store["schedule"].update(batch_claim=claim, retry_count=attempt, last_attempt_ts=now.timestamp())
+        write_store(store)
+        # 常规配置写入对不支持目录 fsync 的文件系统尽力而为；自动派发宁可不跑。
+        fd = os.open(str(Path(CONFIG_FILE).parent), os.O_RDONLY)
         try:
-            results = run_checkin(configs, store["proxy_url"])
-            record_history("scheduled", results)
-            # 定时签到同样回写快照（含失败原因），保持签到页与手动签到一致。
-            record_outcomes(configs, results)
-        except Exception as exc:  # noqa: BLE001
-            record_history("scheduled", error="定时签到失败：{0}".format(exc))
-        # 定时签到联动刷新收藏字段：配置了接口字段的收藏顺带取一次，
-        # 成败状态写回各字段（失败写 error），供前端展示。
-        snapshots = refresh_all_bookmarks(store)
-        # 上面的签到 + 刷新可能跑了几十秒，期间用户可能保存过配置：重新读一份最新
-        # store，只贴回快照与调度时间，避免把这些编辑冲掉。
-        # 无论签到成功与否都标记当天已跑，避免循环重试。
-        persist_field_snapshots(snapshots, schedule_run={
-            "last_run_date": today, "last_run_time": _now_str(),
-            # 新的一天重新计数；失败项交给 _retry_tick 稍后补签。
-            "retry_count": 0, "last_attempt_ts": time.time(),
-        })
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        return store, configs, claim
 
 
-def pending_configs(store, metrics=None):
+def _finish_batch(claim):
+    with _store_lock:
+        store = read_store()
+        schedule = store["schedule"]
+        if schedule.get("batch_claim") != claim:
+            raise RuntimeError("调度占位已改变，不能覆盖最新配置")
+        now = _schedule_now()
+        if claim["kind"] == "scheduled":
+            schedule.update(last_run_date=claim["day"], last_run_time=now.strftime("%Y-%m-%d %H:%M:%S"))
+        schedule["last_attempt_ts"] = now.timestamp()
+        del schedule["batch_claim"]
+        write_store(store)
+
+
+def _scheduled_batch_tick(kind):
+    global _active_schedule_claim
+    try:
+        candidate = _due_batch(read_store(), kind, _schedule_now())
+    except RuntimeError:
+        return
+    if not candidate:
+        return
+    with _run_lock:
+        try:
+            claimed = _claim_batch(kind, candidate)
+        except (OSError, RuntimeError):
+            app.logger.error("调度占位未能确认落盘，未派发本轮签到")
+            record_history(kind, error="调度占位未能确认落盘，本轮未派发。请检查数据目录。")
+            return
+        if not claimed:
+            return
+        store, configs, claim = claimed
+        _active_schedule_claim = claim["id"]
+        try:
+            if configs:
+                results = run_checkin(configs, store["proxy_url"])
+                if len(results) != len(configs) or any(
+                        r.get("status") not in ("signed", "skipped", "failed", "disabled") for r in results):
+                    raise RuntimeError("没有收到完整的逐账户结果")
+                record_history(kind, results)
+                record_outcomes(configs, results)
+                # 指标写入原是尽力而为；补签靠它排除已成功的账户。没写进去就不能放行下一轮。
+                metrics = read_metrics()
+                valid_days = {claim["day"], _schedule_now().date().isoformat()}  # 执行可能跨午夜
+                if any((metrics.get(metrics_key(cfg)) or {}).get("last_checkin_date") not in valid_days
+                       for cfg, result in zip(configs, results) if result["status"] in ("signed", "skipped")):
+                    raise RuntimeError("成功账户的签到日期没有落盘")
+            _finish_batch(claim)
+        except Exception as exc:  # 获取部分结果或收尾失败时，保留占位，本日不自动重放。
+            app.logger.warning("调度轮次未获完整回执，停止本日自动重试")
+            record_history(kind, error="本轮结果待核实，今天不再自动派发：{0}".format(public_error(exc)))
+            return
+        finally:
+            _active_schedule_claim = None
+
+        # 附带的看板取数不是签到回执的一部分；其成败绝不影响今天是否已派发。
+        if kind == "scheduled":
+            snapshots = refresh_all_bookmarks(store)
+            if snapshots and not persist_field_snapshots(snapshots):
+                app.logger.warning("定时签到已结束，但看板快照未保存")
+
+
+def _scheduler_tick():
+    _scheduled_batch_tick("scheduled")
+
+
+def pending_configs(store, metrics=None, today=None):
     """今天还没签到成功的启用配置。
 
     判据用指标快照里的 last_checkin_date，而不是上一轮的 results 数组——
@@ -7899,7 +7943,7 @@ def pending_configs(store, metrics=None):
     """
     if metrics is None:
         metrics = read_metrics()
-    today = _today_str()
+    today = today or _today_str()
     pending = []
     for cfg in store.get("configs") or []:
         if not cfg.get("enabled", True):
@@ -7911,59 +7955,7 @@ def pending_configs(store, metrics=None):
 
 
 def _retry_tick():
-    """补签：定时签到当天失败的账号，隔一段时间自动再试几次。
-
-    原先无论成功与否都把当天标记为「已跑」，于是 08:30 恰好断网就等于这天彻底没签。
-    这里只重跑「今天还没签成功」的账号，不会给已成功的账号重复发请求。
-    """
-    if SCHEDULE_RETRY_LIMIT <= 0:
-        return
-    try:
-        store = read_store()
-    except RuntimeError:
-        return
-    schedule = store.get("schedule") or {}
-    if not schedule.get("enabled"):
-        return
-    today = _today_str()
-    if schedule.get("last_run_date") != today:
-        return  # 当天的主轮次还没跑，轮不到补签
-    try:
-        attempts = int(schedule.get("retry_count") or 0)
-    except (TypeError, ValueError):
-        attempts = 0
-    if attempts >= SCHEDULE_RETRY_LIMIT:
-        return
-    try:
-        last_ts = float(schedule.get("last_attempt_ts") or 0)
-    except (TypeError, ValueError):
-        last_ts = 0.0
-    now = time.time()
-    # 时钟回拨（now - last_ts < 0）同样当作「等够了」，否则会卡住不再补签。
-    if last_ts and 0 <= now - last_ts < SCHEDULE_RETRY_DELAY_MIN * 60:
-        return
-    pending = pending_configs(store)
-    if not pending:
-        return
-
-    with _run_lock:
-        # 二次确认：等锁期间可能已经被手动签到补上了。
-        store = read_store()
-        schedule = store.get("schedule") or {}
-        if schedule.get("last_run_date") != today:
-            return
-        pending = pending_configs(store)
-        if not pending:
-            return
-        try:
-            results = run_checkin(pending, store["proxy_url"])
-            record_history("retry", results)
-            record_outcomes(pending, results)
-        except Exception as exc:  # noqa: BLE001
-            record_history("retry", error="补签失败：{0}".format(exc))
-        persist_field_snapshots({}, schedule_run={
-            "retry_count": attempts + 1, "last_attempt_ts": time.time(),
-        })
+    _scheduled_batch_tick("retry")
 
 
 def _refresh_tick():

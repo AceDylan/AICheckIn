@@ -259,8 +259,8 @@ class OmniSharesHomeSearchTest(unittest.TestCase):
 
     def test_both_surfaces_build_extra_rows_from_one_function(self):
         self.assertEqual(self.html.count("function searchExtraRows("), 1)
-        self.assertIn("rows.concat(searchExtraRows(text, items))", self.html)          # 首页
-        self.assertIn("searchExtraRows(text, omniResults)", self.html)                 # ⌘K 面板
+        self.assertIn("rows.concat(searchExtraRows(text, hits))", self.html)          # 首页
+        self.assertIn("searchExtraRows(text, omniMatches)", self.html)                 # ⌘K 面板
 
     def test_both_surfaces_run_rows_through_one_function(self):
         self.assertIn("function runHomeSearchRow(row) { runSearchRow(row, clearHomeSearch); }", self.html)

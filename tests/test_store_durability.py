@@ -8,14 +8,9 @@ config.json 装着全部凭据。就地截断写入一旦在中途失败（磁�
 import errno
 import json
 import os
-import pathlib
 import stat
 import unittest
-
-
-def os_path_cls():
-    """当前平台的具体 Path 类（PosixPath / WindowsPath）；Path 本身不能直接继承。"""
-    return pathlib.Path(".")
+from unittest.mock import patch
 
 from tests._support import StoreIsolationMixin, app_module  # noqa: F401  须早于 app 导入
 from app import app, read_store, write_store  # noqa: E402
@@ -56,51 +51,44 @@ class AtomicWriteTest(StoreIsolationMixin, unittest.TestCase):
         # 必须同目录，跨文件系统 rename 不是原子的。
         self.assertEqual(os.path.dirname(src), os.path.dirname(app_module.CONFIG_FILE))
 
-    def test_previous_content_survives_a_failed_write(self):
+    def test_replace_failure_never_truncates_target(self):
         write_store(dict(SAMPLE, proxy_url="first"))
-        original = self.read_config()
+        target = self.data_dir / "config.json"
+        original = target.read_bytes()
+        # 单文件 bind mount 报 EBUSY；同样不能为了“保存成功”退回截断原文件。
+        for err in (errno.ENOSPC, errno.EBUSY):
+            with self.subTest(errno=err), patch.object(os, "replace", side_effect=OSError(err, "replace failed")):
+                with self.assertRaises(RuntimeError):
+                    write_store(dict(SAMPLE, proxy_url="second"))
+                self.assertEqual(target.read_bytes(), original)
+                self.assertEqual(list(self.data_dir.glob("*.tmp")), [])
 
-        # 原子替换与就地回退双双失败（磁盘写满），write_store 必须抛 RuntimeError。
-        base = type(os_path_cls())
+    def test_partial_temp_write_is_reported_without_touching_old_bytes(self):
+        target = self.data_dir / "config.json"
+        self.write_config(dict(SAMPLE, proxy_url="before"))
+        original = target.read_bytes()
+        real_fdopen = os.fdopen
+        client = app.test_client()
 
-        class ExplodingPath(base):
-            def write_text(self, *args, **kwargs):
-                raise OSError(errno.ENOSPC, "No space left on device")
+        for fault in (errno.ENOSPC, errno.EFBIG):
+            def partial(fd, *args, **kwargs):
+                handle = real_fdopen(fd, *args, **kwargs)
+                write = handle.write
 
-        real_replace, real_path = os.replace, app_module.Path
+                def fail_after_prefix(text):
+                    write(text[:17])
+                    handle.flush()  # 临时文件确实已有一段新数据，但绝不能成为活动数据。
+                    raise OSError(fault, "partial write")
 
-        def boom(src, dst):
-            raise OSError(errno.ENOSPC, "No space left on device")
+                handle.write = fail_after_prefix
+                return handle
 
-        os.replace = boom
-        app_module.Path = ExplodingPath
-        try:
-            with self.assertRaises(RuntimeError):
-                write_store(dict(SAMPLE, proxy_url="second"))
-        finally:
-            os.replace = real_replace
-            app_module.Path = real_path
-
-        # 旧文件仍是完整的、可解析的，且临时文件已清理。
-        self.assertEqual(self.read_config(), original)
-        self.assertEqual(read_store()["proxy_url"], "first")
-        self.assertEqual([n for n in os.listdir(str(self.data_dir)) if n.endswith(".tmp")], [])
-
-    def test_falls_back_when_rename_is_unavailable(self):
-        # config.json 本身被做成 bind mount 时 rename 会失败，必须退回就地写入而不是报错。
-        write_store(dict(SAMPLE, proxy_url="before"))
-        real_replace = os.replace
-
-        def busy(src, dst):
-            raise OSError(errno.EBUSY, "Device or resource busy")
-
-        os.replace = busy
-        try:
-            write_store(dict(SAMPLE, proxy_url="after"))
-        finally:
-            os.replace = real_replace
-        self.assertEqual(read_store()["proxy_url"], "after")
-        self.assertEqual([n for n in os.listdir(str(self.data_dir)) if n.endswith(".tmp")], [])
+            with self.subTest(errno=fault), patch.object(os, "fdopen", side_effect=partial):
+                resp = client.put("/api/settings", json={"proxy_url": "after"})
+                self.assertEqual(resp.status_code, 500)
+                self.assertFalse(resp.get_json()["ok"])
+                self.assertEqual(target.read_bytes(), original)
+                self.assertEqual(list(self.data_dir.glob("*.tmp")), [])
 
     def test_a_backup_of_the_previous_content_is_kept(self):
         write_store(dict(SAMPLE, proxy_url="v1"))

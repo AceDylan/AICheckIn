@@ -28,7 +28,7 @@ class RetryTestBase(StoreIsolationMixin, unittest.TestCase):
         TODAY = app_module._today_str()
         self.write_config({
             "configs": [CFG_A, CFG_B, CFG_OFF], "proxy_url": "", "bookmarks": [], "link_groups": [],
-            "schedule": {"enabled": True, "time": "08:30", "last_run_date": TODAY,
+            "schedule": {"enabled": True, "time": "00:00", "last_run_date": TODAY,
                          "last_run_time": "2026-09-15 08:30:00", "retry_count": 0, "last_attempt_ts": 0},
         })
         # 签到本身用假函数替换，测试只关心调度决策，不打网络。

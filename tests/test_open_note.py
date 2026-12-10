@@ -62,9 +62,8 @@ setTimeout(() => {
   runHomeSearchRow({ type: 'note', hit: { path: '知识库/x.md', url: __VAULT__ + '/note/x' } }); snap('search hit');
   switchView('bookmarks');
   location.search = '?note=' + encodeURIComponent('项目/z.md');
-  out.noteParam = consumeNoteParam(); snap('note param');
+  readEntryHandoff(); resumeEntryHandoff(); snap('note param');
   location.search = '';
-  out.noParam = consumeNoteParam();
   out.opened = [];
   globalThis.open = (u) => out.opened.push(u);
   STATE.vault_embed = null;
@@ -239,8 +238,6 @@ class OpenNoteTest(unittest.TestCase):
 
     def test_a_note_address_from_elsewhere_opens_in_the_vault_tab(self):
         step = self.steps["note param"]
-        self.assertTrue(self.out["noteParam"])
-        self.assertFalse(self.out["noParam"])   # 没有 ?note= 就交给分享参数处理
         self.assertEqual(step["view"], "vault")
         self.assertEqual(step["src"], frame_src("项目/z.md"))
 
@@ -253,8 +250,7 @@ class OpenNoteShapeTest(unittest.TestCase):
             cls.html = fh.read()
 
     def test_a_note_link_from_elsewhere_is_read_from_the_query(self):
-        self.assertIn("new URLSearchParams(location.search).get('note')", self.html)
-        self.assertIn("if (!consumeNoteParam()) consumeShareParams();", self.html)
+        self.assertIn("path: q.get('note')", self.html)
 
     def test_a_capture_offers_to_show_the_note(self):
         self.assertIn("const said = data.deduped ? `之前那次已经存进「${data.path}」，这次没有重复写入` : `已存入「${data.path}」`;", self.html)

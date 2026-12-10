@@ -427,7 +427,7 @@ class PageShapeTest(unittest.TestCase):
         self.assertIn("frame.setAttribute('referrerpolicy', 'no-referrer');", self.html)
 
     def test_only_addresses_on_the_configured_origin_go_into_the_frame(self):
-        self.assertIn("data.url.startsWith(base + '/')) target = data.url;", self.html)
+        self.assertIn("entry.origin !== new URL(base).origin", self.html)
 
     def test_the_ticket_travels_in_the_fragment(self):
         # 票据只许待在 # 后面：查询串会进反代日志，也会跟着 Referer 走出去。

@@ -619,12 +619,17 @@
         <kbd class="omni-kbd">Esc</kbd>
       </div>
       <div class="omni-list" id="omniList" role="listbox" aria-label="搜索结果"></div>
+      <nav class="omni-foot" id="omniPager" aria-label="搜索结果分页" hidden>
+        <button type="button" class="btn ghost sm" id="omniPrev" aria-controls="omniList" title="上一页（Page Up）">上一页</button>
+        <button type="button" class="btn ghost sm" id="omniNext" aria-controls="omniList" title="下一页（Page Down）">下一页</button>
+        <output class="omni-foot-meta" id="omniRange" aria-live="polite"></output>
+      </nav>
       <div class="omni-foot">
         <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
         <span id="omniEnterHint"><kbd>Enter</kbd> <span id="omniEnterLabel">打开</span></span>
         <span id="omniShiftHint"><kbd>⇧</kbd>+<kbd>Enter</kbd> <span id="omniShiftLabel">跳到所在分组</span></span>
         <span id="omniEngineHint" hidden><kbd>Tab</kbd> 换引擎 · <b id="omniEngineName">Google</b></span>
-        <span class="omni-foot-meta"><span id="omniHint" class="omni-hint"></span><span id="omniCount"></span></span>
+        <span class="omni-foot-meta"><span id="omniHint" class="omni-hint"></span><output id="omniCount"></output></span>
       </div>
     </div>
   </div>
@@ -757,7 +762,6 @@
     let STATE = { configs: [], bookmarks: [], link_groups: [], proxy_url: '', schedule: {}, admin_required: false, admin_unlocked: true };
     let PRIVATE_PROMPTED = false;   // 私密模式的解锁引导每次加载只跳一次，别反复抢焦点
     let UNLOCK_RETURN = false;      // 从首页的「已锁定」卡片去解锁：解锁成功后回到首页
-    let SHARE_HANDLED = false;      // 分享参数每次加载只消费一次
     let STATE_LOADED = false;
     let BOOT_FAILED = false;   // 第一次取数没成功（多半是网络）：收藏页显示「连不上」而不是「从第一个网址开始」
     let RESULTS = [];  // 与 configs 同序的本次签到结果；未签到项为空，回退到持久化指标快照。
@@ -2221,7 +2225,7 @@
         // 页面自带的加载动作被跳过了——这里按当前所在页面补上。
         refreshActiveView(currentViewName());
         // 分享 / 书签小工具带来的参数要等分组与解锁状态就绪后才能处理。
-        if (!SHARE_HANDLED) { SHARE_HANDLED = true; if (!consumeNoteParam()) consumeShareParams(); }
+        resumeEntryHandoff();
         return true;
       } catch (e) {
         // fetch 抛出来的是「Failed to fetch」这类英文原文：换成人话，页面上也换成「连不上」而不是空库引导。
@@ -2295,7 +2299,7 @@
     // reenteredAt：上一次应框里的请求重新登录的时间。
     // ready：框里的 HaloWebUI 说过「好了」（或等不到、按兜底算好了），加载层已撤；spoke：这张框说过话（新版 HaloWebUI），
     // 说过话就耐心等它的 ready，没说过话的按 load 后 CHAT_SILENT_MS（签了票则 CHAT_WAIT_MS）兜底。
-    const CHAT = { src: '', busy: false, queued: '', back: '', sso: false, reenteredAt: 0, ready: false, spoke: false, fallback: 0 };
+    const CHAT = { src: '', busy: false, epoch: 0, back: '', sso: false, reenteredAt: 0, ready: false, spoke: false, fallback: 0 };
     const CHAT_SILENT_MS = 3000, CHAT_WAIT_MS = 12000;
     function freshChatEntry(url) {
       // 绕过曾被浏览器缓存的旧 HTML（其中的哈希脚本在 HaloWebUI 更新后已不存在）。
@@ -2315,6 +2319,7 @@
       $('chatNoteText').textContent = text || '';
     }
     function closeChat() {
+      CHAT.epoch++;   // 已锁定或已换框：之前取得的票据不能再用
       const frame = chatFrame();
       if (frame) frame.remove();
       CHAT.src = '';
@@ -2327,41 +2332,48 @@
         syncChatActivity();
       }
     }
-    // queued：从别处「发送到 AI 聊天」排在这里的一句话。带着它进来就换一张新的框，
-    // 哪怕框里已经有页面——那正是「问一个新问题」的意思。
-    async function openChat(force) {
-      const prompt = CHAT.queued || '';
-      if (!chatAvailable() || CHAT.busy || (CHAT.src && !force && !prompt)) return;
+    // 带问题时验收到的是「带着问题的落地页」，不是只验服务器回了 200 或签了票。
+    // 没签票但带问题的地址也能用（框里自己登录）；裸首页则不能代替一次发送。
+    function chatCarriesPrompt(entry, data) {
+      const path = entry.searchParams.get('redirect');
+      if (entry.pathname !== '/auth' || !path || !path.startsWith('/?') || !data.prompt) return false;
+      return new URL(path, entry.origin).searchParams.get('q') === data.prompt;
+    }
+    async function openChat(force, prompt = '', stillWanted = () => true) {
+      if (!chatAvailable() || CHAT.busy || (CHAT.src && !force && !prompt)) return false;
       const back = prompt ? '' : CHAT.back;
-      CHAT.queued = '';
       CHAT.back = '';
-      const base = STATE.chat.url;
+      const base = STATE.chat.url, epoch = CHAT.epoch;
       CHAT.busy = true;
-      CHAT.ready = false;   // 新框：加载层等它说「好了」再撤（见 showChatFrame）
-      // 已经在聊天页时换新框（「发送到 AI 聊天」、重新登录）：同样过一段光圈接力。从别处进来的由 switchView 负责。
-      if (force && currentViewName() === 'chat') frameViewMotion('chat', '', document.querySelector('.tab[data-view="chat"]'));
+      const abort = typeof AbortController === 'function' ? new AbortController() : null;
+      const timer = abort ? setTimeout(() => abort.abort(), 15000) : 0;
       try {
-        $('chatLoading').hidden = false;
-        let target = base + '/', note = ['', ''], sso = false;
+        let target = base + '/', note = ['', ''], sso = false, truncated = false;
         try {
-          // 每次都是一张新的一次性票据；签不了票（没配密钥、管理密码不合格……）时后端照样回普通地址和原因。
           const resp = await fetch('/api/chat/ticket', {
-            method: 'POST', headers: adminHeaders(),
+            method: 'POST', headers: adminHeaders(), signal: abort ? abort.signal : undefined,
             body: JSON.stringify(prompt ? { prompt } : back ? { back } : {}),
           });
           const data = await resp.json();
-          sso = !!(data.ok && data.sso);
-          // 只认指向配置的那个源的地址，别的一概不往框里放。
-          if (data.ok && typeof data.url === 'string' && data.url.startsWith(base + '/')) target = data.url;
-          // 地址装不下整段问题时后端会自己截断。这属于这一次发送的事，说一声就过去，
-          // 不做成顶部那条可以「不再提示」的提示条。
-          if (data.ok && data.prompt_truncated) toast('问题太长，已截断到地址放得下的长度', 'err');
-          if (data.ok && data.framed_ok === false) note = ['framed', 'HaloWebUI 还没有允许本站嵌入它（它的 HUB_URL 要写成本站的地址）。下面若是空白，请先在新标签页里直接打开它。'];
-          else if (data.ok && !data.sso && data.hint) note = [data.reason, data.hint];
-        } catch (_) { /* 拿不到票据不耽误打开：框里自己登录就是了 */ }
-        if (sso) gateStep('chat', '签发通行票据'); else gateStep('chat', '免登录未接通', 'WARN');
-        if (!chatAvailable()) return;   // 等票据的工夫被锁定了
+          if (!resp.ok || !data || !data.ok || typeof data.url !== 'string') throw new Error();
+          const entry = new URL(data.url);
+          if (entry.origin !== new URL(base).origin || entry.username || entry.password) throw new Error();
+          if (prompt && (!chatCarriesPrompt(entry, data) || data.framed_ok === false)) return false;
+          target = entry.href;
+          sso = !!data.sso;
+          truncated = !!data.prompt_truncated;
+          if (data.framed_ok === false) note = ['framed', 'HaloWebUI 还没有允许本站嵌入它（它的 HUB_URL 要写成本站的地址）。下面若是空白，请先在新标签页里直接打开它。'];
+          else if (!data.sso && data.hint) note = [data.reason, data.hint];
+        } catch (_) {
+          if (prompt) return false;   // 不碰旧框、不消费草稿；只在普通开页时降级为首页
+        }
+        if (!chatAvailable() || STATE.chat.url !== base || CHAT.epoch !== epoch || !stillWanted()) return false;
         target = withFrameTheme(freshChatEntry(target));
+        if (truncated) toast('问题太长，已截断到地址放得下的长度', 'err');
+        CHAT.ready = false;
+        $('chatLoading').hidden = false;
+        if (force && currentViewName() === 'chat') frameViewMotion('chat', '', document.querySelector('.tab[data-view="chat"]'));
+        if (sso) gateStep('chat', '签发通行票据'); else gateStep('chat', '免登录未接通', 'WARN');
         showChatNote(note[0], note[1]);
         closeChat();   // 换一个新的框，而不是改 src：旧页面的历史记录不会混进本页的「后退」
         const frame = document.createElement('iframe');
@@ -2379,7 +2391,8 @@
         $('chatStage').appendChild(frame);
         CHAT.src = base;
         CHAT.sso = sso;
-      } finally { CHAT.busy = false; }
+        return true;
+      } finally { clearTimeout(timer); CHAT.busy = false; }
     }
     // 本站替它登录的会话 12 小时到期，而本页（浏览器起始页、手机上一直开着的标签页）常常一开好几天。
     // 到期后框里的 HaloWebUI 发来 reauth：换一张新票据重新开框，落回它刚才停着的那个对话——
@@ -2460,10 +2473,10 @@
       if (data.type === 'open-note') { openVaultNote(data.path); return; }
       if (data.type === 'reauth') { reenterChat(data.path); return; }
       if (data.type === 'beacon') { onFrameBeacon(frame, data); return; }
-      // 换框的那一下（等票据时）旧框说的不算。
-      if (data.type === 'ready') { if (!CHAT.busy) showChatFrame(); return; }
+      // 等票时旧框仍是当前框；换框后上面的 source 检查会忽略它。
+      if (data.type === 'ready') { showChatFrame(); return; }
       if (data.type === 'auth') {
-        if (CHAT.busy || CHAT.ready) return;
+        if (CHAT.ready) return;
         CHAT.spoke = true;
         clearTimeout(CHAT.fallback);
         if (data.state === 'form') showChatFrame('需要登录');
@@ -3145,7 +3158,7 @@
     //   - 「发送到 AI 聊天」→ 后端签票时把问题一起编进地址，落地就自动提问（见 /api/chat/ticket）；
     //   - 「存入笔记」→ 追加到 WebObsidian 收件箱里今天那篇（路径后端说了算，这里递不了路径）。
     // 为什么先弹框再发：搜索框里那半句话、一条待办、一整篇便签，原样丢给模型往往不是想问的问题。
-    const ASK = { source: '', busy: false };
+    const ASK = { source: '', busy: false, version: 0 };
     const ASK_MAX = 4000;   // 与后端 CHAT_PROMPT_MAX / VAULT_CAPTURE_MAX 一致
 
     function vaultAvailable() { return !!(STATE.vault && STATE.vault.url) && canEdit(); }
@@ -3160,7 +3173,9 @@
     function openAsk(text, source, title) {
       if (!guardAdmin()) return;
       if (!askAvailable()) { toast('这台部署还没有接 AI 聊天或笔记服务', 'err'); return; }
+      ASK.version++;
       ASK.source = source || '';
+      $('askSend').textContent = '发送到 AI 聊天';
       $('askTitle').textContent = title || '发送到 AI 聊天';
       $('askText').value = String(text == null ? '' : text).slice(0, ASK_MAX);
       $('askHint').textContent = '';
@@ -3175,16 +3190,31 @@
       box.focus();
       box.setSelectionRange(box.value.length, box.value.length);
     }
-    function closeAsk() { $('askModal').classList.remove('show'); }
+    function closeAsk() { ASK.version++; $('askModal').classList.remove('show'); }
 
-    function askSend() {
+    async function askSend() {
+      if (ASK.busy) return;
       const text = $('askText').value.trim();
       if (!text) { $('askHint').textContent = '先写点什么。'; return; }
       if (!chatAvailable()) { $('askHint').textContent = '这台部署没有接 AI 聊天。'; return; }
-      closeAsk();
-      CHAT.queued = text;
-      // 已经在聊天页时 switchView 也会走到 openChat()，所以两种情况都只调它一次。
-      if (currentViewName() === 'chat') openChat(true); else switchView('chat');
+      // 取到有效地址再关编辑框、换聊天页。失败时没人把问题交给过 Halo，不在重绘或返回时自动补发。
+      const version = ASK.version;
+      const active = () => ASK.version === version && $('askModal').classList.contains('show');
+      ASK.busy = true;
+      $('askSend').disabled = $('askVault').disabled = $('askText').readOnly = true;
+      $('askHint').textContent = '正在准备聊天…';
+      try {
+        if (await openChat(true, text, active)) {
+          closeAsk();
+          if (currentViewName() !== 'chat') switchView('chat');
+        } else if (active()) {
+          $('askHint').textContent = '没能打开带问题的聊天。原文已保留，可以重试。';
+          $('askSend').textContent = '重试发送';
+        }
+      } finally {
+        ASK.busy = false;
+        $('askSend').disabled = $('askVault').disabled = $('askText').readOnly = false;
+      }
     }
     // 速记的幂等键（后端 clean_capture_key）：一次「提交」一把，随请求头 Idempotency-Key 发出。同一次提交失败 / 超时后
     // 再点沿用（手机上没收到回执再点一次，不会写成两条）；改了字、或者成功之后再发，是新的一次，换新键——用户真的发两次相同的字就是两条。
@@ -5797,12 +5827,32 @@
       if (Date.now() - TODO_SORT.endedAt < 350) { e.preventDefault(); e.stopPropagation(); }
     }, true);
 
+    // 只合并尚未完成的同文提交。另一条草稿仍可排队；请求结束后同名待办可以再建。
+    const pendingTodoAdds = new Set();
+    let todoDraftRevision = 0;
+    function todoDraftText() { return $('todoInput').value.replace(/\s+/g, ' ').trim(); }
+    function syncTodoAdd() {
+      const btn = $('todoAdd'), pending = pendingTodoAdds.has(todoDraftText());
+      btn.disabled = pending;
+      btn.title = pending ? '正在添加这条待办' : '添加待办';
+      btn.setAttribute('aria-label', btn.title);
+    }
+    $('todoInput').addEventListener('input', () => { todoDraftRevision++; syncTodoAdd(); });
     $('todoForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const input = $('todoInput'), text = input.value.replace(/\s+/g, ' ').trim();
+      const input = $('todoInput'), text = todoDraftText(), revision = todoDraftRevision;
       if (!text) { input.focus(); return; }
-      if (await todoRun(() => todoApi('/api/todos', 'POST', { text })) && input.value.replace(/\s+/g, ' ').trim() === text) input.value = '';
+      if (pendingTodoAdds.has(text)) return;
       input.focus();
+      pendingTodoAdds.add(text);
+      syncTodoAdd();
+      try {
+        const ok = await todoRun(() => todoApi('/api/todos', 'POST', { text }));
+        if (ok && revision === todoDraftRevision && todoDraftText() === text) input.value = '';
+      } finally {
+        pendingTodoAdds.delete(text);
+        syncTodoAdd();
+      }
     });
     // 「清除已完成」原地二次确认（和字段编辑器的删除一个路数）：第一下只把按钮变成「确认清除 N 条？」，
     // 3 秒内再点才真删；超时、失焦、按 Esc 都还原。不用原生 confirm——它会把整页卡住，样子也和别处脱节。
@@ -7948,13 +7998,16 @@
       const schedLeft = Math.max(0, (s.retry_limit || 0) - (s.retry_count || 0));
       const ranToday = !!(s.clock && s.clock.now && s.last_run_date === s.clock.now.slice(0, 10));
       const schedAlert = !s.enabled ? '' : !STATE.scheduler_running ? '定时签到开着，但后台调度没有运行'
-        : (ranToday && s.pending_today > 0 && !schedLeft) ? `今天有 ${s.pending_today} 个账号没签上，自动补签次数已用完` : '';
+        : s.batch_state === 'unconfirmed' ? '今日有未确认的轮次，已暂停自动补签，请核对运行记录'
+        : (!s.batch_state && ranToday && s.pending_today > 0 && !schedLeft) ? `今天有 ${s.pending_today} 个账号没签上，自动补签次数已用完` : '';
       $('schedDot').style.display = schedAlert ? 'inline-block' : 'none';
       $('schedDot').title = schedAlert;
       let status = s.enabled ? `已启用：每天 ${s.time} 自动签到` : '未启用';
       if (s.last_run_time) status += ` · 上次定时执行：${s.last_run_time}`;
       // 补签状态：让「今天到底签上没有」这件事在设置页就能看清，不必翻运行记录。
-      if (s.enabled && s.retry_limit > 0) {
+      if (s.enabled && s.batch_state === 'unconfirmed') status += ' · 本轮结果待核实，今天不再自动派发，请先核对运行记录';
+      else if (s.enabled && s.batch_state === 'running') status += ' · 本轮正在执行';
+      else if (s.enabled && ranToday && s.retry_limit > 0) {
         const left = Math.max(0, (s.retry_limit || 0) - (s.retry_count || 0));
         if (s.pending_today > 0 && left > 0) status += ` · ${s.pending_today} 个账号今日未签成，将在 ${s.retry_delay_minutes} 分钟内自动补签（剩 ${left} 次）`;
         else if (s.pending_today > 0) status += ` · ${s.pending_today} 个账号今日未签成，自动补签次数已用完，请手动签到`;
@@ -8108,8 +8161,8 @@
         if (data.ok) {
           ADMIN_PWD.value = '';
           toast('解锁成功', 'ok');
-          await loadConfigs();
-          if (UNLOCK_RETURN && canEdit()) { UNLOCK_RETURN = false; switchView('bookmarks'); openLibPage('@home'); }
+          const loaded = await loadConfigs();
+          if (loaded && UNLOCK_RETURN && canEdit()) { UNLOCK_RETURN = false; switchView('bookmarks'); openLibPage('@home'); }
         }
         else if (resp.status === 429) { toast(data.error || '尝试过于频繁，请稍后再试', 'err'); }
         else { toast(data.error || '密码错误', 'err'); }
@@ -8118,6 +8171,7 @@
     $('lockBtn').addEventListener('click', async () => {
       try { await fetch('/api/logout', { method: 'POST', credentials: 'same-origin', headers: adminHeaders() }); }
       catch (e) { toast('网络错误：' + e.message, 'err'); return; }
+      clearEntryHandoff();
       closeVault(true);   // 锁定本站 = 笔记里由本站登录的会话也一并结束（哪怕这次没打开过笔记页）
       toast('已锁定', 'ok');
       loadConfigs();
@@ -8131,7 +8185,7 @@
       { keys: ['Tab'], desc: '首页搜索框有内容时，切换网页搜索引擎' },
       { keys: ['⌘/Ctrl', 'K'], desc: '在首页搜索框里按：带着已输入的字打开全局搜索，看到全部结果' },
       { keys: ['#'], desc: '在全局搜索里输入 # 开头按标签筛选' },
-      { keys: ['↑', '↓'], desc: '在全局搜索结果中上下选择' },
+      { keys: ['↑', '↓'], desc: '在全局搜索结果中上下选择；超过 40 条时用 Page Up / Page Down 翻页' },
       { keys: ['Enter'], desc: '打开选中的网址' },
       { keys: ['Shift', 'Enter'], desc: '跳到选中项所在的分组，而不是打开它' },
       { keys: ['Alt', '↑/↓'], desc: '焦点在拖拽把手上时，键盘调整卡片顺序' },
@@ -8162,7 +8216,8 @@
     // ===== 全局搜索（命令面板）=====
     // 数据全在 STATE 里，搜索纯前端完成，不额外打接口。
     // 覆盖：全部分组的网址、站点看板的收藏、签到配置，以及「跳到某个分组」。
-    const OMNI_LIMIT = 40;          // 最多展示多少条，避免大库时一次渲染上千个节点
+    const OMNI_LIMIT = 40;          // 只限制每页渲染的节点数，不裁掉后面的匹配项。
+    let omniMatches = [], omniPage = 0;
     let omniResults = [];
     let omniActive = 0;
     // 收藏以外的行（打开网址 / 网页搜索 / AI / 笔记…，同首页搜索框）：排在收藏结果后面，序号接着 omniResults 往下数。
@@ -8294,7 +8349,7 @@
         || kindRank[a.item.kind] - kindRank[b.item.kind]
         || String(b.item.addedAt || '').localeCompare(String(a.item.addedAt || ''))
         || String(a.item.title).localeCompare(String(b.item.title), 'zh-Hans-CN'));
-      return scored.slice(0, OMNI_LIMIT).map(x => x.item);
+      return scored.map(x => x.item);
     }
 
     const OMNI_KIND_LABEL = { link: '网址', bookmark: '看板', config: '配置', group: '分组', command: '命令' };
@@ -8397,7 +8452,7 @@
         : siteAvatarHtml(item.title, item.url, 'link-avatar omni-avatar', item.emoji, item.customIcon);
       const tags = (item.tags || []).slice(0, 3).map(t => `<span class="tag">${escapeHtml(t)}</span>`).join('');
       return `<button type="button" class="omni-row${i === omniActive ? ' is-active' : ''} tone-${escapeHtml(item.color || 'mint')}"
-          role="option" aria-selected="${i === omniActive}" data-omni="${i}">
+          role="option" id="omni-option-${i}" aria-selected="${i === omniActive}" data-omni="${i}">
         ${avatar}
         <span class="omni-text">
           <span class="omni-title">${escapeHtml(item.title)}${item.pinned ? icon('pin', 'pin') : ''}${
@@ -8425,13 +8480,13 @@
     function omniActionRows(text) {
       if (!text) return [];
       const direct = looksLikeUrl(text);
-      return (direct ? [{ type: 'url', url: direct }] : []).concat(searchExtraRows(text, omniResults));
+      return (direct ? [{ type: 'url', url: direct }] : []).concat(searchExtraRows(text, omniMatches));
     }
     function omniSelectable(i) { return i < omniResults.length || homeRowSelectable(omniActions[i - omniResults.length]); }
     function omniActionHtml(row, i) {
       if (row.type === 'noteState') return `<div class="omni-state">${searchActionBody(row, false)}</div>`;
       const active = i === omniActive;
-      return `<button type="button" class="omni-row omni-action is-${escapeHtml(row.type)}${active ? ' is-active' : ''}" role="option" aria-selected="${active}" data-omni-act="${i - omniResults.length}">${searchActionBody(row, active)}</button>`;
+      return `<button type="button" class="omni-row omni-action is-${escapeHtml(row.type)}${active ? ' is-active' : ''}" role="option" id="omni-option-${i}" aria-selected="${active}" data-omni-act="${i - omniResults.length}">${searchActionBody(row, active)}</button>`;
     }
     function renderOmni() {
       const list = $('omniList'), q = $('omniInput').value.trim();
@@ -8447,7 +8502,7 @@
         syncOmniHints(null);
         list.innerHTML = `<div class="omni-empty">${q ? '没有匹配的收藏，换个关键词试试。' : '输入关键词搜索收藏、网页、AI 与笔记，或用 #标签 按标签筛选。'}</div>`;
         $('omniHint').textContent = '';
-        $('omniCount').textContent = '';
+        $('omniInput').removeAttribute('aria-activedescendant');
         return;
       }
       const head = (text) => `<div class="omni-section" role="presentation">${text}</div>`;
@@ -8457,7 +8512,7 @@
         : omniResults.length ? head('收藏 · 页面 · 命令') + items + head('网页 · AI · 笔记') + acts
         : head('收藏里没有匹配 · 试试网页 / AI / 笔记') + acts;
       syncOmniHints(omniActive < omniResults.length ? omniResults[omniActive] : null, omniActions[omniActive - omniResults.length]);
-      $('omniCount').textContent = omniResults.length ? `${omniResults.length}${omniResults.length >= OMNI_LIMIT ? '+' : ''} 条结果` : '';
+      $('omniInput').setAttribute('aria-activedescendant', 'omni-option-' + omniActive);
       // 空查询下列的是「置顶 + 最近添加」，说清楚免得被当成全部收藏。
       $('omniHint').textContent = q ? '' : '置顶与最近添加';
       pumpFavicons();
@@ -8465,11 +8520,28 @@
       if (active) active.scrollIntoView({ block: 'nearest' });
     }
 
-    function omniRefresh() {
-      omniResults = omniSearch($('omniInput').value);
-      // 输的是网址：默认选中「打开 xxx」（排在收藏结果之后的第一行），回车直达，和地址栏一样。
-      omniActive = looksLikeUrl($('omniInput').value) ? omniResults.length : 0;
+    function showOmniPage(page, selectUrl = false) {
+      omniPage = page;
+      omniResults = omniMatches.slice(page * OMNI_LIMIT, (page + 1) * OMNI_LIMIT);
+      omniActive = selectUrl ? omniResults.length : 0;
+      const pages = Math.ceil(omniMatches.length / OMNI_LIMIT);
+      $('omniPager').hidden = pages < 2;
+      $('omniPrev').disabled = omniPage === 0;
+      $('omniNext').disabled = omniPage + 1 >= pages;
+      $('omniRange').textContent = pages < 2 ? '' : `第 ${omniPage * OMNI_LIMIT + 1}–${omniPage * OMNI_LIMIT + omniResults.length} 条，共 ${omniMatches.length} 条`;
+      $('omniCount').textContent = pages < 2 && (pages || $('omniInput').value.trim()) ? `${omniMatches.length} 条结果` : '';
       renderOmni();
+    }
+    function turnOmniPage(step) {
+      const page = omniPage + step;
+      if (page < 0 || page * OMNI_LIMIT >= omniMatches.length) return;
+      showOmniPage(page);
+    }
+    function omniRefresh() {
+      const q = $('omniInput').value;
+      omniMatches = omniSearch(q);
+      // 新查询总从第一页开始；输的是网址时，回车直接打开它。
+      showOmniPage(0, !!looksLikeUrl(q));
     }
 
     function openOmni(preset) {
@@ -8509,6 +8581,8 @@
 
     $('omniOpen').addEventListener('click', () => openOmni());
     $('omniInput').addEventListener('input', omniRefresh);
+    $('omniPrev').addEventListener('click', () => turnOmniPage(-1));
+    $('omniNext').addEventListener('click', () => turnOmniPage(1));
     $('omniList').addEventListener('click', (e) => {
       const act = e.target.closest('[data-omni-act]');
       if (act) { runSearchRow(omniActions[Number(act.dataset.omniAct)], closeOmni); return; }
@@ -8523,7 +8597,10 @@
     $('omniInput').addEventListener('keydown', (e) => {
       if (imeComposing(e)) return;
       const total = omniResults.length + omniActions.length;
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if ((e.key === 'PageDown' || e.key === 'PageUp') && omniMatches.length > OMNI_LIMIT) {
+        e.preventDefault();
+        turnOmniPage(e.key === 'PageDown' ? 1 : -1);
+      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
         if (!total) return;
         for (let n = 0; n < total; n++) {   // 跳过「正在搜索笔记…」这类纯状态行，最多绕一圈
@@ -8613,7 +8690,7 @@
         && !document.querySelector('.modal-mask.show');
     }
     // 收藏以外的那几行（收藏它 / 网页搜索 / AI 回答 / 笔记）：首页搜索框和 ⌘K 面板（侧栏的搜索按钮）共用一套。
-    // items：已经列出来的收藏结果——像网址、库里又没有时才给「收藏它」。
+    // items：本次查询所有匹配项（不只当前页）——像网址、库里又没有时才给「收藏它」。
     function searchExtraRows(text, items) {
       const rows = [], direct = looksLikeUrl(text);
       if (direct && canEdit() && !items.some(item => siteOrigin(item.url) === siteOrigin(direct))) rows.push({ type: 'add', url: direct });
@@ -8641,7 +8718,7 @@
       for (const item of items) rows.push({ type: 'item', item });
       // 超出的部分不丢：手机上没有 ⌘K 入口，这一行是看到第 7 条以后的唯一路径。
       if (hits.length > items.length) rows.push({ type: 'more', query: text, count: hits.length });
-      return rows.concat(searchExtraRows(text, items));
+      return rows.concat(searchExtraRows(text, hits));
     }
     // 非收藏行的内容（图标 + 一句话 + 选中时的 ↵）：外层按钮的 class / data-* 由各自的列表决定。
     function searchActionBody(row, active) {
@@ -9215,37 +9292,102 @@
     //  - Android 分享菜单 → manifest 的 share_target 以 GET 带上 title/text/url；
     //  - 桌面书签栏的书签小工具 → 直接打开 /?url=…&title=…
     // 参数只用于预填弹窗，不会自动落盘——误触分享不应该悄悄往收藏库里塞东西。
-    function pendingShare() {
-      const q = new URLSearchParams(location.search);
+    const ENTRY_HANDOFF_KEY = 'bh.entry-handoff.v1', ENTRY_HANDOFF_TTL = 10 * 60 * 1000;
+    let entryRead = false, entryPending = null, entryTimer = 0;
+    function validShare(url, name) {
+      if (typeof url !== 'string' || !url || url.length > 2048 || /[\s\\\x00-\x1f\x7f]/.test(url)) return null;
+      try {
+        const u = new URL(url);
+        if (!['http:', 'https:'].includes(u.protocol) || !u.hostname || u.username || u.password) return null;
+      } catch (_) { return null; }
+      return { url, name: typeof name === 'string' ? name.trim().slice(0, 60) : '' };
+    }
+    function pendingShare(q = new URLSearchParams(location.search)) {
       // 部分应用把网址塞在 text 里（比如只分享了一段带链接的文字）。
       const raw = q.get('url') || q.get('add') || '';
       const text = q.get('text') || '';
       const fromText = raw || (text.match(/https?:\/\/\S+/) || [''])[0];
       const url = safeUrl(normalizeUrlInput(fromText));
-      if (!url) return null;
-      let name = (q.get('title') || q.get('name') || '').trim();
-      // 有些分享把标题也塞进 text，取第一行当名称总比留空好。
-      if (!name && text && text !== fromText) name = text.split(/\r?\n/)[0].trim().slice(0, 60);
-      return { url, name };
+      const name = q.get('title') || q.get('name') || (text !== fromText ? text.split(/\r?\n/)[0] : '');
+      return validShare(url, name);
     }
-    // ?note=<Vault 相对路径>：别处（独立打开的 AI 聊天）请本站在「笔记」标签页里打开这一篇。有这个参数就不当分享处理。
-    function consumeNoteParam() {
-      const note = new URLSearchParams(location.search).get('note');
-      if (note === null) return false;
-      history.replaceState(null, '', location.pathname + location.hash);
-      if (!canEdit()) { toast('请先在「系统设置」中解锁，笔记会跟着登录', 'err'); switchView('settings'); }
-      else if (!openVaultNote(note)) toast('这台部署没有接笔记，或者笔记路径不对', 'err');
-      return true;
+    function cleanEntryIntent(value) {
+      if (!value || typeof value !== 'object') return null;
+      if (value.kind === 'note') {
+        const path = cleanNotePath(value.path);
+        return path ? { kind: 'note', path } : null;
+      }
+      const share = value.kind === 'share' && validShare(value.url, value.name);
+      return share ? { kind: 'share', ...share } : null;
     }
-    function consumeShareParams() {
-      const share = pendingShare();
-      // 无论有没有命中，都把查询串清掉：刷新页面不该重复弹窗，地址栏也别一直挂着。
+    function clearEntryHandoff() {
+      entryPending = null;
+      clearTimeout(entryTimer);
+      try { sessionStorage.removeItem(ENTRY_HANDOFF_KEY); } catch (_) {}
       if (location.search) history.replaceState(null, '', location.pathname + location.hash);
-      if (!share) return;
-      if (!canEdit()) { toast('请先在「系统设置」中解锁后再收藏', 'err'); switchView('settings'); return; }
+    }
+    function readEntryHandoff() {
+      const q = new URLSearchParams(location.search), now = Date.now();
+      const resume = q.get('handoff');
+      let intent, expires = now + ENTRY_HANDOFF_TTL;
+      if (q.has('handoff')) {
+        // 只恢复这个标签页、这个入口的暂存。刷新不延长有效期，其他普通入口不捡上一次的东西。
+        try {
+          const raw = sessionStorage.getItem(ENTRY_HANDOFF_KEY);
+          const saved = raw && raw.length < 8192 && JSON.parse(raw);
+          if (/^[0-9a-f-]{16,64}$/.test(resume) && saved && saved.id === resume && Number.isFinite(saved.expires)
+              && saved.expires > now && saved.expires <= expires) {
+            intent = cleanEntryIntent(saved.intent);
+            expires = saved.expires;
+          }
+        } catch (_) {}
+        if (!intent) toast('这次打开请求已失效，请从原入口再打开一次。', 'err');
+      } else if (q.has('note')) {
+        intent = cleanEntryIntent({ kind: 'note', path: q.get('note') });
+        if (!intent) toast('笔记路径不对', 'err');
+      } else {
+        const share = pendingShare(q);
+        if (share) intent = { kind: 'share', ...share };
+      }
+      if (!intent) { clearEntryHandoff(); return; }
+      const locked = !entryAuthorized();
+      entryPending = { intent, expires };
+      if (!locked) return;   // 已解锁不用存一份，下面立即消费
+      // 登录中刷新时还要找得回来：只存验证过的笔记路径 / 预填字段，不存原查询串、密码、票据或整段分享文本。
+      // 地址只留临时标记。不准用 sessionStorage 的浏览器退化为页内保留，不改用持久存储。
+      let marker = '';
+      try {
+        const id = resume || captureKey();
+        sessionStorage.setItem(ENTRY_HANDOFF_KEY, JSON.stringify({ id, intent, expires }));
+        marker = '?handoff=' + id;
+      } catch (_) {}
+      entryTimer = setTimeout(resumeEntryHandoff, Math.max(1, expires - Date.now()));
+      history.replaceState(null, '', location.pathname + marker + '#settings');
+      switchView('settings', false);
+      ADMIN_PWD.focus();
+      toast(intent.kind === 'note' ? '请先解锁，解锁后会打开这篇笔记' : '请先在「系统设置」中解锁后再收藏', 'err');
+    }
+    function entryAuthorized() {
+      // 用刚成功加载的配置判断，不把初始化占位值、缺字段的响应或一次 /api/auth 回执当成已解锁。
+      return STATE_LOADED && STATE.locked !== true && (STATE.admin_required === false || (STATE.admin_required === true && STATE.admin_unlocked === true));
+    }
+    function resumeEntryHandoff() {
+      if (!entryRead) { entryRead = true; readEntryHandoff(); }
+      if (!entryPending) return;
+      if (Date.now() >= entryPending.expires) {
+        clearEntryHandoff(); toast('这次打开请求已失效，请从原入口再打开一次。', 'err'); return;
+      }
+      if (!entryAuthorized()) return;
+      const { intent } = entryPending;
+      clearEntryHandoff();   // 先消费，再切页；重绘、刷新与重复的解锁响应都不会重放
+      UNLOCK_RETURN = false;
+      if (intent.kind === 'note') {
+        if (!openVaultNote(intent.path)) toast('这台部署没有接笔记，或者笔记路径不对', 'err');
+        return;
+      }
       const target = findGroup(LIB.page) ? LIB.page : (libGroups()[0] || {}).id;
       if (!target) { toast('请先新建一个分组', 'err'); return; }
-      prefillLink(target, share);
+      prefillLink(target, intent);
     }
     // 分享、书签小工具、拖进来的链接共用：打开「添加网址」并预填；没带标题就马上去读网页标题。
     function prefillLink(target, share) {

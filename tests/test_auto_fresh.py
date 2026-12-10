@@ -33,12 +33,10 @@ class MaxAgeTest(StoreIsolationMixin, unittest.TestCase):
         self.write_config({"configs": [], "proxy_url": "", "schedule": {}, "bookmarks": [site]})
         calls = []
 
-        def fake_refresh(bookmark, proxy_url, field_id=None):
-            calls.append(bookmark["name"])
-            for f in bookmark["fields"]:
-                f["value"], f["updated_at"] = "2.00", _stamp(0)
-            return [{"id": f["id"], "label": f["label"], "ok": True, "value": "2.00"} for f in bookmark["fields"]]
-        with patch.object(app_module, "refresh_bookmark_fields", fake_refresh):
+        def fake_fetch(field, proxy_url):
+            calls.append(field["id"])
+            return 2, ""
+        with patch.object(app_module, "_fetch_json_value", fake_fetch):
             data = self.client.post("/api/bookmarks/0/refresh_balance" + query).get_json()
         return data, calls
 
@@ -52,19 +50,19 @@ class MaxAgeTest(StoreIsolationMixin, unittest.TestCase):
     def test_any_old_or_unfetched_field_means_a_real_refresh(self):
         for site in (_site(_stamp(30), _stamp(900)), _site(_stamp(30), ""), _site("刚刚")):
             data, calls = self.post(site, "?max_age=600")
-            self.assertEqual(calls, ["r5"], site)
+            self.assertEqual(calls, [f["id"] for f in site["fields"]], site)
             self.assertTrue(data["ok"] and not data.get("fresh"), data)
             self.assertEqual(data["bookmark"]["fields"][0]["value"], "2.00")
 
     def test_a_timestamp_in_the_future_does_not_count_as_fresh(self):
         # 服务器时钟往回拨过：未来的时间不能让这个站点一直「刚取过」。
         _, calls = self.post(_site(_stamp(-3600)), "?max_age=600")
-        self.assertEqual(calls, ["r5"])
+        self.assertEqual(calls, ["f0"])
 
     def test_without_a_sane_max_age_it_always_refreshes(self):
         for query in ("", "?max_age=0", "?max_age=-5", "?max_age=abc", "?max_age=999999"):
             _, calls = self.post(_site(_stamp(1)), query)
-            self.assertEqual(calls, ["r5"], query)
+            self.assertEqual(calls, ["f0"], query)
 
     def test_max_age_still_honours_the_stable_key(self):
         # 下标错位照旧回 409，不会拿别的站点的值来答。

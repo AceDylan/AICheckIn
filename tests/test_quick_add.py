@@ -94,8 +94,8 @@ class ShareParamParsingTest(unittest.TestCase):
     def setUpClass(cls):
         with open(TEMPLATE, encoding="utf-8") as fh:
             blob = fh.read()
-        start = blob.index("function pendingShare()")
-        end = blob.index("function consumeShareParams()")
+        start = blob.index("function validShare(")
+        end = blob.index("function cleanEntryIntent(")
         cls.logic = blob[start:end]
         # 连同它依赖的两个小工具函数一起抽出来（模板里都是 4 空格缩进的顶层函数）。
         for name in ("function safeUrl(u)", "function normalizeUrlInput(s)"):
@@ -147,8 +147,7 @@ class QuickAddUiTest(unittest.TestCase):
         cls.css = client.get("/static/app-v3.css").get_data(as_text=True)
 
     def test_share_params_are_consumed_once_after_load(self):
-        self.assertIn("SHARE_HANDLED", self.html)
-        self.assertIn("consumeShareParams()", self.html)
+        self.assertIn("resumeEntryHandoff()", self.html)
 
     def test_query_string_is_cleaned_from_the_address_bar(self):
         # 否则刷新一次就再弹一次。
@@ -156,7 +155,7 @@ class QuickAddUiTest(unittest.TestCase):
 
     def test_nothing_is_saved_automatically(self):
         # 只预填弹窗，保存仍然要用户按下保存键。
-        start = self.html.index("function consumeShareParams()")
+        start = self.html.index("function prefillLink(")
         body = self.html[start:start + 900]
         self.assertIn("openLinkModal(", body)
         self.assertNotIn("linkApi(", body)
@@ -174,7 +173,7 @@ class QuickAddUiTest(unittest.TestCase):
         self.assertIn("encodeURIComponent(document.title)", self.html)
 
     def test_duplicate_hint_runs_on_prefill(self):
-        start = self.html.index("function consumeShareParams()")
+        start = self.html.index("function prefillLink(")
         self.assertIn("refreshDupHint()", self.html[start:start + 900])
 
 

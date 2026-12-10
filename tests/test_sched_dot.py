@@ -23,6 +23,8 @@ setTimeout(() => {
   const cases = {
     all_signed: [base, true],
     disabled: [Object.assign({}, base, { enabled: false }), true],
+    unconfirmed: [Object.assign({}, base, { pending_today: 2, batch_state: 'unconfirmed' }), true],
+    running: [Object.assign({}, base, { pending_today: 2, retry_count: 3, batch_state: 'running' }), true],
     scheduler_off: [base, false],
     retrying: [Object.assign({}, base, { pending_today: 1, retry_count: 1 }), true],
     retries_used_up: [Object.assign({}, base, { pending_today: 2, retry_count: 3 }), true],
@@ -31,7 +33,7 @@ setTimeout(() => {
   for (const [name, [sched, running]] of Object.entries(cases)) {
     STATE.schedule = sched; STATE.scheduler_running = running;
     renderSettings();
-    out[name] = { shown: el('schedDot').style.display === 'inline-block', title: el('schedDot').title || '' };
+    out[name] = { shown: el('schedDot').style.display === 'inline-block', title: el('schedDot').title || '', status: el('schedStatus').textContent };
   }
   out.errors = __CALLS.errors;
   console.log(JSON.stringify(out));
@@ -70,6 +72,13 @@ class SchedDotTest(unittest.TestCase):
     def test_lit_when_the_scheduler_is_not_running(self):
         self.assertTrue(self.out["scheduler_off"]["shown"])
         self.assertIn("调度", self.out["scheduler_off"]["title"])
+
+    def test_unconfirmed_is_not_shown_as_a_pending_retry(self):
+        self.assertTrue(self.out["unconfirmed"]["shown"])
+        self.assertIn("待核实", self.out["unconfirmed"]["status"])
+        self.assertNotIn("分钟内", self.out["unconfirmed"]["status"])
+        self.assertFalse(self.out["running"]["shown"])
+        self.assertIn("正在执行", self.out["running"]["status"])
 
     def test_lit_when_retries_are_used_up_today(self):
         self.assertTrue(self.out["retries_used_up"]["shown"])

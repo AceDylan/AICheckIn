@@ -49,14 +49,12 @@ class BookmarkFieldsApiTest(StoreIsolationMixin, unittest.TestCase):
 
     def test_refresh_merges_into_the_latest_config(self):
         # 等对方接口的那几秒里别处改了配置：刷新结果只合并回去，不能把请求开始时读到的旧配置整份写回。
-        def slow_refresh(bookmark, proxy_url, field_id=None):
+        def slow_fetch(field, proxy_url):
             store = app_module.read_store()
             store["link_groups"] = [{"id": "g", "name": "刷新期间新建的分组", "links": []}]
             app_module.write_store(store)
-            for f in bookmark["fields"]:
-                f["value"], f["updated_at"] = "9.99", "2026-09-26 10:00:00"
-            return [{"ok": True, "label": f["label"], "value": "9.99"} for f in bookmark["fields"]]
-        with patch.object(app_module, "refresh_bookmark_fields", slow_refresh):
+            return 999, ""  # 旧余额字段 divisor=100
+        with patch.object(app_module, "_fetch_json_value", slow_fetch):
             rf = self.client.post("/api/bookmarks/0/refresh_balance").get_json()
         self.assertTrue(rf["ok"], rf)
         store = app_module.read_store()
@@ -134,15 +132,7 @@ class BookmarkFieldsApiTest(StoreIsolationMixin, unittest.TestCase):
     def test_successful_refreshes_leave_one_balance_point_per_day(self):
         idx, fid = self._failing_site()
         def refresh_to(value, error=""):
-            def fake(bookmark, proxy_url, field_id=None):
-                for f in bookmark["fields"]:
-                    f["value"], f["updated_at"] = value, "2026-09-26 10:00:00"
-                    if error:
-                        f["error"] = error
-                    else:
-                        f.pop("error", None)
-                return [{"ok": not error, "label": "余额", "value": value, "error": error}]
-            with patch.object(app_module, "refresh_bookmark_fields", fake):
+            with patch.object(app_module, "_fetch_json_value", return_value=(value, error)):
                 self.client.post("/api/bookmarks/%d/refresh_balance" % idx)
         refresh_to("30.00")
         refresh_to("28.50")             # 同一天再刷：只留最后一次
@@ -162,12 +152,12 @@ class BookmarkFieldsApiTest(StoreIsolationMixin, unittest.TestCase):
             json.dump({"https://gone.example|旧站|x": [[old_day, 1.0]]}, fh)
         idx, fid = self._failing_site()
         store = app_module.read_store()
-        store["bookmarks"][idx]["fields"][0].pop("error", None)   # 这回取数成功了
+        store["bookmarks"][idx]["fields"][0].pop("error", None)   # 只有缓存，没取数
         app_module.write_store(store)
         app_module.persist_field_snapshots({}, refresh_run=True)
         history = app_module.read_field_history()
         self.assertNotIn("https://gone.example|旧站|x", history)   # 200 天没更新的旧序列清掉
-        self.assertEqual(history["https://exa.example|EXA|%s" % fid][-1][1], 27.47)
+        self.assertNotIn("https://exa.example|EXA|%s" % fid, history)  # 空调度不能把缓存记成新点
 
     def test_full_flow(self):
         base = "http://127.0.0.1:%d" % self.port

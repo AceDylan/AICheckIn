@@ -205,7 +205,8 @@ class TodoRenderTest(unittest.TestCase):
             "const assert = require('node:assert/strict');",
             "document.querySelectorAll('.tab').forEach(t => { t.addEventListener = (name, fn) => { t[name] = fn; }; });",
             "{ const t = document.getElementById('navToggle'); t.addEventListener = (name, fn) => { t[name] = fn; }; }",
-            "{ const t = document.getElementById('todoClear'); t.on = {}; t.addEventListener = (name, fn) => { t.on[name] = fn; }; }",
+            "['todoClear','todoForm','todoInput'].forEach(id => { const t = document.getElementById(id);"
+            " t.on = {}; t.addEventListener = (name, fn) => { t.on[name] = fn; }; });",
             _inline_script(),
             'setTimeout(async () => { try {', assertions,
             'assert.deepEqual(__CALLS.errors, []); assert.deepEqual(__CALLS.rejections, []);',
@@ -310,6 +311,55 @@ class TodoRenderTest(unittest.TestCase):
         const ids = () => STATE.todos.map(t => t.id).join(',');
         const tick = () => new Promise(r => setTimeout(r, 5));
     """
+
+    ADD_FORM = """
+        const submit = () => $('todoForm').on.submit({ preventDefault() {} });
+        const type = (value) => { $('todoInput').value = value; $('todoInput').on.input(); };
+        const writes = () => SENT.filter(r => r.method === 'POST').map(r => r.body.text);
+    """
+
+    def test_repeated_submit_of_same_draft_once_per_pending_write(self):
+        self.run_js(self.FETCH_SPY + self.ADD_FORM + """
+            type('  same   task ');
+            const release = gate(), first = submit();
+            assert.equal($('todoAdd').disabled, true);
+            await submit();  // Another Enter/click before even the first request leaves the queue.
+            await tick(); assert.deepEqual(writes(), ['same task']);
+            type('different'); assert.equal($('todoAdd').disabled, false);
+            type('same task'); assert.equal($('todoAdd').disabled, true);
+            await submit();
+            release(); await first;
+            assert.deepEqual(writes(), ['same task']);
+            assert.equal($('todoInput').value, 'same task');  // Edited back: still a new draft.
+            assert.equal($('todoAdd').disabled, false);
+            await submit();
+            assert.deepEqual(writes(), ['same task', 'same task']);  // Deliberate, after completion.
+            assert.equal($('todoInput').value, '');
+        """)
+
+    def test_different_add_queues_and_older_completion_preserves_newer_draft(self):
+        self.run_js(self.FETCH_SPY + self.ADD_FORM + """
+            type('first'); const release = gate(), a = submit();
+            type('second'); const b = submit();
+            type('third draft');
+            await tick(); assert.deepEqual(writes(), ['first']);
+            release(); await Promise.all([a, b]);
+            assert.deepEqual(writes(), ['first', 'second']);
+            assert.equal($('todoInput').value, 'third draft');
+            assert.equal($('todoAdd').disabled, false);
+        """)
+
+    def test_failed_add_preserves_draft_and_can_retry(self):
+        self.run_js(self.FETCH_SPY + self.ADD_FORM + """
+            __RESPONSES['/api/todos'] = { ok: false, error: '保存失败', canned: true };
+            type('  first  '); await submit();
+            assert.equal($('todoInput').value, '  first  ');
+            assert.equal($('todoAdd').disabled, false);
+            __RESPONSES['/api/todos'] = { ok: true, todos: [], canned: true };
+            await submit();
+            assert.deepEqual(writes(), ['first', 'first']);
+            assert.equal($('todoInput').value, '');
+        """)
 
     def test_only_a_sortable_pending_list_gets_handles(self):
         self.run_js("""

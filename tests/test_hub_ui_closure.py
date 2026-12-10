@@ -105,6 +105,8 @@ class ClosureScriptTest(unittest.TestCase):
             "const assert = require('node:assert/strict');",
             "document.querySelectorAll('.tab').forEach(t => { t.addEventListener = (name, fn) => { t[name] = fn; }; });",
             "{ const t = document.getElementById('navToggle'); t.addEventListener = (name, fn) => { t[name] = fn; }; }",
+            "['omniPrev','omniNext','omniInput','omniList'].forEach(id => { const t = document.getElementById(id);"
+            " t.on = {}; t.addEventListener = (name, fn) => { t.on[name] = fn; }; });",
             _inline_script(),
             'setTimeout(async () => { try {', assertions,
             'assert.deepEqual(__CALLS.errors, []); assert.deepEqual(__CALLS.rejections, []);',
@@ -135,6 +137,46 @@ class ClosureScriptTest(unittest.TestCase):
             openOmni = (q) => { opened = q; };
             try { runSearchRow(more, () => { left++; }); } finally { openOmni = realOpen; }
             assert.deepEqual([left, opened], [1, 'zeta mirror']);
+        """)
+
+    def test_all_85_matches_are_reachable_with_bounded_pages(self):
+        self.run_js("""
+            STATE.link_groups = [{ id: 'bulk', name: '多', links: Array.from({length: 85}, (_, i) => {
+                const id = String(i + 1).padStart(3, '0');
+                return { name: 'Doc ' + id, url: 'https://z' + id + '.example', tags: ['bulk'] };
+            }) }];
+            const more = homeSearchRows('#bulk').find(r => r.type === 'more');
+            assert.equal(more.count, 85);
+            $('omniModal').querySelector = () => el('panel');
+            runHomeSearchRow(more); // Open via the actual home dropdown action, not a separate index.
+            const markup = () => $('omniList').innerHTML;
+            const size = () => (markup().match(/data-omni="/g) || []).length;
+            const key = (key) => $('omniInput').on.keydown({key, preventDefault() {}});
+            const click = (i) => $('omniList').on.click({target: {closest: sel =>
+                sel === '[data-omni]' ? {dataset: {omni: String(i)}} : null}});
+            assert.equal($('omniInput').value, '#bulk'); assert.equal(size(), 40);
+            assert.equal($('omniRange').textContent, '第 1–40 条，共 85 条');
+            assert.ok($('omniPrev').disabled && !$('omniNext').disabled);
+            $('omniNext').on.click();
+            assert.equal(size(), 40); assert.equal($('omniRange').textContent, '第 41–80 条，共 85 条');
+            assert.ok(markup().includes('Doc 041') && !markup().includes('Doc 040'));
+            key('PageDown');
+            assert.equal(size(), 5); assert.equal($('omniRange').textContent, '第 81–85 条，共 85 条');
+            assert.ok($('omniNext').disabled && !$('omniPrev').disabled);
+            let opened; openUrl = u => { opened = u; };
+            click(4); assert.equal(opened, 'https://z085.example');
+            openOmni('#bulk'); key('PageDown'); key('ArrowDown'); key('Enter');
+            assert.equal(opened, 'https://z042.example');
+            openOmni('#bulk'); key('PageDown'); key('PageDown');
+            $('omniPrev').on.click(); key('PageUp'); assert.ok(markup().includes('Doc 001'));
+            key('PageDown');
+            STATE.link_groups[0].links.length = 40;
+            $('omniInput').value = 'Doc'; $('omniInput').on.input();
+            assert.equal(size(), 40); assert.equal($('omniCount').textContent, '40 条结果');
+            assert.ok($('omniPager').hidden && markup().includes('Doc 001'));
+            $('omniInput').value = '#absent'; $('omniInput').on.input();
+            assert.equal(size(), 0); assert.equal($('omniCount').textContent, '0 条结果');
+            assert.ok($('omniPager').hidden);
         """)
 
     def test_typing_while_arranging_does_not_steal_focus(self):

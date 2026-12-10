@@ -7,11 +7,12 @@
 """
 import time
 import unittest
+from unittest.mock import patch
 
 from tests._support import StoreIsolationMixin, app_module  # noqa: F401  须早于 app 导入
 from app import (  # noqa: E402
-    DEFAULT_REFRESH_INTERVAL, REFRESH_INTERVALS, app, bookmark_snapshot_key,
-    collect_field_snapshots, normalize_refresh, persist_field_snapshots, read_store,
+    DEFAULT_REFRESH_INTERVAL, REFRESH_INTERVALS, app, refresh_all_bookmarks,
+    normalize_refresh, persist_field_snapshots, read_store,
 )
 
 FIELD = {
@@ -100,10 +101,13 @@ class SnapshotMergeTest(StoreIsolationMixin, unittest.TestCase):
         super(SnapshotMergeTest, self).setUp()
         self.write_config({"configs": [], "bookmarks": [BOOKMARK], "link_groups": []})
 
+    def fetch(self, value):
+        with patch.object(app_module, "_fetch_json_value", return_value=(value, "")):
+            return refresh_all_bookmarks(read_store())
+
     def test_snapshot_round_trip(self):
-        store = read_store()
-        store["bookmarks"][0]["fields"][0].update({"value": "12.34", "updated_at": "2026-09-15 10:00:00"})
-        snapshots = {bookmark_snapshot_key(store["bookmarks"][0]): collect_field_snapshots(store["bookmarks"][0])}
+        with patch.object(app_module, "_now_str", return_value="2026-09-15 10:00:00"):
+            snapshots = self.fetch("12.34")
         persist_field_snapshots(snapshots)
         saved = read_store()["bookmarks"][0]["fields"][0]
         self.assertEqual(saved["value"], "12.34")
@@ -111,9 +115,7 @@ class SnapshotMergeTest(StoreIsolationMixin, unittest.TestCase):
 
     def test_concurrent_edit_is_not_clobbered(self):
         # 后台任务开始时读到的 store
-        stale = read_store()
-        stale["bookmarks"][0]["fields"][0]["value"] = "12.34"
-        snapshots = {bookmark_snapshot_key(stale["bookmarks"][0]): collect_field_snapshots(stale["bookmarks"][0])}
+        snapshots = self.fetch("12.34")
 
         # 期间用户加了一个分组、改了字段标签
         live = read_store()
@@ -129,9 +131,7 @@ class SnapshotMergeTest(StoreIsolationMixin, unittest.TestCase):
         self.assertEqual(after["bookmarks"][0]["fields"][0]["value"], "12.34")   # 快照也贴上了
 
     def test_snapshot_for_a_deleted_bookmark_is_dropped(self):
-        stale = read_store()
-        stale["bookmarks"][0]["fields"][0]["value"] = "12.34"
-        snapshots = {bookmark_snapshot_key(stale["bookmarks"][0]): collect_field_snapshots(stale["bookmarks"][0])}
+        snapshots = self.fetch("12.34")
         self.write_config({"configs": [], "bookmarks": [], "link_groups": []})
         persist_field_snapshots(snapshots)   # 不该抛错
         self.assertEqual(read_store()["bookmarks"], [])
@@ -141,10 +141,7 @@ class SnapshotMergeTest(StoreIsolationMixin, unittest.TestCase):
         store = read_store()
         store["bookmarks"][0]["fields"][0]["error"] = "HTTP 500"
         app_module.write_store(store)
-        fresh = read_store()
-        fresh["bookmarks"][0]["fields"][0].pop("error", None)
-        fresh["bookmarks"][0]["fields"][0]["value"] = "9.9"
-        snapshots = {bookmark_snapshot_key(fresh["bookmarks"][0]): collect_field_snapshots(fresh["bookmarks"][0])}
+        snapshots = self.fetch("9.9")
         persist_field_snapshots(snapshots)
         saved = read_store()["bookmarks"][0]["fields"][0]
         self.assertNotIn("error", saved)
