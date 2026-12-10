@@ -2288,7 +2288,7 @@ _VAULT_SOURCES = {
 _VAULT_ERRORS = {
     0: "连不上笔记服务（WebObsidian）。",
     401: "笔记服务不认这把 API key（检查 HUB_VAULT_API_KEY）。",
-    403: "这把 API key 缺少所需的 scope（写要 write，搜要 search）。",
+    403: "这把 API key 缺少所需的 scope（速记要 write，待办镜像要 read + write，搜要 search）。",
     404: "笔记服务没有这个接口（版本太旧？）。",
     429: "笔记服务正在限流，稍后再试。",
 }
@@ -2605,13 +2605,57 @@ def capture_key_done(key):
             _capture_keys[key]["ok"] = True
 
 
+_MIRROR_HINT = "> 这篇笔记由 Bookmark Hub 单向写入。手工修改后镜像会暂停，不会覆盖修改。"
+_LEGACY_MIRROR_HINT = ("> 这篇笔记由 Bookmark Hub 单向写入，每次同步整篇覆盖。"
+                       "在这里改动不会回到 Hub，下一次同步就没了。")
+_MIRROR_DIGEST = re.compile(r"<!-- bookmark-hub:todo:v1:([a-f0-9]{64}) -->\n\Z")
+_MIRROR_TIME = re.compile(r"(?m)^> 最近同步：\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$")
+
+
+def _replaceable_mirror(current, generated):
+    """只接管自己写过且未手改的正文；旧格式只接受与本次待办逐字相同的版本（忽略生成时间）。"""
+    if not isinstance(current, str):
+        return False
+    saved = _MIRROR_DIGEST.search(current)
+    if saved:
+        return hashlib.sha256(current[:saved.start()].encode("utf-8")).hexdigest() == saved.group(1)
+    marker = _MIRROR_DIGEST.search(generated)
+    if not marker:
+        return False
+    legacy = generated[:marker.start()].replace(_MIRROR_HINT, _LEGACY_MIRROR_HINT, 1)
+    return _MIRROR_TIME.sub("> 最近同步：", current, count=1) == _MIRROR_TIME.sub("> 最近同步：", legacy, count=1)
+
+
 def vault_overwrite(path, text):
-    """整篇覆盖。只用于「本站是真相源」的镜像——对别的东西用这个会吃掉人家的改动。"""
+    """待办镜像；只更新未被手改且版本未变的笔记，缺失时只在支持排他创建的新服务上创建。"""
     safe = vault_writable_path(path)
     if not safe:
-        return False, "笔记路径不合法"
-    status, _ = vault_call("PUT", "/notes/" + quote(safe, safe="/"), {"content": text})
-    return (True, "") if 200 <= status < 300 else (False, _vault_error(status))
+        return 500, "笔记路径不合法"
+    endpoint = "/notes/" + quote(safe, safe="/")
+    status, body = vault_call("GET", endpoint)
+    payload = {"content": text}
+    upgrade = "未确认笔记服务支持安全写入；请先升级 WebObsidian。镜像未写入。"
+    if status == 404:
+        # 老服务同样叫 v1，但无版本 PUT 会覆盖。不能用真实笔记试探写入语义。
+        health_status, health = vault_call("GET", "/health")
+        caps = health.get("capabilities")
+        if not 200 <= health_status < 300:
+            return 502, _vault_error(health_status)
+        if not isinstance(caps, dict) or caps.get("conditionalNoteWrites") is not True:
+            return 502, upgrade
+    elif status == 200:
+        version = body.get("version")
+        if not isinstance(version, str) or not version.strip():
+            return 502, upgrade
+        if not _replaceable_mirror(body.get("content"), text):
+            return 409, "原笔记不是可确认的未修改镜像。请先将它移到别处保留，再同步；未覆盖原笔记。"
+        payload["expectedVersion"] = version
+    else:
+        return 502, _vault_error(status)
+    status, _ = vault_call("PUT", endpoint, payload)
+    if status == 409:
+        return 409, "笔记在同步时已被创建、移走或修改；没有覆盖。请先查看笔记再同步。"
+    return (200, "") if 200 <= status < 300 else (502, _vault_error(status))
 
 
 def vault_capture_block(text, source=""):
@@ -2638,8 +2682,7 @@ def vault_todo_markdown(items):
     lines = [
         "# 待办（来自 Bookmark Hub）",
         "",
-        "> 这篇笔记由 Bookmark Hub 单向写入，每次同步整篇覆盖。"
-        "在这里改动不会回到 Hub，下一次同步就没了。",
+        _MIRROR_HINT,
         "> 最近同步：" + _now_str(),
         "",
         "## 未完成（{0}）".format(len(pending)),
@@ -2652,7 +2695,9 @@ def vault_todo_markdown(items):
     lines.extend("- [x] " + _vault_one_line(t.get("text")) for t in done)
     if not done:
         lines.append("（空）")
-    return "\n".join(lines) + "\n"
+    body = "\n".join(lines) + "\n"
+    digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
+    return body + "<!-- bookmark-hub:todo:v1:" + digest + " -->\n"
 
 
 class _TodoMirror:
@@ -2691,8 +2736,8 @@ class _TodoMirror:
                 seq, snapshot = self._pending
                 self._pending = None
             try:
-                ok, err = vault_overwrite(vault_todo_note(), vault_todo_markdown(snapshot))
-                if not ok:
+                status, err = vault_overwrite(vault_todo_note(), vault_todo_markdown(snapshot))
+                if status != 200:
                     sys.stderr.write("[gyqd-web] 待办镜像写入失败：{0}\n".format(err))
             except Exception as exc:  # noqa: BLE001 - 镜像失败只进日志，写手不能因此停掉
                 sys.stderr.write("[gyqd-web] 待办镜像写入失败：{0}\n".format(type(exc).__name__))
@@ -7873,9 +7918,9 @@ def api_vault_todos_sync():
     path = vault_todo_note()
     if not path:
         return jsonify({"ok": False, "error": "收件箱配置不合法"}), 500
-    ok, err = vault_overwrite(path, vault_todo_markdown(items))
-    if not ok:
-        return jsonify({"ok": False, "error": err}), 502
+    status, err = vault_overwrite(path, vault_todo_markdown(items))
+    if status != 200:
+        return jsonify({"ok": False, "error": err}), status
     return jsonify({"ok": True, "path": path, "url": vault_note_url(path), "count": len(items)})
 
 
