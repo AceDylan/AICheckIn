@@ -2,7 +2,9 @@
 """2026-12 加固：请求头密码也进防爆破计数、限流认反代写的真实来源、
 拒绝别的网站借登录 Cookie 发起的修改、待办等数据按天留快照、curl_cffi 自报浏览器身份。"""
 import json
+import threading
 import unittest
+from unittest.mock import patch
 
 from tests._support import StoreIsolationMixin, app_module  # noqa: F401  须早于 app 导入
 from app import app  # noqa: E402
@@ -92,6 +94,12 @@ class ForeignWriteTest(Base):
         self.assertEqual(self.add(Origin="https://evil.example").status_code, 403)
         self.assertEqual(self.add(Origin="http://localhost").status_code, 200)  # 测试客户端的 Host 是 localhost
 
+    def test_origin_may_match_forwarded_host_when_proxy_drops_host(self):
+        # 反代没转发 Host 时，本站页面的 Origin 对不上 127.0.0.1:5525，再看 X-Forwarded-Host。
+        resp = self.add(Origin="https://hub.example", **{"X-Forwarded-Host": "hub.example"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(self.add(Origin="https://evil.example", **{"X-Forwarded-Host": "hub.example"}).status_code, 403)
+
     def test_reads_are_not_affected(self):
         resp = self.client.get("/api/todos", headers={"Sec-Fetch-Site": "cross-site"})
         self.assertEqual(resp.status_code, 200)
@@ -127,6 +135,81 @@ class DailySnapshotTest(Base):
         import inspect
         for writer in (app_module._write_todos_locked, app_module._write_deck_locked, app_module.save_holiday_plans):
             self.assertIn("_backup_before_write(path)", inspect.getsource(writer), writer.__name__)
+
+
+class NonJsonMessageTest(unittest.TestCase):
+    class Client(object):
+        startup_error = None
+
+        def __init__(self, body):
+            self.body = body
+
+        def request_json(self, method, url, headers=None, timeout=None):
+            return 403, gyqd.parse_json_body(self.body)
+
+    CFG = {"name": "站", "base_url": "https://a.example", "access_token": "t", "user_id": "1"}
+
+    def message(self, body):
+        return gyqd.run_one(self.CFG, self.Client(body))["message"]
+
+    def test_protection_page_becomes_one_sentence(self):
+        page = "<!DOCTYPE html><html><head><title>Just a moment...</title></head><body>" + "x" * 50000 + "</body></html>"
+        msg = self.message(page)
+        self.assertIn("Just a moment...", msg)
+        self.assertNotIn("<", msg)
+        self.assertLess(len(msg), 120)
+
+    def test_plain_text_and_odd_json_stay_short(self):
+        self.assertIn("Bad Gateway", self.message("Bad Gateway"))
+        self.assertLess(len(self.message("x" * 5000)), 200)
+        self.assertIn("不是 JSON 对象", self.message("[]"))
+        self.assertLess(len(gyqd.api_message({"message": "y" * 5000})), 200)
+
+    def test_already_checked_in_text_is_still_recognised(self):
+        class Post(self.Client):
+            def request_json(self, method, url, headers=None, timeout=None):
+                return 400, gyqd.parse_json_body("今日已签到")
+        self.assertEqual(gyqd.do_checkin(self.CFG, Post(""))["status"], "skipped")
+
+
+class SingleCheckinTest(Base):
+    CFG = {"name": "站", "base_url": "https://a.example", "access_token": "t", "user_id": "1"}
+
+    def setUp(self):
+        super(SingleCheckinTest, self).setUp()
+        self.write_config({"configs": [self.CFG], "schedule": {"enabled": False}, "bookmarks": [], "link_groups": []})
+        self.client = app.test_client()
+        self.client.environ_base["HTTP_X_ADMIN_PASSWORD"] = PASSWORD
+        self.release = threading.Event()
+
+    def slow_run(self, config, proxy_url):
+        self.release.wait(5)
+        return gyqd.result_item("站", "signed", "签到成功", quota=5)
+
+    def test_fast_checkin_answers_in_the_same_request(self):
+        self.release.set()
+        with patch.object(app_module, "run_single", self.slow_run):
+            data = self.client.post("/api/checkin/0").get_json()
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["result"]["status"], "signed")
+
+    def test_slow_checkin_returns_pending_then_the_result(self):
+        with patch.object(app_module, "run_single", self.slow_run), \
+                patch.object(app_module, "SINGLE_CHECKIN_WAIT", 0.05):
+            resp = self.client.post("/api/checkin/0")
+            self.assertEqual(resp.status_code, 202)
+            job_id = resp.get_json()["single_id"]
+            # 同一个账户再点一次：接着等那一次，不重复签。
+            self.assertEqual(self.client.post("/api/checkin/0").get_json()["single_id"], job_id)
+            self.assertTrue(self.client.get("/api/checkin/single/" + job_id).get_json()["pending"])
+            self.release.set()
+            app_module._single_jobs[job_id]["event"].wait(5)
+        done = self.client.get("/api/checkin/single/" + job_id).get_json()
+        self.assertTrue(done["ok"])
+        self.assertEqual(done["result"]["status"], "signed")
+        self.assertEqual(app_module.read_history()[0]["trigger"], "manual-single")
+        self.assertEqual(self.client.get("/api/checkin/single/nope").status_code, 404)
+        self.assertEqual(app.test_client().get("/api/checkin/single/" + job_id).status_code, 403)
 
 
 class CurlHeadersTest(unittest.TestCase):

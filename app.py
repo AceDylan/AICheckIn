@@ -3038,13 +3038,15 @@ def reject_foreign_writes():
         origin = request.headers.get("Origin", "").strip()
         if not origin:
             return None
+        # 只比主机名：反代若用 Host $host 会丢掉端口，比端口反而误伤自己。
+        # 反代没转发 Host 时 request.host 是 127.0.0.1:5525，再看反代给的 X-Forwarded-Host。
+        own = [request.host] + request.headers.get("X-Forwarded-Host", "").split(",")
         try:
             origin_host = urlparse(origin).hostname or ""
-            own_host = urlparse("//" + request.host).hostname or ""
+            own_hosts = {urlparse("//" + h.strip()).hostname for h in own if h.strip()}
         except ValueError:
-            origin_host = own_host = ""
-        # 只比主机名：反代若用 Host $host 会丢掉端口，比端口反而误伤自己。
-        if origin_host and origin_host == own_host:
+            origin_host, own_hosts = "", set()
+        if origin_host and origin_host in own_hosts:
             return None
     return jsonify({"ok": False, "error": "只接受本站页面发起的修改请求"}), 403
 
@@ -3585,6 +3587,57 @@ def api_checkin_job_status():
     return jsonify({"ok": True, "job": _job_view(_checkin_job)})
 
 
+# 单个账户签到：在后台线程里跑，请求最多等 SINGLE_CHECKIN_WAIT 秒。
+# 一个卡住的站点要约 64 秒才放弃，全部签到在跑时还要先排队等 _run_lock；
+# 而反向代理（nginx 默认 60 秒）会先回 504，页面只看到「网络错误」，签到其实可能已经成功。
+# 等不到就回 202 + single_id，页面接着问 GET /api/checkin/single/<id>。
+SINGLE_CHECKIN_WAIT = 40
+_SINGLE_KEEP = 20
+_single_lock = threading.Lock()
+_single_jobs = {}  # id -> job（只留最近 _SINGLE_KEEP 个）
+
+
+def _run_single_job(job, config, proxy_url):
+    try:
+        with _run_lock:
+            result = run_single(config, proxy_url)
+            record_history("manual-single", [result])
+            record_outcomes([config], [result])
+        job["result"], job["time"] = serialize(result), _now_str()
+    except gyqd.CheckinError as exc:
+        job["error"] = str(exc)
+    except Exception as exc:  # noqa: BLE001
+        job["error"] = "签到执行异常：{0}".format(exc)
+    finally:
+        job["running"] = False
+        job["event"].set()
+
+
+def _start_single_checkin(config, proxy_url):
+    """同一个账户已经在签就接着等那一次，不重复发请求。"""
+    key = metrics_key(config)
+    with _single_lock:
+        for job in _single_jobs.values():
+            if job["running"] and job["key"] == key:
+                return job
+        job = {"id": secrets.token_hex(6), "key": key, "running": True, "result": None,
+               "time": "", "error": "", "event": threading.Event()}
+        _single_jobs[job["id"]] = job
+        for old in [j for j in _single_jobs.values() if not j["running"]][:-_SINGLE_KEEP]:
+            _single_jobs.pop(old["id"], None)
+    threading.Thread(target=_run_single_job, args=(job, config, proxy_url),
+                     name="checkin-single", daemon=True).start()
+    return job
+
+
+def _single_checkin_response(job):
+    if job["running"]:
+        return jsonify({"ok": True, "pending": True, "single_id": job["id"]}), 202
+    if job["error"]:
+        return jsonify({"ok": False, "error": job["error"]}), 500
+    return jsonify({"ok": True, "result": job["result"], "time": job["time"]})
+
+
 @app.post("/api/checkin/<int:idx>")
 def api_checkin_one(idx):
     guard = _guard_admin()
@@ -3602,17 +3655,22 @@ def api_checkin_one(idx):
     if stale:
         return stale
 
-    with _run_lock:
-        try:
-            result = run_single(configs[idx], store["proxy_url"])
-        except gyqd.CheckinError as exc:
-            return jsonify({"ok": False, "error": str(exc)}), 500
-        except Exception as exc:  # noqa: BLE001
-            return jsonify({"ok": False, "error": "签到执行异常：{0}".format(exc)}), 500
-        record_history("manual-single", [result])
-        record_outcomes([configs[idx]], [result])
+    job = _start_single_checkin(configs[idx], store["proxy_url"])
+    job["event"].wait(SINGLE_CHECKIN_WAIT)
+    return _single_checkin_response(job)
 
-    return jsonify({"ok": True, "result": serialize(result), "time": _now_str()})
+
+@app.get("/api/checkin/single/<job_id>")
+def api_checkin_single_status(job_id):
+    """单个账户签到没在等待时限内签完时，页面拿 single_id 来问结果。"""
+    guard = _guard_admin()
+    if guard:
+        return guard
+    with _single_lock:
+        job = _single_jobs.get(str(job_id))
+    if job is None:
+        return jsonify({"ok": False, "error": "这次签到的结果已过期，请刷新页面查看"}), 404
+    return _single_checkin_response(job)
 
 
 @app.post("/api/test/<int:idx>")

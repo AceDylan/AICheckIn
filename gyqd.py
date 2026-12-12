@@ -51,6 +51,7 @@ PROCESS_LOG_FORCE_COLOR = False
 
 import datetime as _datetime
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+import html as _html
 import importlib
 import json
 import os
@@ -589,13 +590,43 @@ def build_headers(config):
     return headers
 
 
+# 错误信息的长度上限：要进卡片、提示和运行历史，一句话就够。
+MESSAGE_MAX_CHARS = 160
+_TITLE_RE = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
+
+
+def short_text(text, limit=MESSAGE_MAX_CHARS):
+    text = " ".join(str(text or "").split())
+    return text if len(text) <= limit else text[:limit - 1] + "…"
+
+
+def describe_non_json(body):
+    """站点回的不是 JSON 时给一句人看得懂的话，而不是把整页网页源码当错误信息。
+
+    防护页（Cloudflare 的 Just a moment…）、维护页、反代错误页动辄几万字，原样塞进卡片和
+    运行历史既看不懂，也让 history.json 每条多出几十 KB。网页只留标题；纯文本截短保留。
+    """
+    text = str(body or "").strip()
+    head = text[:2048].lower()
+    if text.startswith("<") or "<html" in head or "<!doctype" in head:
+        match = _TITLE_RE.search(text[:65536])
+        title = short_text(_html.unescape(match.group(1)), 60) if match else ""
+        if title:
+            return "站点返回了网页而不是数据（{0}），可能被防护拦截或站点在维护".format(title)
+        return "站点返回了网页而不是数据，可能被防护拦截或站点在维护"
+    return short_text(text)
+
+
 def parse_json_body(body):
     if not body:
         return {}
     try:
-        return json.loads(body)
+        payload = json.loads(body)
     except ValueError:
-        return {"success": False, "message": body}
+        return {"success": False, "message": describe_non_json(body)}
+    if not isinstance(payload, dict):
+        return {"success": False, "message": "站点返回的数据格式不对（不是 JSON 对象）"}
+    return payload
 
 
 def api_url(config, path, params=None):
@@ -616,7 +647,7 @@ def api_message(payload, default="未知错误"):
     for key in ("message", "error", "msg"):
         value = payload.get(key)
         if value:
-            return str(value)
+            return short_text(value)
     return default
 
 

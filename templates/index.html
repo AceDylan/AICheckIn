@@ -2253,14 +2253,40 @@
       } catch (_) { /* 查不到就算了，不影响页面 */ }
     }
 
+    // 单个账户签到：服务端最多等 40 秒；站点卡住时先回 pending，这里接着问结果，
+    // 不让反向代理的 60 秒超时把一次其实成功的签到显示成「网络错误」。
+    async function waitSingleCheckin(idx, key, id) {
+      const c = STATE.configs[idx];
+      if (c && c.key === key) {
+        RESULTS[idx] = { name: c.name, status: 'running', status_label: '签到中', color: 'cyan', message: '' };
+        renderCheckinCards();
+      }
+      for (let misses = 0; ;) {
+        await new Promise(res => setTimeout(res, 1500));
+        try {
+          const resp = await fetch('/api/checkin/single/' + encodeURIComponent(id), { headers: adminHeaders() });
+          const data = await resp.json();
+          if (!data.pending) return data;
+          misses = 0;
+        } catch (_) {
+          if (++misses >= 30) return { ok: false, error: '一直连不上服务器，签到仍在后台进行，稍后刷新页面查看结果' };
+        }
+      }
+    }
     async function checkinOne(idx) {
       if (!guardAdmin()) return;
       try {
         const key = STATE.configs[idx].key;
         const resp = await fetch('/api/checkin/' + idx + expectQ(STATE.configs[idx]), { method: 'POST', headers: adminHeaders() });
-        const data = await resp.json();
+        let data = await resp.json();
         if (staleReload(resp, data)) return;
-        if (!data.ok) { toast(data.error || '失败', 'err'); return; }
+        if (data.ok && data.pending) data = await waitSingleCheckin(idx, key, data.single_id);
+        if (!data.ok) {
+          if (key && STATE.configs[idx]?.key === key && RESULTS[idx]?.status === 'running') RESULTS[idx] = undefined;
+          renderCheckinCards();
+          toast(data.error || '失败', 'err');
+          return;
+        }
         if (key && STATE.configs[idx]?.key === key && data.time?.slice(0, 10) === checkinDay()) RESULTS[idx] = data.result;
         renderCheckinCards();
         loadConfigs({quiet: true});

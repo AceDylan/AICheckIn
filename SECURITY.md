@@ -286,7 +286,7 @@
   来源 IP 只在直连方是本机 / 内网反代时才看转发头：优先 nginx 写的 `X-Real-IP`，没有就取 `X-Forwarded-For` 最右一跳
   （最左一跳是客户端自己填的）；直连方是公网地址时头一律不信。全局桶再兜底一层。
 - 改数据的请求（POST / PUT / PATCH / DELETE）只接受本站页面发起的：浏览器带 `Sec-Fetch-Site` 时必须是
-  `same-origin` / `none`，否则比对 `Origin` 的主机名；两样都没有（curl、脚本）照常放行。
+  `same-origin` / `none`，否则比对 `Origin` 与 `Host`（或 `X-Forwarded-Host`）的主机名；两样都没有（curl、脚本）照常放行。
   别的网站（包括同一主域下的其他子站）借着你的登录 Cookie 发起的修改一律 `403`。
   只认 Bearer 密钥的 `POST /api/route-status` 与 `PUT /api/smoke/checkin` 不受此限。
 - 会话 Cookie 为 `HttpOnly` + `SameSite=Lax`，https 下加 `Secure`；令牌是服务端 HMAC 签名，
@@ -349,10 +349,14 @@
 - 反代需要转发真实来源 IP，否则防爆破会把所有人算成同一个来源：
 
   ```nginx
-  proxy_set_header X-Real-IP $remote_addr;
+  proxy_set_header Host $host;
   proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
   proxy_set_header X-Forwarded-Proto $scheme;
+  proxy_set_header X-Real-IP $remote_addr;   # 可选：没有它时取 X-Forwarded-For 最右一跳，结果一样
   ```
+
+  `Host` 用来核对改数据的请求是不是本站页面发的（不带 `Sec-Fetch-Site` 的老浏览器才会用到）；
+  没转发 `Host` 时也认 `X-Forwarded-Host`。
 
 - **不要在没有 `.dockerignore` 的情况下构建镜像**。Dockerfile 里是 `COPY . .`，
   仓库内已提供 `.dockerignore` 把 `data/`、`.env`、`.git` 挡在构建上下文之外；
