@@ -302,7 +302,7 @@ class HttpClient(object):
             request_kwargs = {
                 "method": method,
                 "url": url,
-                "headers": headers or {},
+                "headers": curl_headers(headers),
                 "timeout": timeout,
                 "impersonate": CURL_IMPERSONATE_BROWSER,
             }
@@ -319,6 +319,17 @@ class HttpClient(object):
             return int(resp.status_code), resp.text, cookie_str
         except Exception as exc:
             raise CheckinError("网络请求失败：{0}".format(exc))
+
+
+# 走 curl_cffi 时由它按所模拟的浏览器版本自己填的「身份」请求头。我们手写的 UA / Sec-CH-UA
+# 写死了某个 Chrome 版本，和 curl_cffi 实际模拟的 TLS 指纹版本对不上时，WAF 一眼就能看出是冒充的；
+# 交给 curl_cffi 填，指纹和请求头永远是同一个版本。urllib 回退路径没有这个能力，照旧用手写的。
+CURL_OWN_HEADERS = frozenset({"user-agent", "sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform"})
+
+
+def curl_headers(headers):
+    """去掉交给 curl_cffi 自己填的浏览器身份头，其余原样保留。"""
+    return {k: v for k, v in (headers or {}).items() if str(k).lower() not in CURL_OWN_HEADERS}
 
 
 def load_curl_requests():

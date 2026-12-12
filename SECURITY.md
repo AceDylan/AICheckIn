@@ -282,7 +282,13 @@
   `pre-import` 对应 `config.json.pre-import.bak`：那是一次性数据迁移（从 WeTab 备份迁入网址与待办）前留下的回溯点，
   本站自己不再生成它——迁移做完后，导入入口与 `POST /api/import/wetab` 接口都已移除，不留长期开放的批量写入口。
 - 管理密码失败按「客户端 IP + 全局」双桶计数，窗口内超限回 `429` + `Retry-After`；
-  全局桶用于兜底伪造 `X-Forwarded-For` 换头重试的情况。
+  登录框、`X-Admin-Password` 请求头（任何接口上带的，包括开放的 `/api/configs`）都算，锁定期内猜对也不放行。
+  来源 IP 只在直连方是本机 / 内网反代时才看转发头：优先 nginx 写的 `X-Real-IP`，没有就取 `X-Forwarded-For` 最右一跳
+  （最左一跳是客户端自己填的）；直连方是公网地址时头一律不信。全局桶再兜底一层。
+- 改数据的请求（POST / PUT / PATCH / DELETE）只接受本站页面发起的：浏览器带 `Sec-Fetch-Site` 时必须是
+  `same-origin` / `none`，否则比对 `Origin` 的主机名；两样都没有（curl、脚本）照常放行。
+  别的网站（包括同一主域下的其他子站）借着你的登录 Cookie 发起的修改一律 `403`。
+  只认 Bearer 密钥的 `POST /api/route-status` 与 `PUT /api/smoke/checkin` 不受此限。
 - 会话 Cookie 为 `HttpOnly` + `SameSite=Lax`，https 下加 `Secure`；令牌是服务端 HMAC 签名，
   浏览器端不保存任何明文密码。
 - 所有响应带 `X-Content-Type-Options` / `X-Frame-Options: DENY` / `Referrer-Policy: no-referrer`
@@ -343,6 +349,7 @@
 - 反代需要转发真实来源 IP，否则防爆破会把所有人算成同一个来源：
 
   ```nginx
+  proxy_set_header X-Real-IP $remote_addr;
   proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
   proxy_set_header X-Forwarded-Proto $scheme;
   ```
@@ -354,6 +361,8 @@
 - `data/` 目录含明文凭据，备份时按机密处理（加密存放，不要传到公开位置）。
 - `data/config.json.bak` 是写入前的自动备份；`data/config.json.<日期>.bak` 是每天
   第一次改动前的留档（默认保留 7 天）。**它们同样含明文凭据**，删除或外传前请留意。
+  `todos.json`、`deck.json`、`holidays.json` 也一样留 `.bak` 和按天的 `<文件名>.<日期>.bak`；
+  这三份不在「配置恢复」里列出，要回退时停服后手工把对应快照拷回原名。
 - 配置落盘走「同目录临时文件 + fsync + 原子替换」，写到一半被中断也不会留下半截
   JSON；新建的配置文件按 `0600` 创建，已存在的文件沿用原权限。
 

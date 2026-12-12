@@ -18,6 +18,7 @@ import gzip
 import hashlib
 import hmac
 import html
+import ipaddress
 import json
 import math
 import os
@@ -38,7 +39,7 @@ from functools import wraps
 from urllib.parse import quote, urlencode, urljoin, urlparse
 from pathlib import Path
 
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, g, jsonify, render_template, request
 
 # 镜像内 gyqd.py 与 app.py 同级；本地开发时回退到仓库根目录。
 _HERE = Path(__file__).resolve().parent
@@ -271,6 +272,22 @@ def _rotate_daily_backup(path, previous_text):
             stale.unlink()
         except OSError:
             pass
+
+
+def _backup_before_write(path):
+    """改写一个数据文件之前：留一份「上一次写入前」（.bak），并按天留快照（与 config.json 相同的 N 天）。
+
+    待办、首页组件（戒烟打卡）、放假安排以前只有 .bak——每点一下就被冲掉一次，
+    误删之后再随手点两下就没了。失败只是少一份备份，不挡正常保存。
+    """
+    if not path.is_file():
+        return
+    try:
+        previous = path.read_text(encoding="utf-8")
+        _write_text_atomic(path.with_name(path.name + ".bak"), previous)
+        _rotate_daily_backup(path, previous)
+    except OSError:
+        pass
 
 
 def write_store(store):
@@ -1914,14 +1931,47 @@ def _clear_session_cookie(resp):
     return resp
 
 
+def _lockout_wait():
+    """本请求进来时是否处于锁定（秒数，0 = 没锁）。同一请求里只算一次：
+    本请求自己猜错记下的那一笔不该让它自己从 403 变成 429，第 N+1 次才锁。"""
+    wait = getattr(g, "_admin_lockout_wait", None)
+    if wait is None:
+        wait = g._admin_lockout_wait = login_retry_after()
+    return wait
+
+
+def _header_password_ok():
+    """请求头里的管理密码对不对。没带头回 None。
+
+    每个接口（含开放的 /api/configs、/vault/open、/monitor/open）都经这里核对密码头，所以：
+    - 猜错一律计入失败次数（同一个请求只计一次，结论记在 g 上）；
+    - 锁定期间连对的也不认——否则锁定只挡住了 /api/auth，别处照样能「错回 429、对回 200」地一直试。
+    已解锁浏览器靠 Cookie，不走这里，锁定期间照常使用。
+    """
+    header = request.headers.get("X-Admin-Password", "")
+    if not header:
+        return None
+    cached = getattr(g, "_admin_header_ok", None)
+    if cached is not None:
+        return cached
+    if _lockout_wait():
+        ok = False
+    else:
+        # 按字节比较：请求头里有非 ASCII 字符时，str 版 compare_digest 会抛 TypeError（变成 500）。
+        ok = hmac.compare_digest(header.encode("utf-8"), ADMIN_PASSWORD.encode("utf-8"))
+        if not ok:
+            record_login_failure()
+    g._admin_header_ok = ok
+    return ok
+
+
 def admin_ok():
-    """管理鉴权：请求头带管理密码（兼容命令行脚本），或持有有效会话 Cookie。未设密码则完全放行。"""
+    """管理鉴权：持有有效会话 Cookie，或请求头带管理密码（兼容命令行脚本）。未设密码则完全放行。"""
     if not ADMIN_PASSWORD:
         return True
-    header = request.headers.get("X-Admin-Password", "")
-    if header and hmac.compare_digest(header, ADMIN_PASSWORD):
+    if _session_token_ok(request.cookies.get(SESSION_COOKIE, "")):
         return True
-    return _session_token_ok(request.cookies.get(SESSION_COOKIE, ""))
+    return bool(_header_password_ok())
 
 
 # =========================
@@ -2807,14 +2857,32 @@ _login_lock = threading.Lock()
 _login_fails = {}  # key -> [失败时间戳]（升序）
 
 
+def _from_local_proxy(addr):
+    """直接连进来的是不是本机 / 内网的反代（宿主机 nginx 经 Docker 网桥进来就是内网地址）。"""
+    try:
+        ip = ipaddress.ip_address(str(addr or "").strip())
+    except ValueError:
+        return False
+    return ip.is_loopback or ip.is_private
+
+
 def client_ip():
-    """反代后的真实来源 IP；取 X-Forwarded-For 最左一跳，缺失时用 remote_addr。"""
-    forwarded = request.headers.get("X-Forwarded-For", "")
-    if forwarded:
-        first = forwarded.split(",")[0].strip()
-        if first:
-            return first[:64]
-    return str(request.remote_addr or "?")[:64]
+    """反代后的真实来源 IP，用于登录限流。
+
+    X-Forwarded-For 最左一跳是客户端自己填的，换一个就能重新拿到一轮尝试次数，所以不用它：
+    - 只有直连方是本机 / 内网反代时才看转发头：优先 nginx 自己写的 X-Real-IP（$remote_addr），
+      没有就取 X-Forwarded-For 最右一跳（$proxy_add_x_forwarded_for 追加的正是 nginx 看到的地址）；
+    - 直连方是公网地址（端口被直接暴露）时，头一律不信，用 remote_addr。
+    """
+    remote = str(request.remote_addr or "")
+    if _from_local_proxy(remote):
+        real = request.headers.get("X-Real-IP", "").strip()
+        if real:
+            return real[:64]
+        hops = [h.strip() for h in request.headers.get("X-Forwarded-For", "").split(",") if h.strip()]
+        if hops:
+            return hops[-1][:64]
+    return (remote or "?")[:64]
 
 
 def _login_prune(now):
@@ -2878,10 +2946,11 @@ def _guard_admin():
         return None
     if not ADMIN_PASSWORD:  # 理论上到不了这里（未设密码时 admin_ok 恒真），保守处理。
         return None
-    wait = login_retry_after()
+    wait = _lockout_wait()
     if wait:
         return _locked_response(wait)
-    if _credential_presented():
+    # 密码头猜错已在 _header_password_ok 里记过；这里只补「只带了失效 Cookie」的情况。
+    if _credential_presented() and not request.headers.get("X-Admin-Password"):
         record_login_failure()
     return jsonify({"ok": False, "error": "需要管理密码"}), 403
 
@@ -2942,6 +3011,42 @@ _PRIVATE_OPEN_ENDPOINTS = frozenset({
 def private_mode_active():
     """私密模式是否真的生效：没有管理密码时无从校验，视为未开启。"""
     return PRIVATE_MODE and bool(ADMIN_PASSWORD)
+
+
+# 只验 Bearer 密钥、不认会话 Cookie 的外部接口：本来就不是浏览器在调，也不会被借 Cookie 冒用。
+_FOREIGN_WRITE_OK_ENDPOINTS = frozenset({"api_route_status_report", "api_smoke_checkin"})
+_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+@app.before_request
+def reject_foreign_writes():
+    """改动类请求只收本站页面自己发的。
+
+    会话 Cookie 是 SameSite=Lax：跨站（另一个注册域名）带不上，但「同站」的别的端口 / 子域
+    （同一个域名下的 HaloWebUI、笔记、监控……）照样带得上。那些页面里只要跑了一段别人的脚本，
+    就能替你发没有请求体的 POST（运行全部签到、清除已完成待办）。浏览器会用 Sec-Fetch-Site
+    标明请求来自哪里：不是 same-origin（本站页面）或 none（地址栏、书签）一律拒绝。
+    没有这个头的老浏览器再看 Origin；命令行脚本两个头都不带，不受影响。
+    """
+    if request.method in _SAFE_METHODS or request.endpoint in _FOREIGN_WRITE_OK_ENDPOINTS:
+        return None
+    site = request.headers.get("Sec-Fetch-Site", "").strip().lower()
+    if site:
+        if site in ("same-origin", "none"):
+            return None
+    else:
+        origin = request.headers.get("Origin", "").strip()
+        if not origin:
+            return None
+        try:
+            origin_host = urlparse(origin).hostname or ""
+            own_host = urlparse("//" + request.host).hostname or ""
+        except ValueError:
+            origin_host = own_host = ""
+        # 只比主机名：反代若用 Host $host 会丢掉端口，比端口反而误伤自己。
+        if origin_host and origin_host == own_host:
+            return None
+    return jsonify({"ok": False, "error": "只接受本站页面发起的修改请求"}), 403
 
 
 @app.before_request
@@ -5251,7 +5356,7 @@ def _favicon_curl_get(url, proxy, timeout, max_bytes, truncate=False):
     if curl_requests is None:
         return None, "", "", 0
     kwargs = {
-        "method": "GET", "url": url, "headers": dict(_FAVICON_HEADERS),
+        "method": "GET", "url": url, "headers": gyqd.curl_headers(_FAVICON_HEADERS),
         "timeout": timeout, "impersonate": gyqd.CURL_IMPERSONATE_BROWSER,
     }
     proxies = gyqd.proxy_mapping(proxy)
@@ -5812,11 +5917,7 @@ def _write_todos_locked(items):
     text = json.dumps({"todos": items}, ensure_ascii=False, indent=2)
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        if path.is_file():
-            try:
-                _write_text_atomic(path.with_name(path.name + ".bak"), path.read_text(encoding="utf-8"))
-            except OSError:
-                pass  # 备份失败不该挡住正常保存
+        _backup_before_write(path)
         _write_text_atomic(path, text)
     except OSError as exc:
         raise RuntimeError("待办写入失败（请检查数据目录是否可写）：{0}".format(exc))
@@ -6298,11 +6399,7 @@ def _write_deck_locked(deck):
     text = json.dumps(deck, ensure_ascii=False, indent=2)
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        if path.is_file():
-            try:
-                _write_text_atomic(path.with_name(path.name + ".bak"), path.read_text(encoding="utf-8"))
-            except OSError:
-                pass  # 备份失败不该挡住正常保存
+        _backup_before_write(path)
         _write_text_atomic(path, text)
     except OSError as exc:
         raise RuntimeError("首页组件数据写入失败（请检查数据目录是否可写）：{0}".format(exc))
@@ -7125,11 +7222,7 @@ def save_holiday_plans(plans):
             path = _holidays_path()
             try:
                 path.parent.mkdir(parents=True, exist_ok=True)
-                if path.is_file():
-                    try:
-                        _write_text_atomic(path.with_name(path.name + ".bak"), path.read_text(encoding="utf-8"))
-                    except OSError:
-                        pass
+                _backup_before_write(path)
                 _write_text_atomic(path, json.dumps({"plans": current}, ensure_ascii=False, indent=2))
             except OSError as exc:
                 raise RuntimeError("放假安排写入失败（请检查数据目录是否可写）：{0}".format(exc))
@@ -7441,11 +7534,12 @@ def api_history():
 def api_auth():
     if not ADMIN_PASSWORD:
         return jsonify({"ok": True})
-    wait = login_retry_after()
+    wait = _lockout_wait()
     if wait:
         return _locked_response(wait)
     if not admin_ok():
-        record_login_failure()
+        if not request.headers.get("X-Admin-Password"):
+            record_login_failure()   # 没带密码头（只带了失效 Cookie）；带头猜错已在 admin_ok 里记过
         remaining = max(0, LOGIN_MAX_FAILS - len(_login_fails.get(client_ip()) or []))
         return jsonify({"ok": False, "error": "管理密码不正确", "attempts_left": remaining}), 401
     clear_login_failures()

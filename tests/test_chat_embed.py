@@ -238,7 +238,9 @@ class TicketIssuanceTest(ChatCase):
 
     def test_a_forged_origin_header_cannot_point_the_ticket_elsewhere(self):
         # 票据里的 issuer 只是「本站叫什么」，HaloWebUI 拿它和自己配置的 HUB_URL 比；伪造只会让票据不被认。
-        claims = verify_like_halowebui(self.ticket(Origin="https://evil.example").get_json()["url"].split("#hub_ticket=")[1])
+        # 浏览器里别的站发起的请求已被 reject_foreign_writes 挡掉；这里模拟手写请求连 Sec-Fetch-Site 一起伪造。
+        resp = self.ticket(Origin="https://evil.example", **{"Sec-Fetch-Site": "same-origin"})
+        claims = verify_like_halowebui(resp.get_json()["url"].split("#hub_ticket=")[1])
         self.assertEqual(claims["issuer"], "https://evil.example")
         self.assertEqual(claims["audience"], HALO)
 

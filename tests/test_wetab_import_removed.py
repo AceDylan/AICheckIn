@@ -33,7 +33,8 @@ class WetabImportRemovedTest(unittest.TestCase):
 
     def test_no_leftover_code_or_styles(self):
         source = (ROOT / "app.py").read_text(encoding="utf-8")
-        for gone in ("parse_wetab_backup", "plan_wetab_import", "WETAB_", "import ipaddress"):
+        # ipaddress 曾只被 WeTab 导入用过；现在登录限流认反代地址要用它（client_ip），不再算残留。
+        for gone in ("parse_wetab_backup", "plan_wetab_import", "WETAB_"):
             self.assertNotIn(gone, source)
         self.assertNotIn("wetab", (ROOT / "static" / "app-v3.css").read_text(encoding="utf-8").lower())
 
