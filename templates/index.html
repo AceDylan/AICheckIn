@@ -77,16 +77,16 @@
         </button>
         <button class="tab" data-view="checkin" title="签到中心" aria-label="签到中心">
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m8.5 12 2.3 2.3 4.8-5"/></svg>
-          <span class="tab-text">签到中心</span>
+          <span class="tab-text">签到中心</span><span class="dot" id="schedDot" style="display:none"></span>
         </button>
         <button class="tab" data-view="settings" title="系统设置" aria-label="系统设置">
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1A7.7 7.7 0 0 0 14.8 6L14.5 3h-5l-.3 3a7.7 7.7 0 0 0-1.7 1L5.1 6.1l-2 3.4 2 1.5a7 7 0 0 0 0 2l-2 1.5 2 3.4 2.4-1a7.7 7.7 0 0 0 1.7 1l.3 3h5l.3-3a7.7 7.7 0 0 0 1.7-1l2.4 1 2-3.4-2-1.5a7 7 0 0 0 .1-1z"/></svg>
-          <span class="tab-text">系统设置</span><span class="dot" id="schedDot" style="display:none"></span>
+          <span class="tab-text">系统设置</span>
         </button>
         <!-- 手机底栏放不下时才出现（.tabs.has-more，见 syncAdminViews）：签到中心、系统设置收进这里。 -->
         <button class="tab tab-more" id="navMore" type="button" title="更多" aria-label="更多" aria-haspopup="menu" aria-expanded="false" aria-controls="navMoreMenu">
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18.5" cy="12" r="1.4"/></svg>
-          <span class="tab-text">更多</span>
+          <span class="tab-text">更多</span><span class="dot" id="schedDotMore" style="display:none"></span>
         </button>
       </nav>
       <div class="nav-more-menu" id="navMoreMenu" role="menu" aria-label="更多页面" hidden>
@@ -169,7 +169,7 @@
               </form>
               <div class="home-search-dropdown" id="homeSearchList" role="listbox" aria-label="搜索结果" hidden></div>
             </div>
-            <div class="alert-strip home-notice" id="homeNotice" hidden aria-label="需要留意的站点"></div>
+            <div class="alert-strip home-notice" id="homeNotice" hidden aria-label="需要留意的事项"></div>
             <!-- 编辑首页时的说明条：吸在顶部，随时能「完成」。 -->
             <div class="home-arrange-bar" id="homeArrangeBar" role="region" aria-label="编辑首页" hidden>
               <span class="arrange-tip" id="homeArrangeTip"></span>
@@ -447,7 +447,7 @@
                 <button type="button" class="btn sm ghost" id="lockBtn" style="display:none">锁定</button>
               </div></div>
             <div class="panel needs-unlock"><div class="panel-title">部署自检<span class="spacer"></span><button class="btn sm ghost" id="runDiag">重新检查</button></div><div class="note panel-lead">部署或改配置后点一下，确认「装好了没有、会不会按时跑」。</div><div class="diag-list" id="diagList"></div></div>
-            <div class="panel needs-unlock"><div class="panel-title">配置恢复<span class="spacer"></span><button class="btn sm ghost" id="loadBackups">查看备份</button></div><div class="note panel-lead">config.json 每次写入前都会留备份，每天首次改动另存一份。误删了分组、或配置文件损坏时可从这里回退。<b>恢复会覆盖当前配置</b>，被覆盖的那份会另存为 .corrupt-&lt;时间戳&gt;。</div><div class="backup-list" id="backupList"></div></div>
+            <div class="panel needs-unlock"><div class="panel-title">配置恢复<span class="spacer"></span><button class="btn sm ghost" id="loadBackups">查看备份</button></div><div class="note panel-lead">config.json、待办、首页组件（倒数日、便签、戒烟打卡）和放假安排每次写入前都会留备份，每天首次改动另存一份。误删了分组、待办或打卡记录，或文件损坏时可从这里回退。<b>恢复会覆盖当前内容</b>：配置被覆盖的那份另存为 .corrupt-&lt;时间戳&gt;，其余三种恢复前的样子留在「上一次写入前」。</div><div class="backup-list" id="backupList"></div></div>
             <div class="panel"><div class="panel-title">快速收藏</div><div class="note panel-lead">把下面这个按钮拖到浏览器书签栏；在任意网页上点它，就会带着当前网址和标题打开收藏弹窗。已接入 Halo 或笔记时也能选择其他去向，确认前不会发送。手机上装成应用后，系统「分享」菜单里也会出现 Bookmark Hub。</div><div class="controls" style="margin-top:10px"><a class="btn sm ghost bookmarklet" id="bookmarkletLink" href="#" onclick="return false;" draggable="true" title="拖到书签栏">＋ 收藏到 Bookmark Hub</a></div></div>
             <div class="panel"><div class="panel-title">首页与起始页</div>
               <div class="note panel-lead">把本页设为浏览器的「主页 / 启动时打开的网页」，打开浏览器就是你的收藏首页：光标自动落在搜索框，直接打字即可找收藏或搜索网页。</div>
@@ -4392,17 +4392,34 @@
       </section>`;
     }
     // 首页上的预警只是个入口：看板里有站点取数失败 / 到期，就在这里提一句，点了去看板处理。
+    // 今天签到失败、还没签上的启用账户：起始页每天都会打开，没签上要在这里就看得到，不用专门去签到中心翻。
+    function homeCheckinMisses() {
+      if (!canEdit()) return null;
+      const misses = (STATE.configs || []).filter((c, i) => c.enabled && checkinTodayRow(c, i).failed && checkinTodayRow(c, i).group !== 'running');
+      if (!misses.length) return null;
+      const s = STATE.schedule || {};
+      const left = s.enabled && STATE.scheduler_running && Math.max(0, (s.retry_limit || 0) - (s.retry_count || 0)) > 0;
+      return { n: misses.length, hint: left ? '还会自动补签；点开看原因' : '不会再自动补签了；点开看原因、手动签到' };
+    }
     function renderHomeNotice() {
       const strip = $('homeNotice');
       const { counts, total } = monitorAlertSummary(STATE.bookmarks || []);
       const kinds = ALERT_ORDER.filter(k => counts[k]);
-      strip.hidden = !kinds.length;
-      strip.innerHTML = alertTotalHtml(total) + kinds.map(k => `<button type="button" class="alert-chip ${ALERT_META[k].cls}" data-home-alert="${k}" title="到站点看板查看">${icon(ALERT_META[k].icon)}${counts[k]} 个${ALERT_META[k].label}</button>`).join('');
+      const miss = homeCheckinMisses();
+      strip.hidden = !kinds.length && !miss;
+      strip.innerHTML = (miss ? `<button type="button" class="alert-chip is-error" data-home-checkin title="${escapeHtml(miss.hint)}">${icon('alert')}${miss.n} 个账号今天没签上</button>` : '') +
+        alertTotalHtml(total) + kinds.map(k => `<button type="button" class="alert-chip ${ALERT_META[k].cls}" data-home-alert="${k}" title="到站点看板查看">${icon(ALERT_META[k].icon)}${counts[k]} 个${ALERT_META[k].label}</button>`).join('');
       window.HaloMotion?.telemetry({ alerts: total });   // 星核反应堆的读数
     }
     $('homeNotice').addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-home-alert]');
+      const btn = e.target.closest('[data-home-alert], [data-home-checkin]');
       if (!btn) return;
+      if (!btn.dataset.homeAlert) {   // 「N 个账号今天没签上」
+        todayFilter = '';
+        switchView('checkin');
+        setTodayFilter('pending');   // 直接摊开「今日待处理」，失败原因就在里面
+        return;
+      }
       bmAlertFilter = btn.dataset.homeAlert;
       openLibPage('monitor');
     });
@@ -8285,7 +8302,7 @@
       if (r.enabled && !STATE.scheduler_running) rStatus += '（注意：后台调度未运行，GYQD_SCHEDULER=0）';
       $('refreshStatus').textContent = rStatus;
 
-      // 设置标签上的点只在要人管的时候亮：开着定时签到却不会跑，或今天有账号没签上、补签次数也用完了。
+      // 签到中心标签上的点（手机底栏收进「更多」时点在「更多」上）只在要人管的时候亮：开着定时签到却不会跑，或今天有账号没签上、补签次数也用完了。
       // 以前「开着定时签到」就一直亮着——天天开着的人永远有一个消不掉的点，真出事时反而看不出来。
       // 补签次数是今天那一轮才清零的：今天的定时还没跑时（last_run_date 不是服务器的今天）不算。
       const schedLeft = Math.max(0, (s.retry_limit || 0) - (s.retry_count || 0));
@@ -8293,8 +8310,7 @@
       const schedAlert = !s.enabled ? '' : !STATE.scheduler_running ? '定时签到开着，但后台调度没有运行'
         : (s.batch_state === 'unconfirmed' && s.pending_today > 0) ? '今天的签到中断过，结果待核实，' + (schedLeft ? '稍后会自动补签' : '自动补签次数已用完，请核对运行记录')
         : (!s.batch_state && ranToday && s.pending_today > 0 && !schedLeft) ? `今天有 ${s.pending_today} 个账号没签上，自动补签次数已用完` : '';
-      $('schedDot').style.display = schedAlert ? 'inline-block' : 'none';
-      $('schedDot').title = schedAlert;
+      ['schedDot', 'schedDotMore'].forEach(id => { const d = $(id); if (d) { d.style.display = schedAlert ? 'inline-block' : 'none'; d.title = schedAlert; } });
       let status = s.enabled ? `已启用：每天 ${s.time} 自动签到` : '未启用';
       if (s.last_run_time) status += ` · 上次定时执行：${s.last_run_time}`;
       // 补签状态：让「今天到底签上没有」这件事在设置页就能看清，不必翻运行记录。
@@ -8335,27 +8351,36 @@
         const data = await resp.json();
         if (!Array.isArray(data.backups)) { box.innerHTML = `<div class="note">${escapeHtml(data.error || '读取失败')}</div>`; return; }
         if (!data.backups.length) { box.innerHTML = '<div class="note">还没有备份（第一次保存配置后就会有）。</div>'; return; }
-        box.innerHTML = data.backups.map(b => `<div class="backup-row${b.valid ? '' : ' is-bad'}">
+        // 配置、待办、首页组件、放假安排各一组；每组里最新的在前。
+        const kinds = [];
+        data.backups.forEach(b => { const k = b.kind || 'config'; if (!kinds.includes(k)) kinds.push(k); });
+        box.innerHTML = kinds.map(k => {
+          const rows = data.backups.filter(b => (b.kind || 'config') === k);
+          return `<div class="backup-kind">${escapeHtml(rows[0].kind_label || '配置')}</div>` + rows.map(b => `<div class="backup-row${b.valid ? '' : ' is-bad'}">
             <span class="backup-when">${escapeHtml(b.at)}</span>
             <span class="backup-label">${escapeHtml(b.label)}</span>
             <span class="backup-sum">${escapeHtml(b.summary)}</span>
             ${b.valid
-              ? `<button type="button" class="btn sm ghost" data-restore="${escapeHtml(b.id)}">恢复</button>`
+              ? `<button type="button" class="btn sm ghost" data-restore="${escapeHtml(b.id)}" data-kind="${escapeHtml(k)}" data-kind-label="${escapeHtml(b.kind_label || '配置')}">恢复</button>`
               : '<span class="backup-bad">不可用</span>'}
           </div>`).join('');
+        }).join('');
       } catch (e) { box.innerHTML = `<div class="note">读取失败：${escapeHtml(e.message)}</div>`; }
     }
     $('loadBackups').addEventListener('click', loadBackups);
     $('backupList').addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-restore]');
       if (!btn || !guardAdmin()) return;
-      const id = btn.dataset.restore;
-      // 覆盖全部配置是不可逆操作（虽然被覆盖的那份会留证），必须确认。
-      if (!confirm(`确认用「${id}」这份备份覆盖当前配置？\n当前配置会被另存为 .corrupt-<时间戳>。`)) return;
+      const id = btn.dataset.restore, kind = btn.dataset.kind || 'config', what = btn.dataset.kindLabel || '配置';
+      // 覆盖是不可逆操作（虽然被覆盖的那份会留下），必须确认。
+      const ask = kind === 'config'
+        ? `确认用「${id}」这份备份覆盖当前配置？\n当前配置会被另存为 .corrupt-<时间戳>。`
+        : `确认用「${id}」这份备份覆盖当前的${what}？\n恢复前的样子会留在「上一次写入前」，恢复错了可以再点回来。`;
+      if (!confirm(ask)) return;
       btn.disabled = true;
       try {
         const resp = await fetch('/api/configs/restore', {
-          method: 'POST', headers: adminHeaders(), body: JSON.stringify({ source: id }),
+          method: 'POST', headers: adminHeaders(), body: JSON.stringify({ source: id, kind }),
         });
         const data = await resp.json();
         if (!data.ok) { toast(data.error || '恢复失败', 'err'); return; }

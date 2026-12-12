@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-"""「系统设置」标签上的点只在要人管的时候亮。
+"""签到中心标签上的点只在要人管的时候亮（手机底栏收进「更多」时，「更多」上也亮一个）。
+
+点以前挂在「系统设置」上，可要处理的是签到，人去了设置页还得再找一圈；现在挂在签到中心。
 
 以前「开着定时签到」就一直亮着：天天开着的人永远有一个消不掉的点，真出事时反而看不出来。
 现在只在两种情况下亮：开着定时签到但后台调度没运行；今天那一轮跑过了、仍有账号没签上、补签次数也用完了。
@@ -33,7 +35,8 @@ setTimeout(() => {
   for (const [name, [sched, running]] of Object.entries(cases)) {
     STATE.schedule = sched; STATE.scheduler_running = running;
     renderSettings();
-    out[name] = { shown: el('schedDot').style.display === 'inline-block', title: el('schedDot').title || '', status: el('schedStatus').textContent };
+    out[name] = { shown: el('schedDot').style.display === 'inline-block', title: el('schedDot').title || '', status: el('schedStatus').textContent,
+                  more: el('schedDotMore').style.display === 'inline-block' };
   }
   out.errors = __CALLS.errors;
   console.log(JSON.stringify(out));
@@ -79,6 +82,12 @@ class SchedDotTest(unittest.TestCase):
         self.assertNotIn("分钟内", self.out["unconfirmed"]["status"])
         self.assertFalse(self.out["running"]["shown"])
         self.assertIn("正在执行", self.out["running"]["status"])
+
+    def test_more_button_dot_follows_the_tab_dot(self):
+        for name, row in self.out.items():
+            if name == "errors":
+                continue
+            self.assertEqual(row["more"], row["shown"], name)
 
     def test_lit_when_retries_are_used_up_today(self):
         self.assertTrue(self.out["retries_used_up"]["shown"])

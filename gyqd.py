@@ -276,14 +276,14 @@ class HttpClient(object):
             status, body, _ = self._fetch_raw(method, url, retry_headers, timeout)
         return status, parse_json_body(body)
 
-    def _fetch_raw(self, method, url, headers, timeout):
-        """发起一次请求，返回 (status, 原始响应体, 首响 Set-Cookie 串)。"""
+    def _fetch_raw(self, method, url, headers, timeout, data=None):
+        """发起一次请求，返回 (status, 原始响应体, 首响 Set-Cookie 串)。data：请求体（bytes），可选。"""
         if self.curl_requests is not None:
-            return self._fetch_raw_curl(method, url, headers, timeout)
-        return self._fetch_raw_urllib(method, url, headers, timeout)
+            return self._fetch_raw_curl(method, url, headers, timeout, data)
+        return self._fetch_raw_urllib(method, url, headers, timeout, data)
 
-    def _fetch_raw_urllib(self, method, url, headers, timeout):
-        req = _urlrequest.Request(url=url, headers=headers, method=method)
+    def _fetch_raw_urllib(self, method, url, headers, timeout, data=None):
+        req = _urlrequest.Request(url=url, headers=headers, method=method, data=data)
         context = ssl.create_default_context()
         try:
             with self.opener(req, timeout=timeout, context=context) as resp:
@@ -298,7 +298,7 @@ class HttpClient(object):
         except (TimeoutError, OSError) as exc:
             raise CheckinError("网络请求失败：{0}".format(exc))
 
-    def _fetch_raw_curl(self, method, url, headers, timeout):
+    def _fetch_raw_curl(self, method, url, headers, timeout, data=None):
         try:
             request_kwargs = {
                 "method": method,
@@ -307,6 +307,8 @@ class HttpClient(object):
                 "timeout": timeout,
                 "impersonate": CURL_IMPERSONATE_BROWSER,
             }
+            if data is not None:
+                request_kwargs["data"] = data
             proxies = proxy_mapping(self.proxy_url)
             if proxies:
                 request_kwargs["proxies"] = proxies

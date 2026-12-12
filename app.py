@@ -570,8 +570,8 @@ def resolve_json_path(data, json_path):
 def _fetch_url(method, url, headers, body, proxy_url="", timeout=15):
     """单次 HTTP 请求，支持 GET/POST 带 body。proxy_url 显式传入，不依赖全局态。
 
-    返回 (status, body_str, error_msg)。注意：urllib 的 ProxyHandler 不支持 socks，
-    socks 代理需走 GET 分支的 gyqd 客户端（curl_cffi）。
+    返回 (status, body_str, error_msg)。只在没装 curl_cffi 时给 POST 字段兜底用；
+    urllib 的 ProxyHandler 不支持 socks，所以这条路上 SOCKS 代理会明确报错。
     """
     import urllib.error
     import urllib.request
@@ -582,7 +582,7 @@ def _fetch_url(method, url, headers, body, proxy_url="", timeout=15):
     proxy = (proxy_url or "").strip()
     # urllib 的 ProxyHandler 不支持 socks，POST 走此路径时显式报错而非静默直连。
     if proxy.lower().startswith("socks"):
-        return 0, "", "SOCKS 代理下暂不支持 POST 余额接口，请改用 http(s) 代理或留空"
+        return 0, "", "没装 curl_cffi 时 SOCKS 代理下不支持 POST 余额接口，请安装 curl_cffi、改用 http(s) 代理或留空"
     if proxy:
         opener = urllib.request.build_opener(
             urllib.request.ProxyHandler({"http": proxy, "https": proxy})
@@ -740,12 +740,25 @@ def _fetch_json_value(cfg, proxy_url):
     _apply_dynamic_signature(url, headers)
 
     if method == "POST":
-        if body:
-            headers.setdefault("content-type", "application/json")
-        status, resp_body, err = _fetch_url(method, url, headers, body, proxy_url)
-        if err:
-            return None, err
-        if status >= 400:
+        if body and not any(k.lower() == "content-type" for k in headers):
+            headers["content-type"] = "application/json"
+        # 装了 curl_cffi 就和 GET 一样走它：带浏览器 TLS 指纹，也支持 SOCKS 代理。
+        # 以前 POST 只走 urllib，遇到 Cloudflare 一类防护容易被挡，SOCKS 代理下直接不支持。
+        try:
+            client = _build_client(proxy_url)
+        except Exception:  # noqa: BLE001 - 客户端起不来就退回 urllib，不让 POST 字段直接挂掉。
+            client = None
+        if client is not None and client.curl_requests is not None:
+            try:
+                status, resp_body, _ = client._fetch_raw(method, url, headers, 15,
+                                                         data=body.encode("utf-8") if body else None)
+            except Exception as exc:
+                return None, "请求失败：{0}".format(exc)
+        else:
+            status, resp_body, err = _fetch_url(method, url, headers, body, proxy_url)
+            if err and not status:
+                return None, err
+        if int(status) >= 400:
             return None, "HTTP {0}".format(status)
     else:
         client = _build_client(proxy_url)
@@ -7207,6 +7220,10 @@ def read_holidays():
         raw = json.loads(path.read_text(encoding="utf-8"))
     except (ValueError, OSError) as exc:
         raise RuntimeError("读取放假安排失败：{0}".format(exc))
+    return _holiday_plans_from(raw)
+
+
+def _holiday_plans_from(raw):
     plans = {}
     for key, value in ((raw.get("plans") if isinstance(raw, dict) else None) or {}).items():
         if re.match(r"^\d{4}$", str(key)) and 2000 <= int(key) <= 2100 and isinstance(value, dict):
@@ -7461,16 +7478,121 @@ def api_import():
     return jsonify({"ok": True, "count": len(cleaned)})
 
 
+# 待办、首页组件、放假安排各自单独存文件，也各自留 .bak 和按天快照（_backup_before_write）。
+# 「配置恢复」把它们和 config.json 列在一起，误删了待办或打卡记录不用登服务器拷文件。
+# 恢复走各自的锁与规整函数；写入前照常 _backup_before_write，所以恢复前的样子落在 .bak，
+# 恢复错了再点一次「上一次写入前」就回来了。
+def _todos_from(raw):
+    items = _coerce_todos(raw.get("todos") if isinstance(raw, dict) else raw)
+    done = sum(1 for t in items if t.get("done"))
+    return {"todos": items}, "待办 {0} 条（已完成 {1}）".format(len(items), done)
+
+
+def _deck_from(raw):
+    if not isinstance(raw, dict):
+        raise ValueError("格式不是对象")
+    deck = _coerce_deck(raw)
+    return deck, "倒数日 {0} 个 · 戒烟打卡 {1} 天{2}".format(
+        len(deck["days"]), len(deck["smoke"]["days"]), " · 有便签" if deck["memo"]["text"] else "")
+
+
+def _holidays_from(raw):
+    if not isinstance(raw, dict):
+        raise ValueError("格式不是对象")
+    plans = _holiday_plans_from(raw)
+    years = "、".join(sorted(plans)) or "无"
+    return {"plans": plans}, "放假安排：{0} 年".format(years) if plans else "放假安排：无"
+
+
+_DATA_BACKUP_KINDS = {
+    # kind: (文件路径, 锁, 读出并规整, 名称)
+    "todos": (lambda: _todos_path(), _todos_lock, _todos_from, "待办"),
+    "deck": (lambda: _deck_path(), _deck_lock, _deck_from, "首页组件"),
+    "holidays": (lambda: _holidays_path(), _holiday_file_lock, _holidays_from, "放假安排"),
+}
+
+
+def _data_backup_path(kind, backup_id):
+    """同 _backup_path：id 只认 "bak" 或 YYYY-MM-DD，绝不把请求里的字符串拼进路径。"""
+    path = _DATA_BACKUP_KINDS[kind][0]()
+    if backup_id == _BACKUP_LATEST_ID:
+        return path.with_name(path.name + ".bak")
+    if _STAMP_DAY_RE.match(str(backup_id or "")):
+        return _daily_backup_name(path, backup_id)
+    return None
+
+
+def _describe_data_backup(kind, source):
+    try:
+        raw = json.loads(source.read_text(encoding="utf-8"))
+        data, summary = _DATA_BACKUP_KINDS[kind][2](raw)
+    except (ValueError, OSError) as exc:
+        return False, "无法解析：{0}".format(exc), None
+    return True, summary, data
+
+
+def list_data_backups():
+    found = []
+    for kind, (path_fn, _lock, _parse, name) in _DATA_BACKUP_KINDS.items():
+        path = path_fn()
+        candidates = [(_BACKUP_LATEST_ID, path.with_name(path.name + ".bak"), "上一次写入前")]
+        try:
+            prefix, suffix = path.name + ".", ".bak"
+            for snap in sorted(path.parent.glob(path.name + ".*.bak"), reverse=True):
+                day = snap.name[len(prefix):-len(suffix)]
+                if _STAMP_DAY_RE.match(day or ""):
+                    candidates.append((day, snap, "{0} 当天首次改动前".format(day)))
+        except OSError:
+            pass
+        for backup_id, snap, label in candidates:
+            try:
+                stat_result = snap.stat()
+            except OSError:
+                continue
+            valid, summary, _ = _describe_data_backup(kind, snap)
+            found.append({
+                "kind": kind, "kind_label": name, "id": backup_id, "label": label,
+                "valid": valid, "summary": summary, "size": stat_result.st_size,
+                "at": datetime.datetime.fromtimestamp(stat_result.st_mtime).strftime("%Y-%m-%d %H:%M:%S"),
+            })
+    return found
+
+
+def restore_data_backup(kind, backup_id):
+    """返回 (状态码, 响应体)。"""
+    source = _data_backup_path(kind, backup_id)
+    if source is None:
+        return 400, {"ok": False, "error": "备份标识无效"}
+    path_fn, lock, _parse, name = _DATA_BACKUP_KINDS[kind]
+    with lock:
+        if not source.is_file():
+            return 404, {"ok": False, "error": "该备份不存在"}
+        valid, summary, data = _describe_data_backup(kind, source)
+        if not valid:
+            return 400, {"ok": False, "error": "这份备份本身也读不出来：{0}".format(summary)}
+        path = path_fn()
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            _backup_before_write(path)   # 恢复前的样子留在 .bak
+            _write_text_atomic(path, json.dumps(data, ensure_ascii=False, indent=2))
+        except OSError as exc:
+            return 500, {"ok": False, "error": "恢复失败：{0}".format(exc)}
+    if kind == "holidays":
+        _holiday_cache["checks"] = {}      # 「和已保存的是否一致」的缓存已经过时
+    return 200, {"ok": True, "kind": kind, "restored": backup_id, "summary": "{0}：{1}".format(name, summary)}
+
+
 @app.get("/api/backups")
 def api_backups():
-    """列出可恢复的配置备份；需管理密码。
+    """列出可恢复的备份（配置 + 待办 / 首页组件 / 放假安排）；需管理密码。
 
     刻意不读 store —— config.json 正是坏掉的那个文件时，这个接口必须还能用。
     """
     guard = _guard_admin()
     if guard:
         return guard
-    return jsonify({"ok": True, "backups": list_config_backups()})
+    configs = [dict(b, kind="config", kind_label="配置") for b in list_config_backups()]
+    return jsonify({"ok": True, "backups": configs + list_data_backups()})
 
 
 @app.post("/api/configs/restore")
@@ -7484,6 +7606,12 @@ def api_restore():
         return guard
     payload = request.get_json(silent=True) or {}
     backup_id = str(payload.get("source") or "").strip()
+    kind = str(payload.get("kind") or "config").strip()
+    if kind in _DATA_BACKUP_KINDS:
+        code, body = restore_data_backup(kind, backup_id)
+        return jsonify(body), code
+    if kind != "config":
+        return jsonify({"ok": False, "error": "备份类型无效"}), 400
     source = _backup_path(backup_id)
     if source is None:
         return jsonify({"ok": False, "error": "备份标识无效"}), 400

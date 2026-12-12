@@ -1035,6 +1035,8 @@ details.hist-item[open] .hist-toggle { color: var(--accent); background: var(--a
 
 /* 配置恢复列表 */
 .backup-list { margin-top: 10px; display: grid; gap: 6px; }
+.backup-kind { margin: 12px 0 4px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.backup-kind:first-child { margin-top: 0; }
 .backup-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; }
 .backup-when { flex: 0 0 auto; font-variant-numeric: tabular-nums; font-weight: 520; }
 .backup-label { flex: 0 0 auto; color: var(--text-2); }
