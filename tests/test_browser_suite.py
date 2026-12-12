@@ -41,9 +41,10 @@ class SelectorsStillExistTest(unittest.TestCase):
     def setUpClass(cls):
         cls.page = _read("templates", "index.html")
         cls.ids, cls.attrs = {}, {}
+        # 「#名字=」是地址里 # 后面的参数（如 #hub_ticket=…），不是元素 id，不算。
         for name in _scripts():
             for text in _strings(_read("tests", "browser", name)):
-                for found in re.findall(r"(?<![\w/&'\"])#([A-Za-z][\w-]*)", text) + re.findall(r"getElementById\('([\w-]+)'\)", text):
+                for found in re.findall(r"(?<![\w/&'\"])#([A-Za-z][\w-]*)(?![\w=-])", text) + re.findall(r"getElementById\('([\w-]+)'\)", text):
                     cls.ids.setdefault(found, name)
                 for found in re.findall(r"\[(data-[a-z][a-z-]*)", text):
                     cls.attrs.setdefault(found, name)
