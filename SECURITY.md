@@ -97,7 +97,7 @@
   自动刷新、代理、部署自检、配置恢复这几节也收起（空壳里的数值只是占位，不显示出来误导人）；
 - 仍然开放的只有应用外壳（`/`、`/static/*`、`/sw.js`）、`/api/health`
   （容器 HEALTHCHECK 在调，堵掉会让容器被反复重启）与 `/api/auth`、`/api/logout`；
-  另有 `/vault/open`（「笔记」框的第一页）、`/monitor/open`（「监控」框的第一页，规则相同），它自己把关：未解锁只回一张「请先解锁」的说明页，不签票；
+  另有 `/vault/open`（「笔记」框的第一页）、`/monitor/open`、`/gateway/open`（「监控」「网关」框的第一页，规则相同），它自己把关：未解锁只回一张「请先解锁」的说明页，不签票；
   路由器上报线路快照的 `POST /api/route-status` 也不看会话：只认 `HUB_ROUTE_REPORT_SECRET` 的 Bearer 密钥，白名单收字段、最大 32 KB，写的只是一份状态快照；
 - 确实要把首页当公开导航页给路人看的，显式设 `HUB_PUBLIC_LIBRARY=1`。旧开关 `GYQD_PRIVATE=1` 仍然强制私密
   （压过 `HUB_PUBLIC_LIBRARY`）；`GYQD_PRIVATE=0` 不再有任何作用——部署里的 `.env` 多半原样留着这一行，
@@ -189,6 +189,22 @@
   单开两个不带 Basic Auth、**不带受信代理头**的 `location`。直接打开 WebObsidian 仍然要 Basic Auth，与以前一样。
   完整配置见 WebObsidian 仓库的 `docs/HUB_EMBED.md`。
 - **持有这个密钥 + 本站管理密码的人就能进 Vault**。它的保管等级与 `GYQD_ADMIN_PASSWORD` 相同；怀疑泄露就两边同时换掉。
+
+### 「网关」标签页：嵌入自研 LLM 网关的管理页（可选）
+
+与「笔记」「监控」同一套走法，配了 `HUB_GATEWAY_URL` + `HUB_GATEWAY_EMBED_SECRET` 才有这个标签页：
+
+- **另起一把密钥**，派生前缀 `hub-gateway-admin|`（`sha256("hub-gateway-admin|" + 密钥)`），网关那边填同一个值。
+  票据 `v2.gateway.<过期>.<nonce>.<本站源>.<网关源>.<HMAC-SHA256>`，60 秒、一次性。
+- 框先打开本站的 `GET /gateway/open?target=hub-gateway-<序号>&theme=<dark|light|starcore>`，规则与 `/vault/open` 相同
+  （跨站发起拒绝、未解锁 401 只回说明页、管理密码或密钥不合格 403 不签票、响应头同上、不做 gzip）。签得了票时用隐藏表单
+  `POST <HUB_GATEWAY_URL>/auth/hub/sso#hub_theme=<主题>`，字段 `ticket` 和 `to`（固定 `/admin/`）。网关要验的项与 WebObsidian 相同：
+  `Origin` 是本站、签名、用途 `gateway`、有效期、签发方 = 它配置的本站地址、接收方 = 它自己、nonce 没用过。
+- 网关管理页能改上游、密钥和路由，**持有这把密钥 + 本站管理密码的人就能管网关**，保管等级同 `GYQD_ADMIN_PASSWORD`。
+- 锁定 / 会话过期时页面同样顺带 `POST <HUB_GATEWAY_URL>/auth/hub/logout`（no-cors，`connect-src` 为此放行网关的源）；
+  网关没实现这个接口也不碍事，由本站登录的会话按网关自己的有效期结束。
+- 与框之间的消息：本站只收来自当前网关框、`origin` 等于配置的网关源、`source` 为 `llmgateway` 的消息
+  （`ready` 撤加载层；可选 `beacon`、`reauth`）；发给框的 `theme` / `enter` / `leave` / `beacon` 目标源写死成网关源。
 
 ### 笔记（WebObsidian）：单向、只许写一个文件夹（可选）
 
@@ -292,8 +308,8 @@
 - 会话 Cookie 为 `HttpOnly` + `SameSite=Lax`，https 下加 `Secure`；令牌是服务端 HMAC 签名，
   浏览器端不保存任何明文密码。
 - 所有响应带 `X-Content-Type-Options` / `X-Frame-Options: DENY` / `Referrer-Policy: no-referrer`
-  / `Cross-Origin-Opener-Policy` / CSP（`frame-ancestors 'none'`；`frame-src` 只为 `HUB_CHAT_URL` 与「笔记」的 `HUB_VAULT_URL` 开口，
-  `connect-src` 另外只多放行「笔记」的源），`/api/*` 默认 `no-store`。唯一的例外是 `/vault/open`（`SAMEORIGIN` / `frame-ancestors 'self'`，见上）。
+  / `Cross-Origin-Opener-Policy` / CSP（`frame-ancestors 'none'`；`frame-src` 只为 `HUB_CHAT_URL` 与「笔记」「监控」「网关」配置的源开口，
+  `connect-src` 另外只多放行「笔记」「监控」「网关」的源），`/api/*` 默认 `no-store`。唯一的例外是 `/vault/open`、`/monitor/open`、`/gateway/open`（`SAMEORIGIN` / `frame-ancestors 'self'`，见上）。
 - 传输压缩：文本类响应（HTML / CSS / JS / JSON，≥ 1 KB）在客户端声明支持时用 gzip 压缩。**会回真实凭据的接口不压缩**
   （`/api/configs/<idx>/secret`、`/api/bookmarks/<idx>/secret`、`/api/configs/export`；有测试保证新增的 `*_secret` 端点必须进这张名单）：
   「压缩 + 可观测的密文长度」是 BREACH 一类攻击的前提。其余接口的响应里没有请求方可控的回显，会话 Cookie 又是 `SameSite=Lax`
@@ -336,6 +352,8 @@
 | `HUB_VAULT_EMBED_SECRET` | 空 | 「笔记」标签页：与 WebObsidian（`WEBOBSIDIAN_HUB_EMBED_SECRET`）共享的密钥，≥ 32 字符，替已解锁的管理员登录笔记。部署时现场生成，**绝不入库**。空 = 没有这个标签页 |
 | `HUB_MONITOR_URL` | 空 | 「监控」标签页：CF-Server-Monitor 的完整源。空 = 没有这个标签页，`/monitor/open` 回 404 |
 | `HUB_MONITOR_EMBED_SECRET` | 空 | 「监控」标签页：与 Worker 共享的免登录密钥，少于 32 个字符视为没配。不要与另外两把共用 |
+| `HUB_GATEWAY_URL` | 空 | 「网关」标签页：自研 LLM 网关（llm-gateway）的完整源，框里打开它的 `/admin/`。空 = 没有这个标签页，`/gateway/open` 回 404 |
+| `HUB_GATEWAY_EMBED_SECRET` | 空 | 「网关」标签页：与网关共享的免登录密钥，少于 32 个字符一律不签票（标签页照样在，框里说明原因）。不要与其它几把共用 |
 | `HUB_ROUTE_REPORT_SECRET` | 空 | 监控页的 home-vps 线路卡：家里路由器上报快照用的 Bearer 密钥（路由器 `/root/HUB_REPORT_TOKEN.txt` 同一个值），少于 32 个字符视为没配。只能写入一份白名单字段的状态快照，不能改任何东西。空 = 没有这张卡，`/api/route-status` 两个方法都 404 |
 
 | `HUB_SMOKE_TOKEN` | 空 | 戒烟打卡外部联动专用 Bearer 密钥，至少 32 字符。只授权读取和修改戒烟打卡数据，不是管理员密钥；留空或过短时外部接口不可用。只放在部署环境中，不入库。 |

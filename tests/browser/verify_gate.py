@@ -12,11 +12,12 @@
   - 点一下 / Esc 直接收尾，点在侧栏标签上照样切过去；折叠开合立即收尾；
   - 减弱动态效果只有暗幕一淡一出；科幻特效关掉时不播，但加载层照样等就绪。
 
-布置：一个隔离的本站实例（配了 HUB_CHAT_URL + 共享密钥、HUB_VAULT_URL + 嵌入密钥），一个扮演 HaloWebUI 的假站
+布置：一个隔离的本站实例（配了 HUB_CHAT_URL + 共享密钥、HUB_VAULT_URL + 嵌入密钥、监控与网关的地址 + 密钥），一个扮演 HaloWebUI 的假站
 （/auth 按 MODE 说话：ready = 先报「验票中」过一会儿说 ready、再画出新对话的光圈并回答 beacon；form = 报「登录表单」；
 silent = 一声不吭，像旧版），一个扮演 WebObsidian 的假站（/auth/hub/sso 303 到首页，首页过一会儿说 ready）。
 一个扮演 CF 监控主题的假站（同样 303 到首页，首页画出星核并回答 beacon；/admin 像内置后台一样不说话）。
-三个假站都把收到的 enter 记在页面上。
+一个扮演 LLM 网关管理页的假站（/auth/hub/sso 记下表单字段、303 到 /admin/，过一会儿说 ready，记下收到的主题；不回答 beacon）。
+这几个假站都把收到的 enter / leave 记在页面上。
 """
 import http.server
 import json
@@ -25,12 +26,15 @@ import secrets
 import sys
 import threading
 import time
+import urllib.parse
 
 from common import *   # noqa: F401,F403
 from common import _free_port
 
 RESULTS = []
-MODE = {"halo": "ready", "halo_delay": 1500, "vault_delay": 900, "fleet_delay": 900, "vault_draft": ""}
+STAGES = {"chat": "chatStage", "vault": "vaultStage", "fleet": "fleetStage", "gateway": "gatewayStage"}
+MODE = {"halo": "ready", "halo_delay": 1500, "vault_delay": 900, "fleet_delay": 900, "gateway_delay": 900, "vault_draft": ""}
+GATEWAY_SSO = {}   # 假网关最近一次收到的 /auth/hub/sso 表单
 ORB = {"left": "50%", "top": "34%"}   # 假 HaloWebUI 新对话光圈的位置（框内）
 
 
@@ -152,6 +156,30 @@ class _Fleet(_Vault):
         self._html("fleet-home", _FRAME_SCRIPT % {"source": "cfsm", "hub": self.hub_origin, "body": _FLEET % MODE["fleet_delay"]})
 
 
+# LLM 网关管理页：记下落地地址的 # 和之后收到的 theme，过一会儿说 ready（不回答 beacon，像一个没有光圈的页面）。
+_GATEWAY = """
+window.__hash = location.hash; window.__themes = [];
+addEventListener('message', e => { const d = e.data; if (d && d.source === 'hub' && d.type === 'theme') window.__themes.push(d.theme); });
+setTimeout(() => post({ type: 'ready' }), %d);
+"""
+
+
+class _Gateway(_Peer):
+    def do_GET(self):
+        self._html("gateway-admin", _FRAME_SCRIPT % {"source": "llmgateway", "hub": self.hub_origin, "body": _GATEWAY % MODE["gateway_delay"]})
+
+    def do_POST(self):   # /auth/hub/sso：记下字段（验票由网关自己的测试负责），303 到 to 指的 /admin/
+        raw = self.rfile.read(int(self.headers.get("Content-Length", "0") or 0)).decode("utf-8")
+        fields = dict(urllib.parse.parse_qsl(raw))
+        GATEWAY_SSO.clear()
+        GATEWAY_SSO.update(path=self.path, origin=self.headers.get("Origin", ""), to=fields.get("to", ""),
+                           ticket=fields.get("ticket", ""))
+        self.send_response(303)
+        self.send_header("Location", "/admin/")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+
 def start_peer(handler, hub_origin):
     handler.hub_origin = hub_origin
     server = http.server.ThreadingHTTPServer(("127.0.0.1", _free_port()), handler)
@@ -200,7 +228,7 @@ WATCH = """([loadingId]) => {
 
 
 def watch(page, view, click=None, limit=9000):
-    loading = {"chat": "chatLoading", "fleet": "fleetLoading"}.get(view, "vaultLoading")
+    loading = {"chat": "chatLoading", "fleet": "fleetLoading", "gateway": "gatewayLoading"}.get(view, "vaultLoading")
     page.evaluate(WATCH, [loading])
     page.click(click or '.tab[data-view="%s"]' % view)
     t0 = time.time()
@@ -226,7 +254,7 @@ def orb_center(page, halo):
 
 def stage_center(page, view):
     return page.evaluate("""(id) => { const b = document.getElementById(id).getBoundingClientRect();
-        return [Math.round(b.left + b.width / 2), Math.round(b.top + b.height / 2)]; }""", {"chat": "chatStage", "fleet": "fleetStage"}.get(view, "vaultStage"))
+        return [Math.round(b.left + b.width / 2), Math.round(b.top + b.height / 2)]; }""", STAGES.get(view, "vaultStage"))
 
 
 def near(a, b, tol=6):
@@ -247,7 +275,7 @@ def landing(w):
 def covered_until_ready(w):
     """就绪（ready / 登录表单）之前的每一帧，舞台要么被暗幕（基本不透明）盖着，要么被加载层盖着。"""
     ready = w["readyAt"]
-    after_switch = [s for s in w["out"] if s["view"] in ("chat", "vault", "fleet")]
+    after_switch = [s for s in w["out"] if s["view"] in STAGES]
     bare = [s for s in after_switch if (not ready or s["t"] < ready) and not (s["on"] and s["veil"] > .85) and not s["loading"]]
     return ready > 0 and not bare, {"readyAt": round(ready), "bare": bare[:2]}
 
@@ -530,7 +558,6 @@ HOT_PROBE = """([view, stageId]) => new Promise(resolve => {
   };
   requestAnimationFrame(tick);
 })"""
-STAGES = {"chat": "chatStage", "vault": "vaultStage", "fleet": "fleetStage"}
 
 
 def probe(page, view):
@@ -699,11 +726,94 @@ def fleet_entry(b, fleet):
     ctx.close()
 
 
+_BAR_STATE = """() => {
+  const vis = el => !!el && el.getClientRects().length > 0 && getComputedStyle(el).display !== 'none';
+  const bar = document.getElementById('mainTabs');
+  const tabs = [...bar.querySelectorAll(':scope > .tab')].filter(vis);
+  return { gateway: vis(document.querySelector('.tab[data-view="gateway"]')), more: vis(document.getElementById('navMore')),
+           names: tabs.map(t => t.dataset.view || 'more'), narrowest: Math.round(Math.min(...tabs.map(t => t.getBoundingClientRect().width))),
+           overflow: bar.scrollWidth > bar.clientWidth + 1 };
+}"""
+
+
+def gateway_entry(b, fleet, gateway):
+    """「网关」标签页：侧栏紧挨在监控后面；冷进入照样是光圈接力、管理页说 ready 之前一直盖着；
+    登录表单交给 /auth/hub/sso（to=/admin/），星核场景的主题挂在 # 上；之后换主题、离开 / 回来照其他框一样发消息；
+    监控 ⇄ 网关两个框都就绪时走热切换。手机底栏放不下：网关收进「更多」，折叠屏内屏（走侧栏）直接有。"""
+    MODE.update(gateway_delay=900, fleet_delay=500)
+    ctx, page, errors = open_hub(b, 1440, 900)   # 星核壁纸 + 深色
+    beside = page.evaluate("""() => { const t = document.querySelector('.tab[data-view="gateway"]');
+        return !!t && t.getClientRects().length > 0 && t.previousElementSibling === document.querySelector('.tab[data-view="fleet"]'); }""")
+    check("网关·电脑：侧栏有「网关」，紧挨在「监控」后面", beside)
+    w = watch(page, "gateway")
+    ok, detail = covered_until_ready(w)
+    check("网关·冷进入：管理页说 ready 之前一直盖着", ok, detail)
+    for text in ("LLM · GATEWAY", "建立链路 HUB ⇄ GATEWAY"):
+        check("网关·冷进入：读数里有「%s」" % text, text in w["lines"], w["lines"])
+    settled(page)
+    check("网关·进入：点亮后层删干净、加载层撤掉", gone(page) and page.evaluate("() => document.getElementById('gatewayLoading').hidden"))
+    sso = dict(GATEWAY_SSO, ticket=GATEWAY_SSO.get("ticket", "")[:11])
+    check("网关·登录：表单 POST 到 /auth/hub/sso，to=/admin/，Origin 是本站，带 v2.gateway 票据",
+          sso.get("path") == "/auth/hub/sso" and sso.get("to") == "/admin/" and sso.get("origin") == BASE
+          and sso.get("ticket") == "v2.gateway.", sso)
+    frame = peer_frame(page, gateway)
+    check("网关·落地：停在 /admin/，星核场景的主题（starcore）挂在 # 上",
+          frame is not None and frame.url == gateway + "/admin/#hub_theme=starcore", frame and frame.url)
+    check("网关·进入：点亮时把 enter 发进框（只发一次）", frame is not None and frame.evaluate("() => window.__enters") == 1,
+          frame and frame.evaluate("() => window.__enters"))
+    check("网关·ready 后收到主题 starcore", frame.evaluate("() => window.__themes.slice(-1)") == ["starcore"], frame.evaluate("() => window.__themes"))
+    page.evaluate("() => { writePref('bh_wallpaper', 'off'); applyLook(); }")
+    page.wait_for_timeout(200)
+    check("网关·关掉星核壁纸：框收到 Hub 的深浅色（dark）", frame.evaluate("() => window.__themes.slice(-1)") == ["dark"], frame.evaluate("() => window.__themes"))
+    page.click('.tab[data-view="bookmarks"]')
+    settled(page)
+    check("网关·离开：框收到 leave", (frame_log(page, gateway) or [None])[-1] == "leave", frame_log(page, gateway))
+    watch(page, "gateway")
+    settled(page)
+    check("网关·回来：框又收到 enter、没有重新登录", (frame_log(page, gateway) or [None])[-1] == "enter" and peer_frame(page, gateway) is frame,
+          frame_log(page, gateway))
+    # 监控 ⇄ 网关：两个框都就绪后是热切换
+    watch(page, "fleet")
+    settled(page)
+    page.wait_for_function("() => document.getElementById('fleetLoading').hidden", timeout=9000)
+    r = probe(page, "gateway")
+    check("网关·监控 → 网关（都已就绪）：走热切换、马上可操作", r["sawHot"] and not r["sawIris"] and 0 < r["operable"] <= 600, r)
+    check("网关·热切换回来：框收到 enter", (frame_log(page, gateway) or [None])[-1] == "enter", frame_log(page, gateway))
+    check("网关·电脑：页面没有脚本错误", not errors, errors[:3])
+    ctx.close()
+
+    # 手机 / 折叠屏外屏：底栏只留收藏、聊天、笔记、监控和「更多」，网关在「更多」里
+    for label, width, height in (("手机", 390, 844), ("折叠屏外屏", 373, 843)):
+        ctx, page, errors = open_hub(b, width, height, mobile=True)
+        state = page.evaluate(_BAR_STATE)
+        check("网关·%s：底栏没有网关、有「更多」，每格 ≥ 56px、不溢出" % label,
+              not state["gateway"] and state["more"] and state["narrowest"] >= 56 and not state["overflow"], state)
+        page.click("#navMore")
+        item = page.locator('#navMoreMenu [data-more-view="gateway"]')
+        check("网关·%s：「更多」里有「网关」" % label, item.is_visible())
+        item.click()
+        page.wait_for_function("() => document.getElementById('gatewayLoading').hidden", timeout=9000)
+        settled(page)
+        st = page.evaluate("() => ({ view: document.querySelector('.view.active').id, more: document.getElementById('navMore').classList.contains('active') })")
+        check("网关·%s：从「更多」进网关，底栏亮着「更多」" % label, st == {"view": "view-gateway", "more": True}, st)
+        check("网关·%s：页面没有脚本错误" % label, not errors, errors[:3])
+        ctx.close()
+    # 折叠屏内屏（触屏，771 宽走侧栏）与 600–760 之间的小平板宽度（仍是底栏）
+    ctx, page, errors = open_hub(b, 771, 835, mobile=True)
+    check("网关·折叠屏内屏：侧栏里直接有「网关」", page.evaluate(_BAR_STATE)["gateway"])
+    ctx.close()
+    ctx, page, errors = open_hub(b, 700, 900, mobile=True)
+    state = page.evaluate(_BAR_STATE)
+    check("网关·700 宽（底栏）：网关收在「更多」，底栏不溢出", not state["gateway"] and state["more"] and not state["overflow"], state)
+    ctx.close()
+
+
 def main():
     t0 = time.time()
     halo = start_peer(_Halo, BASE)
     vault = start_peer(_Vault, BASE)
     fleet = start_peer(_Fleet, BASE)
+    gateway = start_peer(_Gateway, BASE)
     # start_server() 把当前进程的环境变量带给子进程：地址与密钥只活在这里，不落盘。
     os.environ["HUB_CHAT_URL"] = halo
     os.environ["HUB_TRUSTED_EMBED_ADMIN_SECRET"] = secrets.token_hex(32)
@@ -711,6 +821,8 @@ def main():
     os.environ["HUB_VAULT_EMBED_SECRET"] = secrets.token_hex(32)
     os.environ["HUB_MONITOR_URL"] = fleet
     os.environ["HUB_MONITOR_EMBED_SECRET"] = secrets.token_hex(32)
+    os.environ["HUB_GATEWAY_URL"] = gateway
+    os.environ["HUB_GATEWAY_EMBED_SECRET"] = secrets.token_hex(32)
     for name in ("HUB_PUBLIC_ORIGIN", "HUB_PUBLIC_LIBRARY", "GYQD_PRIVATE", "HUB_VAULT_API_KEY"):
         os.environ.pop(name, None)
     start_server()
@@ -737,6 +849,12 @@ def main():
                 fleet_entry(b, fleet)
             except Exception as exc:
                 check("fleet_entry 运行完毕", False, repr(exc))
+        if not only or "gateway_entry" in only:
+            print("== gateway_entry", flush=True)
+            try:
+                gateway_entry(b, fleet, gateway)
+            except Exception as exc:
+                check("gateway_entry 运行完毕", False, repr(exc))
         b.close()
     failed = [r for r in RESULTS if not r["ok"]]
     print(f"\n{len(RESULTS)} checks, {len(failed)} failed, {time.time() - t0:.0f}s")

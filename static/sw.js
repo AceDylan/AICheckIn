@@ -60,7 +60,9 @@
 // v98：看板告警、签到待处理和分享/首页入口同步更新外壳。
 // v99：笔记目标不存在保留原框；只有会话失效等情况才重新登录。
 // v100：起始页提醒条提示今天没签上的账号；单个签到改为后台跑；配置恢复也能恢复待办 / 首页组件 / 放假安排。
-const CACHE_VERSION = 'bh-shell-v100';
+// v101：外壳新增「网关」标签页（自研 LLM 网关管理页的 iframe），响应头的 frame-src / connect-src 多了网关的源；
+// 手机底栏把网关收进「更多」。旧外壳缓存带着旧 CSP，不换号新框会被挡。
+const CACHE_VERSION = 'bh-shell-v101';
 const SHELL = [
   '/',
   '/static/app-v3.css',

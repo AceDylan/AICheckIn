@@ -47,6 +47,9 @@ services:
       # 「监控」标签页（可选）：CF-Server-Monitor 的地址和共享密钥，值放 .env；留空 = 没有这个标签页。
       HUB_MONITOR_URL: "${HUB_MONITOR_URL:-}"
       HUB_MONITOR_EMBED_SECRET: "${HUB_MONITOR_EMBED_SECRET:-}"
+      # 「网关」标签页（可选）：自研 LLM 网关管理页的地址和共享密钥，值放 .env；任一项留空 = 没有这个标签页。
+      HUB_GATEWAY_URL: "${HUB_GATEWAY_URL:-}"
+      HUB_GATEWAY_EMBED_SECRET: "${HUB_GATEWAY_EMBED_SECRET:-}"
       # 监控页的 home-vps 线路卡（可选）：家里路由器上报快照用的密钥，值放 .env；留空 = 没有这张卡。
       HUB_ROUTE_REPORT_SECRET: "${HUB_ROUTE_REPORT_SECRET:-}"
       # 戒烟打卡外部联动密钥（可选，≥32 字符）：Hermes / TG / QQ 只读写 smoke，留空 = 接口 404。

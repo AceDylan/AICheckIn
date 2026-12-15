@@ -527,8 +527,10 @@
   };
   const IRIS_CAP = 10000;    // 十秒还没就绪：先照亮，框上的加载层自己接着等
   const RING_R = 184;        // 刻度环在 400×400 的光圈元素里的半径
-  const FRAME_VIEWS = ['chat', 'vault', 'fleet'];
-  const STAGE_IDS = { chat: 'chatStage', vault: 'vaultStage', fleet: 'fleetStage' };
+  const FRAME_VIEWS = ['chat', 'vault', 'fleet', 'gateway'];
+  const STAGE_IDS = { chat: 'chatStage', vault: 'vaultStage', fleet: 'fleetStage', gateway: 'gatewayStage' };
+  // 各个框的呼号：接力 HUD 的标题、热切换中间闪的那一下都用它。
+  const FRAME_TAG = { chat: 'HALO · WEBUI', vault: 'NEURAL · VAULT', fleet: 'SERVER · FLEET', gateway: 'LLM · GATEWAY' };
   let iris = null, irisSkipping = false;
   const irisTier = () => desktop.matches ? 'desk' : innerWidth <= 760 ? 'narrow' : 'touch';
   const ease = t => t < .5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
@@ -648,7 +650,7 @@
     el.innerHTML = '<div class="hub-iris__veil"></div><i class="hub-iris__trail"></i>'
       + `<div class="hub-iris__ring">${reactorSvg('hubIrisArc')}<i class="hub-iris__core"></i><i class="hub-iris__star"></i></div>`
       + '<i class="hub-iris__wave"></i><i class="hub-iris__bloom"></i>'
-      + `<div class="hub-iris__hud"><b>${to === 'chat' ? 'HALO · WEBUI' : to === 'vault' ? 'NEURAL · VAULT' : to === 'fleet' ? 'SERVER · FLEET' : 'BOOKMARK HUB'}</b><div></div></div>`;
+      + `<div class="hub-iris__hud"><b>${FRAME_TAG[to] || 'BOOKMARK HUB'}</b><div></div></div>`;
     document.body.append(el);
     const [veil, trail, ring, wave, bloom, hud] = el.children;
     const ir = { to, el, veil, trail, ring, wave, bloom, hud, lines: hud.lastChild, tier, still, t: IRIS_T[tier === 'desk' ? 'desk' : 'touch'],
@@ -762,7 +764,7 @@
   // 只盖舞台（侧栏 / 底栏不动），只动 opacity / transform，播完即拆，不留常驻合成层（折叠屏内屏显存吃紧）。
   // 冷进入、从首页进、回首页仍是完整的光圈接力。减弱动态效果 / 省流量：直接切。
   const HOT_T = { desk: [80, 140], touch: [70, 120] };   // [合, 开]，毫秒
-  const HOT_TAG = { chat: 'HALO · WEBUI', vault: 'NEURAL · VAULT', fleet: 'SERVER · FLEET' };
+  const HOT_TAG = FRAME_TAG;
   let hot = null, hotSwapping = false;
   // 热切换里换页：期间 index.html 调 gate.enter 直接得到 false，当场把 enter 告诉框（恰好一次）。
   const hotRun = (update) => { hotSwapping = true; try { inUpdate(update)(); } finally { hotSwapping = false; } };
