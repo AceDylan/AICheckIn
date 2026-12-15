@@ -16,7 +16,8 @@
 （/auth 按 MODE 说话：ready = 先报「验票中」过一会儿说 ready、再画出新对话的光圈并回答 beacon；form = 报「登录表单」；
 silent = 一声不吭，像旧版），一个扮演 WebObsidian 的假站（/auth/hub/sso 303 到首页，首页过一会儿说 ready）。
 一个扮演 CF 监控主题的假站（同样 303 到首页，首页画出星核并回答 beacon；/admin 像内置后台一样不说话）。
-一个扮演 LLM 网关管理页的假站（/auth/hub/sso 记下表单字段、303 到 /admin/，过一会儿说 ready，记下收到的主题；不回答 beacon）。
+一个扮演 LLM 网关管理页的假站（/auth/hub/sso 记下表单字段、303 到 /admin/，过一会儿画出星核、说 ready，记下收到的主题；
+像新版网关那样回答 beacon：看得见的星核报坐标，没有就 none）。
 这几个假站都把收到的 enter / leave 记在页面上。
 """
 import http.server
@@ -156,11 +157,26 @@ class _Fleet(_Vault):
         self._html("fleet-home", _FRAME_SCRIPT % {"source": "cfsm", "hub": self.hub_origin, "body": _FLEET % MODE["fleet_delay"]})
 
 
-# LLM 网关管理页：记下落地地址的 # 和之后收到的 theme，过一会儿说 ready（不回答 beacon，像一个没有光圈的页面）。
+# LLM 网关管理页：记下落地地址的 # 和之后收到的 theme，过一会儿画出概览页的星核、说 ready。左上角有个品牌小图标（真站上的干扰项：
+# 旧版把它当光圈报回来）。按新版网关的规则回答 beacon：只报看得见的星核（r 就是圆的半径），没有就 none。
+# window.__beaconOverride 有值时照它回（模拟报来框外 / 屏幕外的坐标）。
 _GATEWAY = """
 window.__hash = location.hash; window.__themes = [];
 addEventListener('message', e => { const d = e.data; if (d && d.source === 'hub' && d.type === 'theme') window.__themes.push(d.theme); });
-setTimeout(() => post({ type: 'ready' }), %d);
+const brand = document.createElement('div'); brand.className = 'fake-brand';
+brand.style.cssText = 'position:absolute;left:12px;top:12px;width:28px;height:28px;border-radius:50%%;background:cyan';
+document.body.append(brand);
+const core = document.createElement('div'); core.className = 'fake-gw-core';
+core.style.cssText = 'position:absolute;left:50%%;top:260px;width:240px;height:240px;margin:-120px 0 0 -120px;border-radius:50%%;border:1px solid cyan';
+addEventListener('message', e => {
+  const d = e.data; if (!d || d.source !== 'hub' || d.type !== 'beacon') return;
+  window.__beacons++;
+  if (window.__beaconOverride) { post(Object.assign({ type: 'beacon', id: d.id }, window.__beaconOverride)); return; }
+  const b = core.isConnected && core.getBoundingClientRect();
+  const seen = b && b.bottom > 0 && b.right > 0 && b.top < innerHeight && b.left < innerWidth;
+  post(seen ? { type: 'beacon', id: d.id, x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2), r: Math.round(b.width / 2) } : { type: 'beacon', id: d.id, none: true });
+});
+setTimeout(() => { document.body.append(core); post({ type: 'ready' }); }, %d);
 """
 
 
@@ -661,6 +677,15 @@ def fleet_core(page, fleet):
     return [round(fb[0] + cb[0]), round(fb[1] + cb[1]), cb[2] * 2]
 
 
+def gateway_spots(page, gateway):
+    """网关框里的星核（[x, y, 刻度环直径]，网关报的 r 就是圆的半径）和左上角品牌小图标的圆心，换成本页坐标。"""
+    frame = peer_frame(page, gateway)
+    fb = page.evaluate("() => { const b = document.querySelector('#gatewayStage iframe').getBoundingClientRect(); return [b.left, b.top]; }")
+    cb, ib = frame.evaluate("""() => [document.querySelector('.fake-gw-core'), document.querySelector('.fake-brand')].map(el => {
+        const b = el.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2, b.width]; })""")
+    return [round(fb[0] + cb[0]), round(fb[1] + cb[1]), cb[2]], [round(fb[0] + ib[0]), round(fb[1] + ib[1])]
+
+
 def ring_matches(ring, core, tol=6):
     """光圈元素的刻度环半径 184：落定时圆心和刻度环都要和星核叠上。"""
     return near(ring, core, tol) and ring is not None and abs(ring[3] * 184 * 2 - core[2]) <= tol * 2
@@ -737,7 +762,8 @@ _BAR_STATE = """() => {
 
 
 def gateway_entry(b, fleet, gateway):
-    """「网关」标签页：侧栏紧挨在监控后面；冷进入照样是光圈接力、管理页说 ready 之前一直盖着；
+    """「网关」标签页：侧栏紧挨在监控后面；冷进入照样是光圈接力、管理页说 ready 之前一直盖着；冷 / 热进入都落在网关星核上
+    （不落在左上角的品牌图标上），没有星核、或报来框外 / 屏幕外的坐标就落到舞台中央；
     登录表单交给 /auth/hub/sso（to=/admin/），星核场景的主题挂在 # 上；之后换主题、离开 / 回来照其他框一样发消息；
     监控 ⇄ 网关两个框都就绪时走热切换。手机底栏放不下：网关收进「更多」，折叠屏内屏（走侧栏）直接有。"""
     MODE.update(gateway_delay=900, fleet_delay=500)
@@ -750,6 +776,11 @@ def gateway_entry(b, fleet, gateway):
     check("网关·冷进入：管理页说 ready 之前一直盖着", ok, detail)
     for text in ("LLM · GATEWAY", "建立链路 HUB ⇄ GATEWAY"):
         check("网关·冷进入：读数里有「%s」" % text, text in w["lines"], w["lines"])
+    land, flare = landing(w)
+    core, brand = gateway_spots(page, gateway)
+    check("网关·冷进入：光圈落在网关星核上，大小叠合", ring_matches(land, core), (land, core))
+    check("网关·冷进入：不落在左上角的品牌小图标上", land is not None and not near(land, brand, 60), (land, brand))
+    check("网关·冷进入：落点不是十字星光", flare is not None and "is-star" not in flare["cls"], flare and flare["cls"])
     settled(page)
     check("网关·进入：点亮后层删干净、加载层撤掉", gone(page) and page.evaluate("() => document.getElementById('gatewayLoading').hidden"))
     sso = dict(GATEWAY_SSO, ticket=GATEWAY_SSO.get("ticket", "")[:11])
@@ -768,10 +799,35 @@ def gateway_entry(b, fleet, gateway):
     page.click('.tab[data-view="bookmarks"]')
     settled(page)
     check("网关·离开：框收到 leave", (frame_log(page, gateway) or [None])[-1] == "leave", frame_log(page, gateway))
-    watch(page, "gateway")
+    w = watch(page, "gateway")
     settled(page)
     check("网关·回来：框又收到 enter、没有重新登录", (frame_log(page, gateway) or [None])[-1] == "enter" and peer_frame(page, gateway) is frame,
           frame_log(page, gateway))
+    land, flare = landing(w)
+    core, brand = gateway_spots(page, gateway)
+    check("网关·热进入：不停在中央等，直接落在星核上", not any("is-waiting" in s["cls"] for s in w["out"]) and ring_matches(land, core),
+          (land, core, w["classes"]))
+    # 框里没有看得见的星核（网关回 none）：落到舞台中央的星光
+    frame.evaluate("() => document.querySelector('.fake-gw-core').remove()")
+    page.click('.tab[data-view="bookmarks"]')
+    settled(page)
+    w = watch(page, "gateway")
+    land, flare = landing(w)
+    check("网关·没有星核：落到舞台中央的星光", near(land, stage_center(page, "gateway"), 8) and "is-star" in (flare or {}).get("cls", ""),
+          (land, stage_center(page, "gateway"), flare and flare["cls"]))
+    # 框里报来框外 / 屏幕外的坐标：Hub 不采信，同样落到舞台中央（星核放回去，证明不是因为没有星核）
+    frame.evaluate("() => document.body.append(Object.assign(document.createElement('div'), { className: 'fake-gw-core' }))")
+    width = page.evaluate("() => Math.round(document.querySelector('#gatewayStage iframe').getBoundingClientRect().width)")
+    for label, spot in (("报到框上方（y 为负）", {"x": 300, "y": -80, "r": 120}), ("报到框右边外（x 大于框宽）", {"x": width + 200, "y": 300, "r": 120})):
+        frame.evaluate("(s) => { window.__beaconOverride = s; }", spot)
+        page.click('.tab[data-view="bookmarks"]')
+        settled(page)
+        w = watch(page, "gateway")
+        land, flare = landing(w)
+        check("网关·%s：Hub 不采信，落到舞台中央" % label, near(land, stage_center(page, "gateway"), 8) and "is-star" in (flare or {}).get("cls", ""),
+              (land, stage_center(page, "gateway"), flare and flare["cls"]))
+        settled(page)
+    frame.evaluate("() => { window.__beaconOverride = null; }")
     # 监控 ⇄ 网关：两个框都就绪后是热切换
     watch(page, "fleet")
     settled(page)

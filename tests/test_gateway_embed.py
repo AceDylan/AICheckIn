@@ -10,6 +10,7 @@
 前端（整页脚本放进 node + DOM 替身里真跑，同 test_frame_theme）：
   - 开框经 /gateway/open，框名 hub-gateway-<序号>，主题随 Hub（星核场景给 starcore）；
   - 只认当前网关框、网关源、source = llmgateway 的 ready；之后换主题、切走 / 回来照其他框一样发消息；
+  - beacon（光圈落点）只采信框内、视口内的圆心，框外 / 屏幕外 / none / r 不合法都当没有（接力落到舞台中央）；
   - 手机底栏：网关在时有「更多」，网关收在里面；锁定时框卸掉、请网关结束由本站登录的会话。
 """
 import copy
@@ -240,6 +241,33 @@ setTimeout(async () => {
   await tick(); snap('ignored');
   say({ source: 'llmgateway', type: 'ready' }, __GW__, first.contentWindow);
   await tick(); snap('ready');
+  // 光圈落点（beacon）：框里报来的圆心要在框内、换到本页后在视口里才采信（加上框的偏移），否则 null（接力落到舞台中央）
+  globalThis.innerWidth = 1440; globalThis.innerHeight = 900;
+  let box = { left: 100, top: 60, right: 1340, bottom: 860, width: 1240, height: 800 };
+  first.getBoundingClientRect = () => box;
+  const ask = async (reply) => {
+    const p = frameBeacon('gateway', 0);
+    const q = posted.filter((x) => x.msg.type === 'beacon').pop();
+    say({ source: 'llmgateway', type: 'beacon', id: q.msg.id, ...reply }, __GW__, first.contentWindow);
+    return p;
+  };
+  out.beacon = {};
+  out.beacon.inside = await ask({ x: 620, y: 300, r: 90 });
+  out.beacon.asked = posted.filter((x) => x.msg.type === 'beacon').map((x) => ({ origin: x.origin, wait: x.msg.wait }));
+  out.beacon.corner = await ask({ x: 0, y: 0, r: 20 });
+  out.beacon.none = await ask({ none: true });
+  out.beacon.above = await ask({ x: 620, y: -40, r: 90 });
+  out.beacon.leftOf = await ask({ x: -1, y: 300, r: 90 });
+  out.beacon.rightOf = await ask({ x: 1300, y: 300, r: 90 });
+  out.beacon.below = await ask({ x: 620, y: 801, r: 90 });
+  out.beacon.zeroR = await ask({ x: 620, y: 300, r: 0 });
+  out.beacon.hugeR = await ask({ x: 620, y: 300, r: 1240 });
+  out.beacon.textX = await ask({ x: '620', y: 300, r: 90 });
+  box = { left: 100, top: -300, right: 1340, bottom: 500, width: 1240, height: 800 };   // 框上半截在屏幕外
+  out.beacon.offscreen = await ask({ x: 620, y: 100, r: 90 });
+  out.beacon.scrolledIn = await ask({ x: 620, y: 500, r: 90 });
+  box = { left: 100, top: 60, right: 1340, bottom: 860, width: 1240, height: 800 };
+  posted.splice(0);
   setTheme('light'); await tick(); snap('light');
   switchView('bookmarks'); await tick(); snap('left');
   switchView('gateway'); await tick(); snap('back');
@@ -337,6 +365,15 @@ class GatewayFrameScriptTest(unittest.TestCase):
         sent = [(p["type"], p.get("theme"), p["origin"]) for p in step["posted"]]
         self.assertEqual(sent, [("theme", "dark", GATEWAY), ("enter", None, GATEWAY)])
 
+    def test_the_beacon_lands_only_on_a_core_visible_inside_the_frame(self):
+        b = self.out["beacon"]
+        self.assertEqual(b["asked"], [{"origin": GATEWAY, "wait": 0}])   # 只发给网关源
+        self.assertEqual(b["inside"], {"x": 720, "y": 360, "r": 90})       # 加上框的偏移
+        self.assertEqual(b["corner"], {"x": 100, "y": 60, "r": 20})        # 边界上的点也算框内
+        self.assertEqual(b["scrolledIn"], {"x": 720, "y": 200, "r": 90})
+        for case in ("none", "above", "leftOf", "rightOf", "below", "zeroR", "hugeR", "textX", "offscreen"):
+            self.assertIsNone(b[case], case)
+
     def test_theme_changes_reach_the_gateway_on_its_own_origin(self):
         self.assertEqual([(p["type"], p["theme"], p["origin"]) for p in self.steps["light"]["posted"]],
                          [("theme", "light", GATEWAY)])
@@ -412,7 +449,7 @@ class GatewayPageShapeTest(unittest.TestCase):
         self.assertIn('.tabs.has-more .tab[data-view="gateway"]', phone[:600])
 
     def test_the_shell_cache_was_bumped(self):
-        self.assertGreaterEqual(int(re.search(r"bh-shell-v(\d+)", self.sw).group(1)), 101)
+        self.assertGreaterEqual(int(re.search(r"bh-shell-v(\d+)", self.sw).group(1)), 102)
 
 
 if __name__ == "__main__":

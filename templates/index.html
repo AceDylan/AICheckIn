@@ -1171,8 +1171,9 @@
       const lines = frameShown(name) ? frameGateLines(name) : [['建立链路 HUB ⇄ ' + GATE_LINK[name], 'SYNC']];
       if (!gate || !gate.enter(name, { ready: frameShown(name), from, tab, lines, beacon: frameBeacon, onOpen: () => tellFrameEnter(name) })) tellFrameEnter(name);
     }
-    // 框里的光圈在本页的位置（光圈接力的起落点）：HaloWebUI 新对话页中间那颗、监控首页的星核。问框里的应用（wait：最多等它多久画出来），
-    // 它回框内坐标，这里加上框的位置。没有光圈（开着某个对话 / 详情页）、超时：null，接力就用舞台中央。
+    // 框里的光圈在本页的位置（光圈接力的起落点）：HaloWebUI 新对话页中间那颗、监控首页的星核、网关概览页的星核。问框里的应用
+    // （wait：最多等它多久画出来），它回框内坐标，这里加上框的位置。四个框同一条规则：框里有真正看得见的光圈就落在它上面，
+    // 否则（开着某个对话 / 详情页、星核没开或滚出屏幕、回 none、超时、报来的坐标在框外 / 屏幕外）落到舞台中央。
     // 不回话的页面（旧版 HaloWebUI、监控的内置后台）：超时一次以后这一页不再问，免得每次切页都干等。笔记框没有光圈，不问。
     const BEACON = { seq: 0, asks: new Map(), heard: new WeakSet(), mute: new WeakSet() };
     function frameBeacon(name, wait = 0) {
@@ -1196,8 +1197,16 @@
       if (!ask || ask.frame !== frame) return;
       BEACON.asks.delete(data.id); clearTimeout(ask.timer);
       const b = frame.getBoundingClientRect();
-      const ok = [data.x, data.y, data.r].every(Number.isFinite) && data.r > 0 && data.r < Math.max(b.width, b.height);
-      ask.resolve(ok ? { x: b.left + data.x, y: b.top + data.y, r: data.r } : null);
+      ask.resolve(beaconLanding(b, data, innerWidth, innerHeight));
+    }
+    // 框里报来的光圈换成本页坐标。只采信框里真正看得见的那颗：圆心在框自己的范围内、换到本页后也在视口里；
+    // 报到框外 / 屏幕外（光圈滚出去了、被藏起来了）一律不算，接力落到舞台中央，不会忽而飞到某个角上。
+    function beaconLanding(b, data, vw, vh) {
+      if (![data.x, data.y, data.r].every(Number.isFinite) || !(data.r > 0) || data.r >= Math.max(b.width, b.height)) return null;
+      if (data.x < 0 || data.x > b.width || data.y < 0 || data.y > b.height) return null;
+      const x = b.left + data.x, y = b.top + data.y;
+      if (x < 0 || x > vw || y < 0 || y > vh) return null;
+      return { x, y, r: data.r };
     }
     // 框已经开着、里面的应用也说过「好了」（热进入）。
     function frameShown(name) {
@@ -3113,7 +3122,7 @@
     // POST 进这张还空着的框（对面验过票后落在 /admin/），空框的第一次导航不留历史，按返回不会退到跳板页。
     // 主题挂在表单地址的 #hub_theme= 上（星核场景是 starcore，网关页据此打开完整星核特效），之后再变由 tellFramesTheme 发消息。
     // 管理页说 { source: 'llmgateway', type: 'ready' } 再撤加载层；一直不说话就在 load 后 GATEWAY_SILENT_MS 兜底撤掉。
-    // beacon（光圈落点）、reauth（会话没登录上）两种回话和监控框同样处理，网关页不回也不碍事。
+    // beacon（光圈落点）、reauth（会话没登录上）两种回话和监控框同样处理：网关页有看得见的星核就回它的坐标，否则回 none（落到舞台中央）。
     const GATEWAY = { url: '', hop: null, seq: 0, shown: false, fallback: 0, reauthAt: 0 };
     const GATEWAY_SILENT_MS = 2500;
     const GATEWAY_REAUTH_GAP_MS = 60000;   // 对面一直不认票时别无限重开
