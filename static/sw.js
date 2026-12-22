@@ -63,7 +63,8 @@
 // v101：外壳新增「网关」标签页（自研 LLM 网关管理页的 iframe），响应头的 frame-src / connect-src 多了网关的源；
 // 手机底栏把网关收进「更多」。旧外壳缓存带着旧 CSP，不换号新框会被挡。
 // v102：光圈接力的落点只采信框里看得见的光圈（圆心在框内、在视口内），否则落到舞台中央；网关页也回答 beacon。
-const CACHE_VERSION = 'bh-shell-v106';
+// v107：进笔记的光圈落在星图的星核上（笔记框也回答 beacon）；框 ⇄ 框热切换的光环也从目的框的光圈上扩开；换页后舞台入场直接到位，落点不再偶尔偏十几像素。
+const CACHE_VERSION = 'bh-shell-v107';
 const SHELL = [
   '/',
   '/static/app-v3.css',

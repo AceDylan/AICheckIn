@@ -1179,13 +1179,13 @@
       const lines = frameShown(name) ? frameGateLines(name) : [['建立链路 HUB ⇄ ' + GATE_LINK[name], 'SYNC']];
       if (!gate || !gate.enter(name, { ready: frameShown(name), from, tab, lines, beacon: frameBeacon, onOpen: () => tellFrameEnter(name) })) tellFrameEnter(name);
     }
-    // 框里的光圈在本页的位置（光圈接力的起落点）：HaloWebUI 新对话页中间那颗、监控首页的星核、网关概览页的星核。问框里的应用
+    // 框里的光圈在本页的位置（光圈接力的起落点）：HaloWebUI 新对话页中间那颗、笔记星图和监控首页的星核、网关概览页的星核。问框里的应用
     // （wait：最多等它多久画出来），它回框内坐标，这里加上框的位置。四个框同一条规则：框里有真正看得见的光圈就落在它上面，
-    // 否则（开着某个对话 / 详情页、星核没开或滚出屏幕、回 none、超时、报来的坐标在框外 / 屏幕外）落到舞台中央。
-    // 不回话的页面（旧版 HaloWebUI、监控的内置后台）：超时一次以后这一页不再问，免得每次切页都干等。笔记框没有光圈，不问。
+    // 否则（开着某个对话 / 某篇笔记 / 详情页、星核没开或滚出屏幕、回 none、超时、报来的坐标在框外 / 屏幕外）落到舞台中央。
+    // 不回话的页面（旧版 HaloWebUI、监控的内置后台）：超时一次以后这一页不再问，免得每次切页都干等。
     const BEACON = { seq: 0, asks: new Map(), heard: new WeakSet(), mute: new WeakSet() };
     function frameBeacon(name, wait = 0) {
-      const [frame, origin] = name === 'vault' ? [] : frameTarget(name);
+      const [frame, origin] = frameTarget(name);
       if (!frame || !frame.contentWindow || !origin || BEACON.mute.has(frame)) return Promise.resolve(null);
       const id = ++BEACON.seq;
       return new Promise(resolve => {
@@ -2999,7 +2999,9 @@
       }
       const frame = vaultFrame();
       if (!frame || e.source !== frame.contentWindow || !e.origin || e.origin !== vaultOrigin()) return;
+      if (data.type === 'beacon') { onFrameBeacon(frame, data); return; }
       if (data.type === 'ready') {
+        BEACON.mute.delete(frame);   // 登录页那会儿没回过话不算数：现在里面是笔记应用了
         VAULT_EMBED.ready = frame; VAULT_EMBED.covered = 0; tellVaultKeyboard();
         if (!VAULT_EMBED.shown) showVaultFrame(); else if (currentViewName() === 'vault') tellFrameEnter('vault');   // 看不见的框不告诉它「有人进来了」
         return;

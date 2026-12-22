@@ -3473,13 +3473,13 @@ html.scene-still .hub-film::after { animation: none; }
 
 /* ---------- 科幻层 V：热切换（外壳 v94） ----------
    已就绪的嵌入框 ⇄ 嵌入框（聊天 / 笔记 / 监控，halo-motion.js 的 hotStart）：嵌入页上暗幕一合一开（约 200ms，全暗时换页），
-   一圈细光环从中央扩开、一道扫光掠过、中间闪一下目的地的呼号。只盖嵌入页（侧栏 / 底栏不动），只动 opacity / transform，
+   一圈细光环从目的框的光圈（--hx / --hy，没有就是中央）扩开、一道扫光掠过、中间闪一下目的地的呼号。只盖嵌入页（侧栏 / 底栏不动），只动 opacity / transform，
    播完即删；「开」那一半起层就不接收指针，框里的东西马上能点。 */
 .hub-hot { position: fixed; z-index: 59; overflow: hidden; contain: strict; cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
 .hub-hot.is-open { pointer-events: none; }
-.hub-hot__veil { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at 50% 50%, rgb(8 14 28 / .9), rgb(2 3 10 / .97) 72%); }
+.hub-hot__veil { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at var(--hx, 50%) var(--hy, 50%), rgb(8 14 28 / .9), rgb(2 3 10 / .97) 72%); }
 .hub-hot__ring {
-  position: absolute; left: 50%; top: 50%; width: 240px; height: 240px; margin: -120px 0 0 -120px; border-radius: 50%; opacity: 0;
+  position: absolute; left: var(--hx, 50%); top: var(--hy, 50%); width: 240px; height: 240px; margin: -120px 0 0 -120px; border-radius: 50%; opacity: 0;
   border: 1px solid rgb(150 238 255 / .9); box-shadow: 0 0 22px rgb(94 231 255 / .4), inset 0 0 22px rgb(167 139 250 / .3);
 }
 .hub-hot__ring::before { content: ""; position: absolute; inset: 14px; border-radius: 50%; border: 1px dashed rgb(94 231 255 / .5); }
@@ -3489,7 +3489,7 @@ html.scene-still .hub-film::after { animation: none; }
   box-shadow: 0 0 12px rgb(94 231 255 / .6);
 }
 .hub-hot__tag {
-  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); opacity: 0; white-space: nowrap;
+  position: absolute; left: var(--hx, 50%); top: var(--hy, 50%); transform: translate(-50%, -50%); opacity: 0; white-space: nowrap;
   font: 600 11px/1 var(--font-mono, ui-monospace, monospace); letter-spacing: .32em; color: #e6fbff; text-shadow: 0 0 10px rgb(94 231 255 / .6);
 }
 /* 触屏：光环、扫光、呼号都不带光晕（少画模糊，显存吃紧的折叠屏内屏也稳） */
@@ -3734,7 +3734,7 @@ html[data-theme="light"]:not(.wall-on) .hub-iris__hud { color: #2b3f86; text-sha
 html[data-theme="light"]:not(.wall-on) .hub-iris__hud b { color: #1b2f7a; }
 html[data-theme="light"]:not(.wall-on) .hub-iris__hud p b { color: var(--sf-cyan); }
 html[data-theme="light"]:not(.wall-on) .hub-iris__hud p.is-warn b { color: #b45309; }
-html[data-theme="light"]:not(.wall-on) .hub-hot__veil { background: radial-gradient(ellipse at 50% 50%, rgb(248 251 255 / .95), rgb(232 239 252 / .98) 72%); }
+html[data-theme="light"]:not(.wall-on) .hub-hot__veil { background: radial-gradient(ellipse at var(--hx, 50%) var(--hy, 50%), rgb(248 251 255 / .95), rgb(232 239 252 / .98) 72%); }
 html[data-theme="light"]:not(.wall-on) .hub-hot__ring { border-color: rgb(47 91 224 / .8); box-shadow: 0 0 22px rgb(47 91 224 / .22), inset 0 0 22px rgb(106 91 232 / .16); }
 html[data-theme="light"]:not(.wall-on) .hub-hot__scan { background: linear-gradient(90deg, transparent, rgb(47 91 224 / .8) 30%, #5b5fe8 50%, rgb(47 91 224 / .8) 70%, transparent); box-shadow: 0 0 12px rgb(47 91 224 / .3); }
 html[data-theme="light"]:not(.wall-on) .hub-hot__tag { color: #1b2f7a; text-shadow: none; }

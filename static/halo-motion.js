@@ -533,10 +533,10 @@
   // ===== 光圈接力：收藏首页 ⇄ AI 聊天 / 笔记（外壳 v81，用户 2026-10-12 定的分镜）=====
   // ① 变暗：整屏暗下去，只剩出发处的光圈——收藏首页是时钟外那圈星核刻度环（电脑上就是 .hub-reactor 本身，
   //    从暗幕的孔里露出来，后半段换成一模一样的一圈接手；触屏没有它，就在时钟外亮起同样一圈）；
-  //    聊天是 HaloWebUI 新对话页中间的光圈（位置由框里报来，见 index.html 的 frameBeacon）；笔记是舞台中央的星光。
-  // ② 接力：页面在全暗时才换，光圈拖着尾迹沿弧线飞到目的地的光圈上——进聊天落在新对话光圈上，进笔记落在中央，
+  //    聊天是 HaloWebUI 新对话页中间的光圈，笔记是星图的星核（位置由框里报来，见 index.html 的 frameBeacon）；框里没有光圈时是舞台中央的星光。
+  // ② 接力：页面在全暗时才换，光圈拖着尾迹沿弧线飞到目的地的光圈上——进聊天落在新对话光圈上，进笔记落在星图的星核上（开着某篇笔记时落在中央），
   //    回首页落回星核；框还没好（冷进入）就先停在舞台中央转着等，下面的读数只写真实发生的事。
-  // ③ 点亮：落点的光圈亮起——暗幕在那里开孔露出真身，一团辉光 + 冲击波（笔记是一颗十字星芒），这时才告诉框「有人进来了」；
+  // ③ 点亮：落点的光圈亮起——暗幕在那里开孔露出真身，一团辉光 + 冲击波（落在中央的是一颗十字星芒），这时才告诉框「有人进来了」；
   // ④ 照亮：孔带着一圈光边扩到整屏，暗幕散去。
   // 点一下 / Esc 直接收尾（该换的页先换上，点在侧栏标签上照样切过去）；折叠屏开合、切去后台：立即收尾。
   // 科幻特效关、高对比时不播；减弱动态效果 / 省流量：暗幕一淡一出，不飞。
@@ -572,7 +572,7 @@
     const b = rectOf(tab);
     return b ? { x: b.left + b.width / 2, y: b.top + b.height / 2, r: Math.max(b.width, b.height) * .8, kind: 'icon' } : null;
   };
-  // 框里报来的光圈：HaloWebUI 报它那颗光圈（直径 ≈ 88px）本身，刻度环套在它外面一圈；监控站报星核的刻度环，正好叠上去。
+  // 框里报来的光圈：HaloWebUI 报它那颗光圈（直径 ≈ 88px）本身，刻度环套在它外面一圈；监控站和笔记星图报星核的刻度环，正好叠上去。
   const orbAperture = (name, b) => b && b.r > 4 ? { x: b.x, y: b.y, r: name === 'chat' ? b.r * 1.6 : b.r, kind: 'orb' } : null;
   const askBeacon = (ir, name, ms) => Promise.resolve(ir.beacon ? ir.beacon(name, ms) : null).catch(() => null).then(b => orbAperture(name, b));
   const apertureOf = async (ir, view) => {
@@ -599,6 +599,12 @@
     };
     ir.raf = requestAnimationFrame(step);
   });
+  // 刚换上的页面和舞台自己的入场（位移 + 缩放）直接到位：暗幕已经是转场。留着它，框里的光圈会从落点上滑开；
+  // 而且动画起步前那几帧坐标不动，会被 settle 当成「站稳了」，落点偏出十几像素。
+  const skipEntrance = () => {
+    const view = document.querySelector('.view.active');
+    [view, view?.querySelector('.chat-stage')].forEach(n => n?.getAnimations?.().forEach(a => a.finish()));
+  };
   // 换页后新页面还在入场（舞台淡入缩放、首页展开）：等它站稳了（连续两帧不动，最多 600ms）再量落点。
   const settle = (ir, el) => new Promise(done => {
     let last = '', same = 0;
@@ -716,6 +722,7 @@
     const update = ir.update; ir.update = null;
     if (update) update();
     if (!alive()) return;
+    skipEntrance();
     await settle(ir, ir.to === 'bookmarks' ? document.querySelector('.home-hero') : document.getElementById(STAGE_IDS[ir.to]));
     if (!alive()) return;
     if (ir.still) {   // 减弱动态效果：等就绪（或十秒兜底），暗幕淡出
@@ -779,11 +786,13 @@
   // ===== 热切换：框 ⇄ 框（外壳 v94）=====
   // 出发页和目的页都是嵌入框（聊天 / 笔记 / 监控），目的框也已经就绪（index.html 在点下去的那一刻判断，传 hot）：
   // 不播完整的光圈接力（四段 2.3–2.6 秒），只在舞台上闪断一下——暗幕一合（全暗时换页）一开，同时一圈细光环
-  // 从中央扩开、一道扫光掠过、中间闪一下目的地的呼号。约 200ms 播完，换完页就能点框里的东西。
+  // 从目的框的光圈上扩开（和接力同一条落点规则：换页后问框里，没有光圈就是舞台中央）、一道扫光掠过、中间闪一下目的地的呼号。约 200ms 播完，换完页就能点框里的东西。
   // 只盖舞台（侧栏 / 底栏不动），只动 opacity / transform，播完即拆，不留常驻合成层（折叠屏内屏显存吃紧）。
   // 冷进入、从首页进、回首页仍是完整的光圈接力。减弱动态效果 / 省流量：直接切。
   const HOT_T = { desk: [80, 140], touch: [70, 120] };   // [合, 开]，毫秒
   const HOT_TAG = FRAME_TAG;
+  // 等框里报光圈位置：刚显示出来的框要一两帧才排好版。[请它最多找多久, 本页最多等多久]，毫秒；这期间暗幕盖着、框已经能点。
+  const HOT_ASK = [60, 110];
   let hot = null, hotSwapping = false;
   // 热切换里换页：期间 index.html 调 gate.enter 直接得到 false，当场把 enter 告诉框（恰好一次）。
   const hotRun = (update) => { hotSwapping = true; try { inUpdate(update)(); } finally { hotSwapping = false; } };
@@ -797,7 +806,7 @@
     h.el.remove();
   };
   // switched：页面已经换好（浏览器后退、聊天里点开笔记）——只放「开」的那一半。
-  const hotStart = (to, update, switched = false) => {
+  const hotStart = (to, update, beacon, switched = false) => {
     hotEnd();
     if (stillScene() || document.hidden || typeof document.body.animate !== 'function') { if (update) hotRun(update); return; }
     const tier = irisTier(), [tClose, tOpen] = HOT_T[tier === 'desk' ? 'desk' : 'touch'];
@@ -813,23 +822,26 @@
     const h = { to, el, update: update || null, timers: [] };
     hot = h;
     el.addEventListener('click', () => hotEnd(h));
-    const opening = () => {
+    const opening = async () => {
       if (hot !== h) return;
       const pending = h.update; h.update = null;
       if (pending) hotRun(pending);   // 全暗时换页
       el.classList.add('is-open');    // 从这一刻起层不接收指针：框里的东西立刻能点
+      if (switched) veil.style.opacity = .82;
+      skipEntrance();
+      const spot = await Promise.race([askBeacon({ beacon }, to, HOT_ASK[0]), wait(HOT_ASK[1])]);
+      if (hot !== h) return;
+      if (spot) { el.style.setProperty('--hx', f1(spot.x - b.left) + 'px'); el.style.setProperty('--hy', f1(spot.y - b.top) + 'px'); }
       const t = { duration: tOpen, fill: 'forwards' };
       veil.animate([{ opacity: switched ? .82 : 1 }, { opacity: 0 }], { ...t, easing: 'cubic-bezier(0, 0, .2, 1)' });
-      ring.animate([{ opacity: 1, transform: 'scale(.6)' }, { opacity: 0, transform: 'scale(1.7)' }], { ...t, easing: 'cubic-bezier(.2, .6, .3, 1)' });
+      ring.animate([{ opacity: 0, transform: 'scale(.4)' }, { opacity: 1, transform: 'scale(.7)', offset: .25 }, { opacity: 0, transform: 'scale(1.7)' }], { ...t, easing: 'cubic-bezier(.2, .6, .3, 1)' });
       scan.animate([{ opacity: .9, transform: 'translateY(0)' }, { opacity: 0, transform: `translateY(${Math.round(b.height)}px)` }], { ...t, easing: 'cubic-bezier(.4, 0, .6, 1)' });
-      tag.animate([{ opacity: 1 }, { opacity: 0 }], { ...t, easing: 'ease-in' });
+      tag.animate([{ opacity: 0 }, { opacity: 1, offset: .25 }, { opacity: 0 }], { ...t, easing: 'ease-in' });
       h.timers.push(setTimeout(() => hotEnd(h), tOpen + 20));
     };
     if (switched) { opening(); return; }
-    // ① 合：暗幕压下来、光环收进中央、呼号亮起
+    // ① 合：暗幕压下来。光环和呼号等换完页、知道落点了才亮，免得先在中央亮一下再跳过去
     veil.animate([{ opacity: 0 }, { opacity: 1 }], { duration: tClose, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' });
-    ring.animate([{ opacity: 0, transform: 'scale(.3)' }, { opacity: 1, transform: 'scale(.6)' }], { duration: tClose, easing: 'ease-in', fill: 'forwards' });
-    tag.animate([{ opacity: 0 }, { opacity: 1 }], { duration: tClose, easing: 'ease-in', fill: 'forwards' });
     h.timers.push(setTimeout(opening, tClose));
   };
   window.addEventListener('resize', () => { if (hot && !hot.el.classList.contains('is-open')) hotEnd(); }, { passive: true });
@@ -842,7 +854,7 @@
     enter: (name, opts = {}) => {
       if (irisSkipping || hotSwapping || !sceneAllowed() || document.hidden) return false;
       if (!(iris && iris.to === name && !iris.attached) && opts.ready && FRAME_VIEWS.includes(opts.from) && FRAME_VIEWS.includes(name)) {
-        irisFinish(); hotStart(name, null, true);
+        irisFinish(); hotStart(name, null, opts.beacon, true);
         return false;
       }
       const ir = iris && iris.to === name && !iris.attached ? iris : irisStart(name, { tab: opts.tab, beacon: opts.beacon });
@@ -881,7 +893,7 @@
     // 框 ⇄ 框、目的框已就绪（opts.hot，index.html 在点下去时判断）：热切换，不播整段接力
     if (opts.hot && !document.hidden && FRAME_VIEWS.includes(name) && FRAME_VIEWS.includes(previous)) {
       transition?.skipTransition();
-      hotStart(name, update);
+      hotStart(name, update, opts.beacon);
       return;
     }
     if (!document.hidden && (FRAME_VIEWS.includes(name) || (name === 'bookmarks' && FRAME_VIEWS.includes(previous)))) {

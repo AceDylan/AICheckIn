@@ -5,7 +5,7 @@
 
 只有真浏览器说得清的几件事：
   - 先变暗、再换页：点下去以后首页还在，整屏暗下去只剩光圈（起点是首页时钟外的星核刻度环）；
-  - 光圈飞到目的地的光圈上：进聊天落在 HaloWebUI 新对话那颗光圈上（框里报来的位置），进笔记落在舞台中央的星光上，
+  - 光圈飞到目的地的光圈上：进聊天落在 HaloWebUI 新对话那颗光圈上（框里报来的位置），进笔记落在星图的星核上（开着某篇笔记时是舞台中央的星光），
     回首页落回星核；然后那里亮起、照亮整屏，这时才把 enter 发进框（只发一次）；
   - 框里的应用说「好了」之前，框始终被暗幕或加载层盖着（冷进入先停在舞台中央等）；
   - 旧版 HaloWebUI 不回答光圈位置：落在舞台中央，之后不再干等；
@@ -134,9 +134,24 @@ setTimeout(() => post({ type: 'draft', dirty: true, blocked: %(blocked)s, path: 
 """
 
 
+# 新版 WebObsidian：星图的星核（右边有图例，所以偏左，不在框的正中央），按 hubBeacon.ts 的协议回答；window.__noteOpen = 开着某篇笔记，回 none。
+_VAULT_CORE = """
+const core = document.createElement('div'); core.className = 'fake-vault-core';
+core.style.cssText = 'position:absolute;left:calc(50%% - 101px);top:46%%;width:280px;height:280px;margin:-140px 0 0 -140px;border-radius:50%%;border:1px dashed blue;pointer-events:none';
+document.body.append(core);
+addEventListener('message', e => {
+  const d = e.data; if (!d || d.source !== 'hub' || d.type !== 'beacon') return;
+  window.__beacons++;
+  const b = core.getBoundingClientRect();
+  post(b.width && !window.__noteOpen ? { type: 'beacon', id: d.id, x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2), r: Math.round(b.width / 2) } : { type: 'beacon', id: d.id, none: true });
+});
+setTimeout(() => post({ type: 'ready' }), %d);
+"""
+
+
 class _Vault(_Peer):
     def do_GET(self):
-        body = "setTimeout(() => post({ type: 'ready' }), %d);" % MODE["vault_delay"]
+        body = _VAULT_CORE % MODE["vault_delay"]
         if MODE["vault_draft"]:
             body += _VAULT_DRAFT % {"blocked": "true" if MODE["vault_draft"] == "blocked" else "false", "delay": MODE["vault_delay"]}
         self._html("vault-home", _FRAME_SCRIPT % {"source": "webobsidian", "hub": self.hub_origin, "body": body})
@@ -500,18 +515,25 @@ def vault_entry(b, halo, vault):
     ok, detail = covered_until_ready(w)
     check("笔记·冷进入：WebObsidian 说 ready 之前一直盖着", ok, detail)
     land, flare = landing(w)
-    check("笔记：光圈落在舞台中央、点亮的是星光（十字星芒）", near(land, stage_center(page, "vault"), 8) and "is-star" in (flare or {}).get("cls", ""), (land, stage_center(page, "vault"), flare and flare["cls"]))
+    core = vault_core(page, vault)
+    check("笔记：光圈落在星图的星核上，刻度环和星核的环叠上", ring_matches(land, core) and "is-star" not in (flare or {}).get("cls", "is-star"), (land, core, flare and flare["cls"]))
     for text in ("NEURAL · VAULT", "签发通行证", "解锁笔记库"):
         check("笔记·冷进入：读数里有「%s」" % text, text in w["lines"], w["lines"])
     frame = peer_frame(page, vault)
     check("笔记：点亮时把 enter 发进框", frame is not None and frame.evaluate("() => window.__enters") == 1, frame and frame.evaluate("() => window.__enters"))
-    # 回首页：从中央的星光出发，落回星核
-    mid = stage_center(page, "vault")
+    # 回首页：从星图的星核出发，落回首页的星核
     w = watch(page, "bookmarks")
     early = first(w, lambda s: s["on"] and s["veil"] > .05)
-    check("笔记 → 首页：从中央的星光出发", early is not None and early["view"] == "vault" and near(early["ring"], mid, 8), (early, mid))
+    check("笔记 → 首页：从星图的星核出发", early is not None and early["view"] == "vault" and near(early["ring"], core, 8), (early, core))
     land, _ = landing(w)
     check("笔记 → 首页：落回星核", near(land, reactor_center(page)), (land, reactor_center(page)))
+    # 开着某篇笔记：框里没有光圈，落在舞台中央的星光上
+    frame.evaluate("() => { window.__noteOpen = true; }")
+    w = watch(page, "vault")
+    land, flare = landing(w)
+    check("笔记（开着某篇）：光圈落在舞台中央、点亮的是星光（十字星芒）", near(land, stage_center(page, "vault"), 8) and "is-star" in (flare or {}).get("cls", ""), (land, stage_center(page, "vault"), flare and flare["cls"]))
+    page.click('.tab[data-view="bookmarks"]')
+    settled(page)
     # 笔记 → 聊天：只有一层
     page.click('.tab[data-view="vault"]')
     page.wait_for_timeout(3600)
@@ -520,7 +542,7 @@ def vault_entry(b, halo, vault):
     check("笔记 → 聊天：只有一层接力", page.evaluate("() => document.querySelectorAll('.hub-iris').length === 1"))
     page.wait_for_timeout(4000)
     check("笔记 → 聊天：播完删干净", gone(page))
-    check("笔记：框收到第二次 enter（热进入）", frame.evaluate("() => window.__enters") == 2, frame.evaluate("() => window.__enters"))
+    check("笔记：每次进来框都收到一次 enter（热进入）", frame.evaluate("() => window.__enters") == 3, frame.evaluate("() => window.__enters"))
     check("笔记：页面没有脚本错误", not errors, errors[:3])
     ctx.close()
 
@@ -639,6 +661,16 @@ def hot_switch(b, halo, vault, fleet):
         check("%s·热切换：离开监控恰好一条 leave、回到监控恰好一条 enter" % label, not bad_seq, bad_seq)
         check("%s·热切换：切完马上能点框里的东西" % label, frame_clickable(page, peers[route[-1]]))
 
+        # 光环从目的框的光圈上扩开：笔记的星核；开着某篇笔记时是舞台中央
+        ring = page.evaluate(HOT_RING, "vault")
+        check("%s·热切换进笔记：光环的圆心就是星核" % label, near(ring, vault_core(page, vault), 3), (ring, vault_core(page, vault)))
+        peer_frame(page, vault).evaluate("() => { window.__noteOpen = true; }")
+        page.evaluate(HOT_RING, "chat")
+        ring = page.evaluate(HOT_RING, "vault")
+        check("%s·热切换进笔记（开着某篇）：光环在舞台中央" % label, near(ring, stage_center(page, "vault"), 8), (ring, stage_center(page, "vault")))
+        ring = page.evaluate(HOT_RING, "fleet")
+        check("%s·热切换进监控：光环的圆心就是监控的星核" % label, near(ring, fleet_core(page, fleet), 3), (ring, fleet_core(page, fleet)))
+
         # 快速往返：过渡没播完就再点（快速取消），最后停在监控 / 停在笔记
         for final, path in (("fleet", ["vault", "chat", "fleet", "vault", "fleet"]), ("vault", ["chat", "fleet", "chat", "fleet", "vault"])):
             page.evaluate("""async (path) => { for (const v of path) { document.querySelector('.tab[data-view="' + v + '"]').click(); await new Promise(r => setTimeout(r, 35)); } }""", path)
@@ -668,6 +700,26 @@ def hot_switch(b, halo, vault, fleet):
     r = probe(page, "chat")
     check("减弱动态效果·框 ⇄ 框：直接切（没有热切换层也没有接力层），马上可操作", not r["sawHot"] and not r["sawIris"] and 0 < r["operable"] <= 400, r)
     ctx.close()
+
+
+def vault_core(page, vault):
+    frame = peer_frame(page, vault)
+    fb = page.evaluate("() => { const b = document.querySelector('#vaultStage iframe').getBoundingClientRect(); return [b.left, b.top]; }")
+    cb = frame.evaluate("() => { const b = document.querySelector('.fake-vault-core').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2, b.width]; }")
+    return [round(fb[0] + cb[0]), round(fb[1] + cb[1]), cb[2]]
+
+
+# 热切换：光环开始放大以后的圆心（按有没有在放动画判断，软件渲染掉帧也不会漏）。
+HOT_RING = """(view) => new Promise((resolve) => {
+  const t0 = performance.now(); let spot = null;
+  document.querySelector('.tab[data-view="' + view + '"]').click();
+  const tick = () => {
+    const ring = document.querySelector('.hub-hot__ring');
+    if (ring && ring.getAnimations().length) { const b = ring.getBoundingClientRect(); spot = [b.left + b.width / 2, b.top + b.height / 2]; }
+    if ((spot && !ring) || performance.now() - t0 > 2000) resolve(spot); else setTimeout(tick, 8);
+  };
+  tick();
+})"""
 
 
 def fleet_core(page, fleet):
