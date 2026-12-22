@@ -255,10 +255,25 @@
   // 只在电脑上画：星核跟着时钟走、却画在固定的画布上，触屏的原生滚动在合成线程里跑，画布每帧都慢半拍，
   // 手机上滚动时整团光拖在时钟后面一顿一顿地抖。
   const clockEl = document.getElementById('heroClock');
-  const DISK_TINTS = ['#e6fbff', '#7fe3ff', '#a78bfa', '#f472d0'];
+  // 两套画法：深空 = 往黑底上加光（lighter），中间是暗核；白昼（浅色主题）= 往亮底上着墨色（source-over），中间是一颗珍珠白的核——
+  // 时钟的深色渐变字压在白核上、浅色渐变字压在暗核上，两边都读得清。形状、节奏、粒子完全一样，只换颜色。
+  const CORE_NIGHT = {
+    blend: 'lighter', gain: 1, trail: 1, disk: ['#e6fbff', '#7fe3ff', '#a78bfa', '#f472d0'],
+    glow: ['rgba(167,139,250,.34)', 'rgba(94,231,255,.11)', 'rgba(94,231,255,0)'], beam: ['rgba(94,231,255,0)', 'rgba(214,248,255,.95)'],
+    ray: '#9fe9ff', rayAlpha: .08, lens: ['#5ee7ff', '#f2fbff', '#f472d0'], lensGlow: '#a78bfa',
+    core: ['rgba(2,3,10,.95)', 'rgba(3,4,14,.92)', 'rgba(3,4,14,0)'], coreStop: .85,
+    ring: '#dff8ff', ringGlow: '#5ee7ff', wave: ['#9fe9ff', '#c4b0ff'], burst: '#e0fbff', arc: '#e6f9ff',
+  };
+  const CORE_DAY = {
+    blend: 'source-over', gain: .72, trail: 2.4, disk: ['#0e7490', '#0ea5e9', '#7c3aed', '#db2777'],
+    glow: ['rgba(124,58,237,.3)', 'rgba(8,145,178,.13)', 'rgba(8,145,178,0)'], beam: ['rgba(8,145,178,0)', 'rgba(14,116,144,.8)'],
+    ray: '#0891b2', rayAlpha: .16, lens: ['#0891b2', '#4f46e5', '#db2777'], lensGlow: '#a78bfa',
+    core: ['rgba(255,255,255,.97)', 'rgba(244,248,255,.95)', 'rgba(214,226,250,0)'], coreStop: .82,
+    ring: '#0e7490', ringGlow: '#22b8d6', wave: ['#0891b2', '#7c3aed'], burst: '#0891b2', arc: '#4f46e5',
+  };
   const flow = Array.from({ length: 220 }, () => {
     const e = 1.22 + Math.random() ** 1.4 * 2.3;
-    return { a: Math.random() * 6.2832, e, lift: (Math.random() - .5) * .05, len: .1 + Math.random() * .16, tint: DISK_TINTS[Math.min(3, ((e - 1.22) / .6) | 0)] };
+    return { a: Math.random() * 6.2832, e, lift: (Math.random() - .5) * .05, len: .1 + Math.random() * .16, tint: Math.min(3, ((e - 1.22) / .6) | 0) };
   });
   const RAYS = Array.from({ length: 72 }, (_, i) => ({ a: i / 72 * 6.2832 + Math.random() * .05, len: .2 + Math.random() ** 2 * 1.2, ph: Math.random() * 6.28 }));
   const DISK_TILT = -.08, TC = Math.cos(DISK_TILT), TS = Math.sin(DISK_TILT);
@@ -275,7 +290,7 @@
     // 暗核要装得下整排数字和下面那行问候。
     return { x: b.left + b.width / 2, y: b.top + b.height / 2, r: Math.max(b.height * 1.3, b.width * .64) };
   };
-  const drawReactor = (now, energy) => {
+  const drawReactor = (now, energy, pal) => {
     const at = reactorAnchor();
     if (!at) return;
     const r = at.r, t = now / 1000, dt = reactorLast && t > reactorLast ? Math.min(.1, t - reactorLast) : 0;
@@ -284,13 +299,13 @@
     const breathe = .5 + .5 * Math.sin(t * .9);
     reactorLast = t;
     sctx.save(); sctx.translate(at.x, at.y); sctx.lineCap = 'round';
-    sctx.globalCompositeOperation = 'lighter';
+    sctx.globalCompositeOperation = pal.blend;
     let g = sctx.createRadialGradient(0, 0, r * .8, 0, 0, r * 4.4);
-    g.addColorStop(0, 'rgba(167,139,250,.34)'); g.addColorStop(.35, 'rgba(94,231,255,.11)'); g.addColorStop(1, 'rgba(94,231,255,0)');
+    g.addColorStop(0, pal.glow[0]); g.addColorStop(.35, pal.glow[1]); g.addColorStop(1, pal.glow[2]);
     sctx.globalAlpha = (.6 + .4 * breathe) * lift; sctx.fillStyle = g; sctx.fillRect(-r * 4.4, -r * 4.4, r * 8.8, r * 8.8);
     const beam = Math.min(sw * .5, r * 4.2);   // 只在星核两侧亮一段，不横贯整屏
     g = sctx.createLinearGradient(-beam, 0, beam, 0);
-    g.addColorStop(0, 'rgba(94,231,255,0)'); g.addColorStop(.5, 'rgba(214,248,255,.95)'); g.addColorStop(1, 'rgba(94,231,255,0)');
+    g.addColorStop(0, pal.beam[0]); g.addColorStop(.5, pal.beam[1]); g.addColorStop(1, pal.beam[0]);
     sctx.fillStyle = g; sctx.globalAlpha = (.4 + .25 * breathe) * lift; sctx.fillRect(-beam, -.8, beam * 2, 1.6);
     sctx.globalAlpha *= .3; sctx.fillRect(-beam * .75, -6, beam * 1.5, 12);
     const disk = (front) => {
@@ -298,24 +313,24 @@
       for (const p of flow) {
         if (!front) p.a += dt * (.5 + energy * 2.4) / p.e ** 1.5;
         if ((Math.sin(p.a) > 0) !== front) continue;
-        const [x0, y0] = onDisk(r, p.e, p.a - p.len / p.e, p.lift), [x1, y1] = onDisk(r, p.e, p.a, p.lift);
+        const [x0, y0] = onDisk(r, p.e, p.a - p.len * pal.trail / p.e, p.lift), [x1, y1] = onDisk(r, p.e, p.a, p.lift);
         let alpha = (.16 + .66 * (1 - .7 * Math.cos(p.a)) / 1.7) * (1 - .5 * (p.e - 1.22) / 2.3);
         if (front) alpha *= Math.min(1, Math.max(.1, (Math.abs(x1) - r * .5) / r));
-        sctx.globalAlpha = alpha * lift; sctx.strokeStyle = p.tint;
+        sctx.globalAlpha = Math.min(1, alpha * lift * pal.gain); sctx.strokeStyle = pal.disk[p.tint];
         sctx.beginPath(); sctx.moveTo(x0, y0); sctx.lineTo(x1, y1); sctx.stroke();
       }
     };
     disk(false);
-    sctx.lineWidth = 1; sctx.strokeStyle = '#9fe9ff';
+    sctx.lineWidth = 1; sctx.strokeStyle = pal.ray;
     for (const ray of RAYS) {
       const a = ray.a + t * .025, len = ray.len * (.65 + .35 * Math.sin(t * 1.3 + ray.ph));
-      sctx.globalAlpha = .08 * lift;
+      sctx.globalAlpha = pal.rayAlpha * lift;
       sctx.beginPath(); sctx.moveTo(Math.cos(a) * r * 1.06, Math.sin(a) * r * 1.06);
       sctx.lineTo(Math.cos(a) * r * (1.06 + len), Math.sin(a) * r * (1.06 + len)); sctx.stroke();
     }
     g = sctx.createLinearGradient(-r * 1.2, 0, r * 1.2, 0);
-    g.addColorStop(0, '#5ee7ff'); g.addColorStop(.45, '#f2fbff'); g.addColorStop(1, '#f472d0');
-    sctx.strokeStyle = g; sctx.shadowColor = '#a78bfa'; sctx.shadowBlur = 16;
+    g.addColorStop(0, pal.lens[0]); g.addColorStop(.45, pal.lens[1]); g.addColorStop(1, pal.lens[2]);
+    sctx.strokeStyle = g; sctx.shadowColor = pal.lensGlow; sctx.shadowBlur = 16;
     sctx.lineWidth = 2.4; sctx.globalAlpha = (.55 + .3 * breathe) * Math.min(1.4, boost);
     sctx.beginPath(); sctx.ellipse(0, -r * .04, r * 1.17, r * 1.1, 0, Math.PI * 1.04, Math.PI * 1.96); sctx.stroke();
     sctx.lineWidth = 1.2; sctx.globalAlpha *= .5;
@@ -323,24 +338,24 @@
     sctx.shadowBlur = 0;
     sctx.globalCompositeOperation = 'source-over';
     g = sctx.createRadialGradient(0, 0, 0, 0, 0, r * 1.03);
-    g.addColorStop(0, 'rgba(2,3,10,.95)'); g.addColorStop(.85, 'rgba(3,4,14,.92)'); g.addColorStop(1, 'rgba(3,4,14,0)');
+    g.addColorStop(0, pal.core[0]); g.addColorStop(pal.coreStop, pal.core[1]); g.addColorStop(1, pal.core[2]);
     sctx.globalAlpha = 1; sctx.fillStyle = g; sctx.beginPath(); sctx.arc(0, 0, r * 1.03, 0, 6.2832); sctx.fill();
-    sctx.globalCompositeOperation = 'lighter';
-    sctx.lineWidth = 1.4; sctx.strokeStyle = '#dff8ff'; sctx.shadowColor = '#5ee7ff'; sctx.shadowBlur = 12;
+    sctx.globalCompositeOperation = pal.blend;
+    sctx.lineWidth = 1.4; sctx.strokeStyle = pal.ring; sctx.shadowColor = pal.ringGlow; sctx.shadowBlur = 12;
     sctx.globalAlpha = (.5 + .35 * breathe) * Math.min(1.4, boost);
     sctx.beginPath(); sctx.arc(0, 0, r, 0, 6.2832); sctx.stroke(); sctx.shadowBlur = 0;
     disk(true);
     const wave = (t % 7) / 1.8;
     if (!still && wave < 1) {
       const k = 1.05 + wave * 3;
-      sctx.globalAlpha = (1 - wave) ** 2 * .6; sctx.strokeStyle = '#9fe9ff'; sctx.lineWidth = .8 + 2 * (1 - wave);
+      sctx.globalAlpha = (1 - wave) ** 2 * .6; sctx.strokeStyle = pal.wave[0]; sctx.lineWidth = .8 + 2 * (1 - wave);
       sctx.beginPath(); sctx.ellipse(0, 0, r * k, r * k * DISK_FLAT, DISK_TILT, 0, 6.2832); sctx.stroke();
-      sctx.globalAlpha *= .5; sctx.strokeStyle = '#c4b0ff';
+      sctx.globalAlpha *= .5; sctx.strokeStyle = pal.wave[1];
       sctx.beginPath(); sctx.arc(0, 0, r * (1.02 + wave * 1.4), 0, 6.2832); sctx.stroke();
     }
     if (energy > .05) {   // 跃迁：一圈冷光从暗核边缘炸开
-      sctx.globalAlpha = energy * .7; sctx.strokeStyle = '#e0fbff'; sctx.lineWidth = 2 + energy * 3;
-      sctx.shadowColor = '#5ee7ff'; sctx.shadowBlur = 20;
+      sctx.globalAlpha = energy * .7; sctx.strokeStyle = pal.burst; sctx.lineWidth = 2 + energy * 3;
+      sctx.shadowColor = pal.ringGlow; sctx.shadowBlur = 20;
       sctx.beginPath(); sctx.arc(0, 0, r * (1 + (1 - energy) * 2.4), 0, 6.2832); sctx.stroke(); sctx.shadowBlur = 0;
     }
     if (!still) {
@@ -356,8 +371,8 @@
         arc = { start: now, pts }; nextArc = now + 2600 + Math.random() * 4000;
       }
       if (arc && now - arc.start < 260) {
-        sctx.globalAlpha = .55 + .45 * Math.random(); sctx.strokeStyle = '#e6f9ff'; sctx.lineWidth = 1.3;
-        sctx.shadowColor = '#5ee7ff'; sctx.shadowBlur = 10;
+        sctx.globalAlpha = .55 + .45 * Math.random(); sctx.strokeStyle = pal.arc; sctx.lineWidth = 1.3;
+        sctx.shadowColor = pal.ringGlow; sctx.shadowBlur = 10;
         sctx.beginPath(); arc.pts.forEach(([x, y], i) => (i ? sctx.lineTo(x * r, y * r) : sctx.moveTo(x * r, y * r))); sctx.stroke();
         sctx.shadowBlur = 0;
       }
@@ -392,7 +407,7 @@
       } else { sctx.fillStyle = color; sctx.beginPath(); sctx.arc(x, y, size, 0, 6.2832); sctx.fill(); }
     }
     sctx.globalAlpha = 1;
-    drawReactor(now, energy);
+    drawReactor(now, energy, light ? CORE_DAY : CORE_NIGHT);
     sctx.globalAlpha = 1;
     if (!light && energy > .05) {   // 跃迁峰值：中心一团冷光，封顶 .2，不做全屏闪白
       const q = Math.min(sw, sh) * .45, g = sctx.createRadialGradient(cx, cy, 0, cx, cy, q);

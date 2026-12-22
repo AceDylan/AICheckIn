@@ -2495,7 +2495,7 @@ def public_monitor_embed():
 # 与「监控」同一种票据和同一条路（/gateway/open 的隐藏表单 POST 给 <HUB_GATEWAY_URL>/auth/hub/sso，
 # 字段 ticket + to，to 固定 /admin/），另起一把密钥：HUB_GATEWAY_EMBED_SECRET（网关那边填同一个值），
 # 派生前缀 hub-gateway-admin|。网关管理页能改上游、密钥和路由，管理密码不合格时同样绝不签票。
-# 主题挂在表单地址的 # 上（hub_theme=dark / light，星核场景下是 starcore），同「笔记」。
+# 主题挂在表单地址的 # 上（hub_theme=dark / light，星核场景下是 starcore / starcore-light），同「笔记」。
 GATEWAY_URL = _clean_origin(os.environ.get("HUB_GATEWAY_URL", "")) if os.environ.get("HUB_GATEWAY_URL", "").strip() else ""
 GATEWAY_EMBED_SECRET = os.environ.get("HUB_GATEWAY_EMBED_SECRET", "").strip()
 GATEWAY_TICKET_PURPOSE = "gateway"
@@ -7881,6 +7881,9 @@ def _vault_open_page(state, status, message="", ticket="", to="/", target="", th
     return _embed_open_page(VAULT_URL, "笔记", action, state, status, message, ticket, to, target, theme)
 
 
+_SCENE_SHADES = {"neural": "dark", "starcore": "dark", "starcore-light": "light"}
+
+
 def _embed_open_page(origin, label, action, state, status, message, ticket, to, target, theme):
     """框里第一页（/vault/open、/monitor/open、/gateway/open）的响应：自己一套收得很紧的响应头。
 
@@ -7890,11 +7893,12 @@ def _embed_open_page(origin, label, action, state, status, message, ticket, to, 
     - Referrer-Policy: strict-origin（全站是 no-referrer）：no-referrer 会让浏览器在跨源表单 POST 上
       把 Origin 写成 null，对面就认不出这是本站的页面。strict-origin 只多带出本站的源，不带路径。
 
-    theme 是给对面的值；这一页自己只分深浅：场景主题（笔记的 neural、网关的 starcore）都是深色的，按 dark 画。"""
+    theme 是给对面的值；这一页自己只分深浅：场景主题按自己的深浅画（笔记的 neural、网关的 starcore 是深色，
+    网关的 starcore-light 是浅色）。"""
     nonce = secrets.token_urlsafe(16)
     body = render_template("vault_open.html", state=state, message=message, ticket=ticket, to=to, target=target,
                            action=action, vault_host=origin.split("://", 1)[-1], label=label,
-                           nonce=nonce, theme="dark" if theme in ("neural", "starcore") else theme)
+                           nonce=nonce, theme=_SCENE_SHADES.get(theme, theme))
     resp = app.response_class(body, status=status, mimetype="text/html")
     resp.headers["Cache-Control"] = "no-store"
     resp.headers["X-Frame-Options"] = "SAMEORIGIN"
@@ -7952,8 +7956,8 @@ _GATEWAY_SSO_HINTS = {
     "issuer_unknown": "认不出本站对外的地址，票据没法写签发方。请在 .env 里设置 HUB_PUBLIC_ORIGIN。",
 }
 _GATEWAY_FRAME_NAME = re.compile(r"hub-gateway-[0-9]{1,9}")
-# starcore = 星核壁纸场景：网关页据此打开完整的星核特效；它是深色的，跳板页按 dark 画。
-_GATEWAY_THEMES = ("dark", "light", "starcore")
+# starcore / starcore-light = 星核壁纸的深空 / 白昼场景：网关页据此打开完整的星核特效。
+_GATEWAY_THEMES = ("dark", "light", "starcore", "starcore-light")
 
 
 @app.get("/gateway/open")

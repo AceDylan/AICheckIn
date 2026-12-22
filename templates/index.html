@@ -475,8 +475,8 @@
             </div>
             <div class="panel"><div class="panel-title">外观</div>
               <div class="set-rows">
-                <div class="set-row"><span class="set-text"><b id="themeSegLabel">主题</b><span>默认深色，AI 聊天和笔记跟着变；记在本浏览器的 Cookie 里，一年内有效</span></span><div class="set-ctrl"><div class="segmented" id="themeSeg" role="radiogroup" aria-labelledby="themeSegLabel"><button type="button" data-theme-opt="dark">深色</button><button type="button" data-theme-opt="light">浅色</button><button type="button" data-theme-opt="system">跟随系统</button></div></div></div>
-                <div class="set-row"><span class="set-text"><b>壁纸 · 遮罩 · 导航</b><span>默认不开壁纸。内置壁纸都是深色：启用壁纸时，整个界面（含弹窗）固定为深色场景</span></span><div class="set-ctrl"><button type="button" class="btn sm ghost" id="openHomeLook">调整…</button></div></div>
+                <div class="set-row"><span class="set-text"><b id="themeSegLabel">主题</b><span>默认深色。聊天、笔记、监控、网关跟着一起变；星核壁纸也有深空、白昼两版，跟着主题换</span></span><div class="set-ctrl"><div class="segmented" id="themeSeg" role="radiogroup" aria-labelledby="themeSegLabel"><button type="button" data-theme-opt="dark">深色</button><button type="button" data-theme-opt="light">浅色</button><button type="button" data-theme-opt="system">跟随系统</button></div></div></div>
+                <div class="set-row"><span class="set-text"><b>壁纸 · 遮罩 · 导航</b><span>默认不开壁纸。「星核」跟着主题分深空、白昼两版；其它内置壁纸都是深色，启用后整个界面（含弹窗）固定为深色场景</span></span><div class="set-ctrl"><button type="button" class="btn sm ghost" id="openHomeLook">调整…</button></div></div>
               </div></div>
           </div>
         </section>
@@ -675,7 +675,7 @@
       <div class="field"><label id="wallDimLabel">遮罩</label>
         <div class="segmented" id="wallDimSeg" role="radiogroup" aria-labelledby="wallDimLabel"><button type="button" data-wall-dim="soft">柔和</button><button type="button" data-wall-dim="medium">适中</button><button type="button" data-wall-dim="strong">加强</button></div>
         <div class="hint" id="wallDimHint">画面越亮遮罩会自动压得越暗，保证白字始终看得清。</div>
-        <div class="hint">启用壁纸后全站统一为深色玻璃场景（白字）；深色 / 浅色主题只影响弹窗、「AI 聊天」「笔记」里的页面，以及关掉壁纸之后的页面。</div>
+        <div class="hint">「星核」跟着主题走：深色主题是深空，浅色主题是白昼，聊天、笔记、监控、网关一起换。其它壁纸固定为深色玻璃场景（白字），主题只影响框里的页面和关掉壁纸之后的页面。</div>
       </div>
       <div class="field"><label id="homeNavLabel">导航（电脑）</label>
         <div class="segmented" id="homeNavSeg" role="radiogroup" aria-labelledby="homeNavLabel"><button type="button" data-home-nav="rail">图标栏</button><button type="button" data-home-nav="full">完整侧栏</button></div>
@@ -1115,14 +1115,18 @@
       document.documentElement.setAttribute('data-theme', pref === 'system' ? systemTheme() : pref);
       document.querySelectorAll('#themeSeg button').forEach(b => b.classList.toggle('active', b.dataset.themeOpt === pref));
     }
+    // 换主题：星核壁纸有深空 / 白昼两版，场景跟着换（applyLook）；场景变了它已经告诉过框，不再重复发。
+    function retheme(pref) {
+      applyTheme(pref);
+      if (!applyLook()) tellFramesTheme();
+    }
     function setTheme(pref) {
       writePref('bh_theme', pref);
-      applyTheme(pref);
-      tellFramesTheme();
+      retheme(pref);
     }
     $('themeToggle').addEventListener('click', () => setTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light'));
     $('themeSeg').addEventListener('click', (e) => { const b = e.target.closest('button[data-theme-opt]'); if (b) setTheme(b.dataset.themeOpt); });
-    if (window.matchMedia) window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (readTheme() === 'system') { applyTheme('system'); tellFramesTheme(); } });
+    if (window.matchMedia) window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (readTheme() === 'system') retheme('system'); });
     applyTheme(readTheme());
     // 「AI 聊天」「笔记」两个框跟着本站的深浅色。两边默认「跟随系统」，可本站的主题是自己记着的（默认深色）：
     // 系统是浅色时，深色的 Hub 里嵌着两块白页面。框也看不到本站选了什么——框元素的 color-scheme 不会传进
@@ -1131,17 +1135,21 @@
     // 给的是本站的主题设置，不看壁纸：本站选「跟随系统」时就是顶层页面读到的设备深浅色（框里读不准，见上），
     // 设备换深浅色时上面的监听会再告诉框。开着壁纸时工作区虽然固定是深色玻璃（见 applyLook），框里的页面
     // 仍按设备 / 主题来——曾经让壁纸把框也压成深色，浅色设备上聊天也跟着变黑，用户要的是跟真实系统走。
-    // 例外是星核壁纸（用户 2026-10-07 定）：它是一整套深色科幻场景，选了它两个框也进场景——聊天框给深色，
-    // 笔记框给 neural（WebObsidian 的黑金主题）。两边照旧只在自己设的是「跟随系统」时照办。
-    // 网关框给 starcore：网关管理页据此打开完整的星核特效；不在星核场景时同样只跟 Hub 的深浅色（dark / light）。
-    const FRAME_SCENES = { starcore: { chat: 'dark', vault: 'neural', fleet: 'dark', gateway: 'starcore' } };
+    // 例外是星核壁纸：它是一整套科幻场景，有深空、白昼两版，跟着本站的主题换（用户 2026-12-22 定），框也进同一个场景——
+    // 深空：聊天、监控给深色，笔记给 neural（WebObsidian 的黑金主题），网关给 starcore（完整的星核特效）；
+    // 白昼：聊天、监控、笔记给浅色，网关给 starcore-light（浅色的完整星核特效）。不在星核场景时一律只跟深浅色。
+    const FRAME_SCENES = {
+      starcore: { chat: 'dark', vault: 'neural', fleet: 'dark', gateway: 'starcore' },
+      'starcore-day': { chat: 'light', vault: 'light', fleet: 'light', gateway: 'starcore-light' },
+    };
     const FRAME_VIEWS = ['chat', 'vault', 'fleet', 'gateway'];
     // 切走后没人在看、要停掉实时刷新的框（框被隐藏时它自己察觉不到）：离开时发 leave，回来照常 enter。
     const LEAVE_VIEWS = ['fleet', 'gateway'];
     let FRAME_SCENE = '';   // applyLook 记下此刻生效的场景壁纸，进出场景时再告诉框
     function frameScene() {
       const w = currentWallpaper();
-      return w && FRAME_SCENES[w.id] ? w.id : '';
+      const scene = w ? w.id + (w.day ? '-day' : '') : '';
+      return FRAME_SCENES[scene] ? scene : '';
     }
     function frameTheme(name) {
       const scene = frameScene();
@@ -1317,7 +1325,7 @@
         }
       }
       if (Object.keys(PREF_SYNC.pending).length) flushPrefSync();
-      if (changed.includes('bh_theme')) { applyTheme(readTheme()); tellFramesTheme(); }
+      if (changed.includes('bh_theme')) retheme(readTheme());
       if (changed.includes('bh_engine')) renderEngine();
     }
     document.addEventListener('visibilitychange', () => { if (document.hidden) flushPrefSync(); });
@@ -1335,7 +1343,8 @@
     // 这一段必须放在路由初始化之前：switchView 在脚本顶部就会被调用，它要用到这里的常量。
     // Cookie 名 bh_home_nav 是历史遗留（最早只管收藏首页），改名会丢掉用户已存的选择，所以沿用。
     // 内置壁纸由 tools/make_wallpapers.py 绘制；color 是加载前的主色占位，lum 是画面 p90 相对亮度
-    // （与 static/wallpapers/manifest.json 保持一致，有测试核对）。
+    // （与 static/wallpapers/manifest.json 保持一致，有测试核对）。day = 有白昼版（<id>-day.webp），值是它的主色：
+    // 浅色主题下换成它，整个工作区随之是浅色场景（.wall-day）；没有白昼版的壁纸不分主题，一律深色场景（.wall-on）。
     const WALLPAPERS = [
       { id: 'aurora', name: '极光', color: '#112f49', lum: 0.121 },
       { id: 'dusk', name: '暮色群山', color: '#573352', lum: 0.217 },
@@ -1344,7 +1353,7 @@
       { id: 'galaxy', name: '星河', color: '#12151f', lum: 0.053 },
       { id: 'seabay', name: '海湾落日', color: '#443b46', lum: 0.258 },
       { id: 'flow', name: '流光', color: '#101c1d', lum: 0.037 },
-      { id: 'starcore', name: '星核', color: '#191537', lum: 0.082 },
+      { id: 'starcore', name: '星核', color: '#191537', lum: 0.082, day: '#d7dff8' },
     ];
     // 默认不开壁纸：内置壁纸都是深色，一开整页就固定成深色场景，和默认的「纸与墨」浅 / 深主题不是一回事。
     // 想要壁纸的人在「壁纸 / 遮罩 / 导航…」里手动打开，选择记在 Cookie 里。
@@ -1381,7 +1390,8 @@
       }
       const w = WALLPAPERS.find(x => x.id === id) || WALLPAPERS.find(x => x.id === WALL_BUILTIN);
       const phone = !!(window.matchMedia && window.matchMedia('(max-width: 760px) and (orientation: portrait)').matches);
-      return Object.assign({ url: '/static/wallpapers/' + w.id + (phone ? '-m' : '') + '.webp?v=' + WALL_ASSET_VER }, w);
+      const day = !!w.day && document.documentElement.getAttribute('data-theme') === 'light';
+      return Object.assign({}, w, { url: '/static/wallpapers/' + w.id + (day ? '-day' : '') + (phone ? '-m' : '') + '.webp?v=' + WALL_ASSET_VER, day, color: day ? w.day : w.color });
     }
     // 壁纸上的字固定用白色。白字要 4.5:1，背景相对亮度不能超过 0.183；遮罩按 sRGB 值线性压暗，
     // 亮度约按 2.2 次方下降，由此反推遮罩至少要多浓。目标定在 0.16 而不是 0.183：遮罩本身不是纯黑
@@ -1394,7 +1404,8 @@
       return Math.min(0.82, 1 - Math.pow(WALL_BG_LUM_TARGET / l, 1 / 2.2));
     }
     // 向上取到两位小数：写进样式变量时四舍五入可能正好舍掉那一点余量。
-    function wallDimFor(w) { return Math.ceil(Math.max(WALL_DIMS[wallDimPref()], wallMinDim(w.lum)) * 100 - 1e-9) / 100; }
+    // 白昼版的遮罩是一层白纱：图本身已经够亮，只按用户选的档位来。
+    function wallDimFor(w) { if (w.day) return WALL_DIMS[wallDimPref()]; return Math.ceil(Math.max(WALL_DIMS[wallDimPref()], wallMinDim(w.lum)) * 100 - 1e-9) / 100; }
     function setCssVar(el, name, value) {
       if (el.style && typeof el.style.setProperty === 'function') el.style.setProperty(name, value);
       else el.style[name] = value;
@@ -1418,31 +1429,36 @@
     }
     // 改偏好 / 数据到位 / 切页后调用：决定 <html> 上的两个开关，样式全部挂在它们上面。两者都不看当前在哪个页面——
     // 首页、分组、看板、签到、设置是同一套壁纸场景和同一条导航，切页时外观不跳变。
-    //  wall-on：启用了壁纸（整个工作区固定「深色玻璃 + 白字」，深 / 浅主题只管弹窗和关掉壁纸之后的页面）
+    //  wall-on：深色壁纸场景（整个工作区固定「深色玻璃 + 白字」，不看主题）
+    //  wall-day：白昼壁纸场景（浅色主题 + 有白昼版的壁纸：浅色玻璃 + 墨色字），两者不同时出现
     //  nav-rail：导航选了图标栏（只在桌面宽度生效，见样式）
+    // 返回是否已经把新主题告诉了框（进出场景时会）。
     function applyLook() {
       const root = document.documentElement;
       const w = currentWallpaper();
       root.dataset.wallpaper = w ? w.id : 'off';
       const rail = homeNavPref() === 'rail';
-      root.classList.toggle('wall-on', !!w);   // 框不跟着变：它们跟主题 / 设备走，星核场景除外（见 frameTheme）
+      root.classList.toggle('wall-on', !!w && !w.day);   // 框不跟着变：它们跟主题 / 设备走，星核场景除外（见 frameTheme）
+      root.classList.toggle('wall-day', !!w && w.day);
       const scene = frameScene();
+      let told = false;
       if (scene !== FRAME_SCENE) {
         FRAME_SCENE = scene;
-        if (STATE_LOADED) tellFramesTheme();   // 数据到位前没有框；脚本顶部那次调用时框相关的常量也还没初始化
+        if (STATE_LOADED) { tellFramesTheme(); told = true; }   // 数据到位前没有框；脚本顶部那次调用时框相关的常量也还没初始化
       }
-      applyThemeColor(w ? 'dark' : readTheme());   // 开着壁纸整页是深色场景
+      applyThemeColor(w ? (w.day ? 'light' : 'dark') : readTheme());   // 开着壁纸整页是固定的深 / 浅场景
       root.classList.toggle('nav-rail', rail);
       root.classList.toggle('hub-scifi', scifiPref() === 'on');   // 样式见 app-v3.css「科幻特效」，星空 / 开场见 halo-motion.js
       const toggle = $('navToggle');
       const label = rail ? '展开侧栏' : '收起侧栏';   // 状态直接写在名称里，不再叠一层 aria-pressed，读屏不会念成「展开侧栏，已按下」
       toggle.title = label;
       toggle.setAttribute('aria-label', label);
-      if (!w) return;   // 关掉壁纸不卸图：再打开时不用重新淡入
+      if (!w) return told;   // 关掉壁纸不卸图：再打开时不用重新淡入
       const layer = $('homeWall');
       setCssVar(layer, '--wall-color', w.color);
       setCssVar(layer, '--wall-dim', String(wallDimFor(w)));
       loadWallImage(w.url);
+      return told;
     }
     if (window.matchMedia) {
       for (const query of ['(max-width: 760px) and (orientation: portrait)', WALL_BLOCK_QUERY]) {
@@ -3120,7 +3136,7 @@
     // ===== 网关 =====
     // 自研 LLM 网关（llm-gateway）的管理页嵌在框里，登录走法与「监控」相同：看不见的小框打开 /gateway/open，表单把票据
     // POST 进这张还空着的框（对面验过票后落在 /admin/），空框的第一次导航不留历史，按返回不会退到跳板页。
-    // 主题挂在表单地址的 #hub_theme= 上（星核场景是 starcore，网关页据此打开完整星核特效），之后再变由 tellFramesTheme 发消息。
+    // 主题挂在表单地址的 #hub_theme= 上（星核场景是 starcore / starcore-light，网关页据此打开完整星核特效），之后再变由 tellFramesTheme 发消息。
     // 管理页说 { source: 'llmgateway', type: 'ready' } 再撤加载层；一直不说话就在 load 后 GATEWAY_SILENT_MS 兜底撤掉。
     // beacon（光圈落点）、reauth（会话没登录上）两种回话和监控框同样处理：网关页有看得见的星核就回它的坐标，否则回 none（落到舞台中央）。
     const GATEWAY = { url: '', hop: null, seq: 0, shown: false, fallback: 0, reauthAt: 0 };
@@ -9463,7 +9479,8 @@
     function wallThumbStyle(o, custom) {
       if (o.id === 'off') return '';
       if (o.id === 'custom') return `background-color:#10151f;background-image:url('/api/wallpaper?v=${custom.v}')`;
-      return `background-color:${o.color};background-image:url('/static/wallpapers/${o.id}-thumb.webp?v=${WALL_ASSET_VER}')`;
+      const day = o.day && document.documentElement.getAttribute('data-theme') === 'light';   // 缩略图和选中后看到的一致
+      return `background-color:${day ? o.day : o.color};background-image:url('/static/wallpapers/${o.id}${day ? '-day' : ''}-thumb.webp?v=${WALL_ASSET_VER}')`;
     }
     function setSegmented(selector, attr, value, disabled) {
       document.querySelectorAll(selector).forEach(b => {
@@ -9487,8 +9504,9 @@
       setSegmented('#scifiSeg [data-scifi]', 'scifi', scifiPref(), false);
       $('homeDeckSummary').textContent = deckSummaryText();
       setSegmented('#homeFreqSeg [data-home-freq]', 'homeFreq', homeFreqOn() ? 'on' : 'off', false);
-      const forced = current && wallMinDim(current.lum) > WALL_DIMS[wallDimPref()];
+      const forced = current && !current.day && wallMinDim(current.lum) > WALL_DIMS[wallDimPref()];
       $('wallDimHint').textContent = !current ? '启用壁纸后可调。'
+        : current.day ? '浅色主题下是一层白纱，档位越高画面越淡、字越清楚。'
         : forced ? `这张图偏亮，遮罩已自动加深到 ${Math.round(wallDimFor(current) * 100)}%，保证白字看得清。`
         : '画面越亮遮罩会自动压得越暗，保证白字始终看得清。';
       $('wallRemoveBtn').hidden = !custom;

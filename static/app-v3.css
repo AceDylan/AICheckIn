@@ -876,14 +876,14 @@ details.hist-item[open] .hist-toggle { color: var(--accent); background: var(--a
 .settings-toc .chip { text-decoration: none; }
 .settings-toc-head { color: var(--text-3); font-size: 11.5px; font-weight: 560; letter-spacing: .02em; }
 @media (min-width: 1200px) {
-  html:not(.wall-on) #view-settings.active { display: grid; grid-template-columns: minmax(0, 1fr) 168px; column-gap: 48px; align-items: start; }
-  html:not(.wall-on) #view-settings > .view-header { grid-column: 1 / -1; }
-  html:not(.wall-on) #view-settings > .settings-grid { grid-column: 1; grid-row: 2; }
-  html:not(.wall-on) .settings-toc { grid-column: 2; grid-row: 2; position: sticky; top: 24px; display: flex; flex-direction: column; gap: 1px; padding-top: 6px; }
-  html:not(.wall-on) .settings-toc-head { margin: 0 0 8px 12px; }
-  html:not(.wall-on) .settings-toc .chip { min-height: 30px; padding: 0 12px; border: 0; border-left: 2px solid var(--border); border-radius: 0; background: none; color: var(--text-3); font-size: 12.5px; font-weight: 500; }
-  html:not(.wall-on) .settings-toc .chip:hover { color: var(--text); background: none; border-left-color: var(--border-strong); }
-  html:not(.wall-on) .settings-toc .chip.active { color: var(--text); font-weight: 600; border-left-color: var(--text); background: none; }
+  html:not(.wall-on, .wall-day) #view-settings.active { display: grid; grid-template-columns: minmax(0, 1fr) 168px; column-gap: 48px; align-items: start; }
+  html:not(.wall-on, .wall-day) #view-settings > .view-header { grid-column: 1 / -1; }
+  html:not(.wall-on, .wall-day) #view-settings > .settings-grid { grid-column: 1; grid-row: 2; }
+  html:not(.wall-on, .wall-day) .settings-toc { grid-column: 2; grid-row: 2; position: sticky; top: 24px; display: flex; flex-direction: column; gap: 1px; padding-top: 6px; }
+  html:not(.wall-on, .wall-day) .settings-toc-head { margin: 0 0 8px 12px; }
+  html:not(.wall-on, .wall-day) .settings-toc .chip { min-height: 30px; padding: 0 12px; border: 0; border-left: 2px solid var(--border); border-radius: 0; background: none; color: var(--text-3); font-size: 12.5px; font-weight: 500; }
+  html:not(.wall-on, .wall-day) .settings-toc .chip:hover { color: var(--text); background: none; border-left-color: var(--border-strong); }
+  html:not(.wall-on, .wall-day) .settings-toc .chip.active { color: var(--text); font-weight: 600; border-left-color: var(--text); background: none; }
 }
 /* 从命令面板跳到设置的某一节：那一节轻闪一下，告诉你「是这里」。 */
 .settings-grid .panel { scroll-margin-top: 24px; }
@@ -1471,8 +1471,9 @@ html.wall-on .home-arrange-bar { background: #15171d; }
 
 /* ==========================================================================
    外观：壁纸层 + 遮罩 + 半透明面板 / 导航（全部页面生效）
-   <html> 上的两个开关由 applyLook() 维护，都不看当前在哪个页面——首页、分组、看板、签到、设置是同一套样子：
-     .wall-on   启用了壁纸 —— 整个工作区（.app-shell：侧栏 + 全部视图）固定「深色玻璃 + 白字」；
+   <html> 上的开关由 applyLook() 维护，都不看当前在哪个页面——首页、分组、看板、签到、设置是同一套样子：
+     .wall-day  白昼壁纸场景（浅色主题 + 星核）：同一套版面，浅色玻璃 + 墨色字，见文件末尾「白昼星核」
+     .wall-on   深色壁纸场景 —— 整个工作区（.app-shell：侧栏 + 全部视图）固定「深色玻璃 + 白字」；
                 弹窗、命令面板、提示条、待办排序菜单在 .app-shell 之外，同样固定深色（实底，令牌见文件顶部）：
                 浅色主题下不再从深色场景里弹出一块纯白弹窗
      .nav-rail  导航选了图标栏（仅桌面宽度）
@@ -1574,8 +1575,8 @@ html.wall-on .home-engine-btn { background: rgba(255, 255, 255, .1); border-colo
    开了壁纸：内容区保持透明、让画面露出来；侧栏离开窗口边缘，浮成一块圆角玻璃。
    页面照旧整页滚动（画布不是滚动容器）：吸顶的组件列、编辑首页的说明条、scrollIntoView 都不受影响。 */
 @media (min-width: 761px) {
-  html:not(.wall-on) .main { min-height: calc(var(--app-min) - 16px); margin: 8px 8px 8px 0; border: 1px solid var(--border); border-radius: 16px; background: var(--canvas); box-shadow: var(--shadow-1); }
-  html.chat-on:not(.wall-on) .main { overflow: clip; }
+  html:not(.wall-on, .wall-day) .main { min-height: calc(var(--app-min) - 16px); margin: 8px 8px 8px 0; border: 1px solid var(--border); border-radius: 16px; background: var(--canvas); box-shadow: var(--shadow-1); }
+  html.chat-on:not(.wall-on, .wall-day) .main { overflow: clip; }
   html.wall-on .sidebar {
     top: 10px; height: calc(var(--app-min) - 20px); margin: 10px 0 10px 10px;
     border: 1px solid rgba(255, 255, 255, .13); border-radius: 20px;
@@ -2472,7 +2473,7 @@ html.wall-on .home-todo { --todo-drag-bg: #23262d; }
    提示条 + 框纵向排开，框吃掉剩下的全部高度（不放工具条：框里的页面从内容区最上沿开始）。笔记页直接复用下面这套 .chat-* 样式。 */
 html.chat-on .content { width: 100%; max-width: none; margin: 0; padding: 0; }
 #view-gateway.active, #view-fleet.active, #view-chat.active, #view-vault.active { display: flex; flex-direction: column; height: var(--app-h); animation: none; }
-@media (min-width: 761px) { html:not(.wall-on) #view-chat.active, html:not(.wall-on) #view-vault.active, html:not(.wall-on) #view-fleet.active, html:not(.wall-on) #view-gateway.active { height: calc(var(--app-h) - 18px); } }
+@media (min-width: 761px) { html:not(.wall-on, .wall-day) #view-chat.active, html:not(.wall-on, .wall-day) #view-vault.active, html:not(.wall-on, .wall-day) #view-fleet.active, html:not(.wall-on, .wall-day) #view-gateway.active { height: calc(var(--app-h) - 18px); } }
 .chat-note {
   display: flex; align-items: flex-start; gap: 10px; flex-shrink: 0;
   padding: 8px 16px; border-bottom: 1px solid var(--border); background: var(--surface-2);
@@ -2707,16 +2708,16 @@ html[data-theme="light"]:not(.wall-on) .route-region { border-color: var(--borde
 /* 设置页（桌面、未开壁纸）：不再是一格一格的卡片墙，而是一节一节往下排——左边小标题，右边内容，节与节之间一条细线。
    宽度收在 1040px 以内，读起来是一条线；开了壁纸仍用玻璃卡片（字不能直接压在画面上），手机上仍是卡片。 */
 @media (min-width: 761px) {
-  html:not(.wall-on) .settings-grid { grid-template-columns: minmax(0, 1fr); gap: 0; max-width: 1040px; }
-  html:not(.wall-on) .settings-grid .panel { padding: 28px 0; border: 0; border-top: 1px solid var(--border); border-radius: 0; background: none; box-shadow: none; }
-  html:not(.wall-on) .settings-grid .panel:first-child { padding-top: 6px; border-top: 0; }
-  html:not(.wall-on) .settings-grid.is-locked .panel:first-child { padding-top: 28px; border-top: 1px solid var(--border); }
-  html:not(.wall-on) .settings-grid.is-locked #adminPanel { padding-top: 6px; border-top: 0; }
+  html:not(.wall-on, .wall-day) .settings-grid { grid-template-columns: minmax(0, 1fr); gap: 0; max-width: 1040px; }
+  html:not(.wall-on, .wall-day) .settings-grid .panel { padding: 28px 0; border: 0; border-top: 1px solid var(--border); border-radius: 0; background: none; box-shadow: none; }
+  html:not(.wall-on, .wall-day) .settings-grid .panel:first-child { padding-top: 6px; border-top: 0; }
+  html:not(.wall-on, .wall-day) .settings-grid.is-locked .panel:first-child { padding-top: 28px; border-top: 1px solid var(--border); }
+  html:not(.wall-on, .wall-day) .settings-grid.is-locked #adminPanel { padding-top: 6px; border-top: 0; }
 }
 @media (min-width: 1024px) {
-  html:not(.wall-on) .settings-grid .panel { display: grid; grid-template-columns: 220px minmax(0, 1fr); column-gap: 48px; align-items: start; }
-  html:not(.wall-on) .settings-grid .panel > * { grid-column: 2; min-width: 0; }
-  html:not(.wall-on) .settings-grid .panel > .panel-title {
+  html:not(.wall-on, .wall-day) .settings-grid .panel { display: grid; grid-template-columns: 220px minmax(0, 1fr); column-gap: 48px; align-items: start; }
+  html:not(.wall-on, .wall-day) .settings-grid .panel > * { grid-column: 2; min-width: 0; }
+  html:not(.wall-on, .wall-day) .settings-grid .panel > .panel-title {
     grid-column: 1; grid-row: 1 / span 40; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 12px;
     min-height: 0; margin: 0; padding-top: 4px; font-size: 15px;
   }
@@ -2882,6 +2883,7 @@ html[data-theme="light"]:not(.wall-on) .route-region { border-color: var(--borde
 /* ==========================================================================
    科幻特效（html.hub-scifi，外观 → 科幻特效；Cookie bh_scifi=off 即回到素版）
    深色：深空 + 霓虹；浅色：全息实验室（白底、青色网格、紫光）；开着壁纸时只叠星场与霓虹，壁纸不动。
+   星核壁纸在浅色主题下另有白昼版（.wall-day，见文件末尾）。
    星场 / 开场 / 跃迁在 halo-motion.js。读的东西（卡片里的数字、文字）不动，只动外壳与转场。
    ========================================================================== */
 :root { --sf-cyan: #0891b2; --sf-violet: #7c3aed; --sf-magenta: #db2777; --sf-line: rgb(8 145 178 / .16); --sf-glow: rgb(8 145 178 / .22); }
@@ -2943,7 +2945,7 @@ html[data-theme="light"]:not(.wall-on) .hub-reactor__sweep { background: conic-g
 html.hub-scifi .home-hero { isolation: isolate; }
 html.hub-scifi .hero-clock { text-shadow: none; }
 /* 星核：上方正中那团星云辉光是星核的舞台，不压；越往下越暗，托住书签。 */
-html.hub-scifi[data-wallpaper="starcore"] .home-wall::after { background-image: linear-gradient(180deg, transparent 0, rgb(4 7 12 / .1) 30%, rgb(4 7 12 / .38)); background-color: rgb(4 7 12 / calc(var(--wall-dim, .38) * .6)); }
+html.hub-scifi.wall-on[data-wallpaper="starcore"] .home-wall::after { background-image: linear-gradient(180deg, transparent 0, rgb(4 7 12 / .1) 30%, rgb(4 7 12 / .38)); background-color: rgb(4 7 12 / calc(var(--wall-dim, .38) * .6)); }
 
 /* 舞台：主面板透出星场，四周一圈冷光 */
 html.hub-scifi[data-theme="dark"]:not(.wall-on) body {
@@ -2951,7 +2953,7 @@ html.hub-scifi[data-theme="dark"]:not(.wall-on) body {
 }
 html.hub-scifi[data-theme="light"]:not(.wall-on) body { background: radial-gradient(1200px 600px at 0% 0%, rgb(8 145 178 / .07), transparent 60%), #eef2f8; }
 @media (min-width: 761px) {
-  html.hub-scifi:not(.wall-on) .main {
+  html.hub-scifi:not(.wall-on, .wall-day) .main {
     background: radial-gradient(65% 50% at 80% -5%, rgb(124 58 237 / .07), transparent 70%), radial-gradient(55% 45% at 5% 105%, rgb(8 145 178 / .08), transparent 70%), rgb(250 251 254 / .82);
     border-color: var(--sf-line); box-shadow: 0 0 0 1px var(--sf-line), 0 0 60px -20px var(--sf-glow);
   }
@@ -3543,3 +3545,155 @@ html.hub-scifi #libChips .chip.active { box-shadow: inset 0 0 0 1px color-mix(in
   html.wall-on #libChips .chip:not(.active) { background: rgba(10, 14, 22, .55); }
   #libChips .chip.is-add { padding: 0 12px; }
 }
+
+/* ---------- 白昼星核（外壳 v103） ----------
+   浅色主题 + 星核壁纸：和深空版同一套版面（浮动玻璃侧栏、透明画布、画布星核、反应堆），只是换成白天——
+   珍珠白星云打底、浅色玻璃、墨色字，青 / 紫 / 玫的线条加深一档。颜色令牌直接用浅色主题那一份，这里只补「压在画面上」的部分。
+   深空版（.wall-on）的规则一条不动；两个类不会同时出现。 */
+html.wall-day { --day-glass: rgba(255, 255, 255, .62); --day-solid: #fbfcff; --day-line: rgba(38, 56, 110, .13); }
+html.wall-day { --scrim: rgba(44, 56, 104, .3); }   /* 弹窗后面的遮罩：带蓝的薄纱，不用浅色主题那层偏灰的 */
+html.wall-day body { background: #e9eefa; }
+html.wall-day .home-wall { opacity: 1; visibility: visible; transition: opacity .35s ease; background: radial-gradient(120% 90% at 50% 0%, rgba(255, 255, 255, .5), transparent 60%), var(--wall-color, #d7dff8); }
+/* 白纱：上方正中是星核的舞台，留得最透；越往下越实，托住书签。浓度跟着「遮罩」档位走。 */
+html.wall-day .home-wall::after {
+  background: linear-gradient(180deg, rgb(247 249 255 / calc(var(--wall-dim, .4) * .6 + .1)) 0%, rgb(247 249 255 / calc(var(--wall-dim, .4) * .8 + .18)) 34%, rgb(247 249 255 / calc(var(--wall-dim, .4) + .28)) 100%);
+}
+html.wall-day .hub-stars { opacity: .9; }
+html.wall-day .app-shell {
+  --surface: rgba(255, 255, 255, .72); --surface-2: rgba(255, 255, 255, .58); --surface-hover: rgba(38, 56, 110, .08); --surface-input: rgba(255, 255, 255, .78);
+  --raised: #fefefe; --highlight: inset 0 1px 0 rgba(255, 255, 255, .8);
+  --border: var(--day-line); --border-strong: rgba(38, 56, 110, .22);
+  --text-2: #434857; --text-3: #525868;                       /* 直接压在星云上：比纯白底上再深一档，最浓的那块上也 ≥ 4.5:1 */
+  --shadow-1: 0 1px 2px rgba(24, 34, 74, .06), 0 2px 10px rgba(24, 34, 74, .05);
+  --shadow-2: 0 12px 28px -8px rgba(24, 34, 74, .18), 0 3px 8px -3px rgba(24, 34, 74, .08);
+}
+html.wall-day .hero-meta, html.wall-day .tile-title, html.wall-day .toolbar-meta, html.wall-day .app-shell .section-label,
+html.wall-day .run-meta { text-shadow: 0 0 6px rgba(255, 255, 255, .9), 0 0 14px rgba(255, 255, 255, .7); }
+html.wall-day .tile-title { font-weight: 520; }
+html.wall-day .home-section .section-label::after { background-color: transparent; }
+html.wall-day .tile-metric { background: rgba(255, 255, 255, .94); }
+html.wall-day :is(.home-view-toggle, .home-toolbar .btn.ghost, .home-tools-toggle, .chip:not(.active), .alert-chip) { background: rgba(255, 255, 255, .7); border-color: var(--day-line); }
+html.wall-day .empty-state { background: radial-gradient(90% 70% at 50% 0%, rgba(8, 145, 178, .08), transparent 70%), rgba(255, 255, 255, .66); }
+html.wall-day .app-shell .error { background: rgba(255, 238, 240, .94); }
+html.wall-day .app-shell .menu-popover, html.wall-day .home-search-dropdown, html.wall-day .home-engine-menu { background: var(--day-solid); backdrop-filter: none; -webkit-backdrop-filter: none; }
+html.wall-day .link-card { backdrop-filter: none; -webkit-backdrop-filter: none; }
+html.wall-day .home-todo { --todo-actions-bg: var(--day-solid); --todo-drag-bg: var(--day-solid); }
+html.wall-day .home-arrange-bar { background: var(--day-solid); }
+html.wall-day .route-card { background: linear-gradient(115deg, rgb(8 145 178 / .07), transparent 38%, rgb(124 58 237 / .07)), rgb(255 255 255 / .78); }
+html.wall-day #libChips { border-color: var(--day-line); background: rgba(255, 255, 255, .6); }
+
+html.wall-day .home-search-bar, html.wall-day .sidebar {
+  background: var(--day-glass);
+  backdrop-filter: blur(20px) saturate(150%); -webkit-backdrop-filter: blur(20px) saturate(150%);
+}
+html.wall-day .home-search-bar { background: rgba(255, 255, 255, .76); }
+html.wall-day .home-search.is-open .home-search-bar { background: var(--day-solid); backdrop-filter: none; -webkit-backdrop-filter: none; }
+html.wall-day .home-engine-btn { background: rgba(38, 56, 110, .05); border-color: var(--day-line); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html.wall-day .home-search-bar, html.wall-day .sidebar { background: rgba(250, 252, 255, .92); }
+}
+@media (width > 760px) {
+  html.wall-day .sidebar {
+    top: 10px; height: calc(var(--app-min) - 20px); margin: 10px 0 10px 10px;
+    border: 1px solid var(--day-line); border-radius: 20px;
+  }
+  html.wall-day #view-chat.active, html.wall-day #view-vault.active, html.wall-day #view-fleet.active, html.wall-day #view-gateway.active {
+    height: calc(var(--app-h) - 20px); margin: 10px 10px 10px 8px; overflow: hidden;
+    border: 1px solid var(--day-line); border-radius: 20px; background: var(--day-glass);
+    backdrop-filter: blur(20px) saturate(150%); -webkit-backdrop-filter: blur(20px) saturate(150%);
+    box-shadow: 0 24px 60px -28px rgba(24, 34, 74, .35), inset 0 1px 0 rgba(255, 255, 255, .8);
+  }
+  html.wall-day .view-header {
+    padding: 20px 24px; border: 1px solid var(--border); border-radius: 20px; background: var(--surface);
+    box-shadow: var(--shadow-1), var(--highlight);
+    backdrop-filter: blur(20px) saturate(150%); -webkit-backdrop-filter: blur(20px) saturate(150%);
+  }
+  html.wall-day.nav-rail .sidebar { padding-inline: 8px; }
+  html.wall-day .chat-note { background: rgba(255, 255, 255, .5); }
+  html.wall-day .chat-stage { background: transparent; }
+}
+@media (width <= 760px) {
+  html.wall-day .view-header { padding: 16px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow-1), var(--highlight); }
+  html.wall-day .sidebar { background: var(--day-solid); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  html.wall-day .nav-more-menu:not([hidden]) { background: var(--day-solid); }
+  html.wall-day #libChips { background: none; }
+  html.wall-day #libChips .chip:not(.active) { background: rgba(255, 255, 255, .72); }
+}
+@container (min-width: 880px) {
+  html.wall-day .home-toolbar { background: rgba(255, 255, 255, .7); border-color: var(--day-line); backdrop-filter: blur(20px) saturate(150%); -webkit-backdrop-filter: blur(20px) saturate(150%); }
+  html.wall-day .home-toolbar :is(.btn.ghost:not([aria-pressed="true"]), .home-view-toggle) { background: transparent; border-color: transparent; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  html.wall-day .home-search-bar, html.wall-day .sidebar, html.wall-day .home-toolbar,
+  html.wall-day #view-chat.active, html.wall-day #view-vault.active, html.wall-day #view-fleet.active, html.wall-day #view-gateway.active { background: var(--day-solid); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  html.wall-day .view-header { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  html.wall-day .app-shell { --surface: var(--day-solid); --surface-2: #f3f6fc; --surface-input: var(--day-solid); }
+}
+html.hub-scifi.wall-day .main::before { display: none; }
+html.hub-scifi.wall-day .view-header { border-color: var(--sf-line); background-image: linear-gradient(180deg, var(--sf-tint), transparent 60%), radial-gradient(70% 120% at 100% 0%, var(--sf-tint-2), transparent 70%); box-shadow: inset 0 1px 0 rgb(255 255 255 / .8), 0 0 40px -18px var(--sf-glow); }
+
+/* 浅色（白昼星核和不开壁纸的浅色主题共用）：原来几处特效只有深色画法，压在白底上不是看不见就是一闪发黑。 */
+html[data-theme="light"]:not(.wall-on) {
+  /* 小字读数、分节标题用的青 / 紫：原来的 #0891b2 在白底上只有 3.7:1 */
+  --sf-cyan: #0e7490; --sf-violet: #6d28d9; --sf-magenta: #be185d; --sf-line: rgb(14 116 144 / .2);
+}
+html.hub-scifi[data-theme="light"]:not(.wall-on) :is(.sidebar, .panel, .deck-card, .bookmark-card, .home-widget) { box-shadow: inset 0 1px 0 rgb(255 255 255 / .8), 0 14px 34px -24px rgb(24 34 74 / .4); }
+html.hub-scifi[data-theme="light"]:not(.wall-on) :is(.panel, .deck-card, .bookmark-card, .home-widget):hover { border-color: rgb(14 116 144 / .42); box-shadow: inset 0 1px 0 rgb(255 255 255 / .9), 0 0 30px -12px var(--sf-glow), 0 16px 34px -22px rgb(24 34 74 / .45); }
+html.hub-scifi[data-theme="light"]:not(.wall-on) .brand-mark { background: radial-gradient(circle at 50% 40%, #ffffff, #dbe6fb 75%); box-shadow: 0 0 18px -6px var(--sf-glow), inset 0 0 0 1px rgb(14 116 144 / .22); }
+html.hub-scifi[data-theme="light"]:not(.wall-on) .home-tile:hover .tile-avatar { box-shadow: 0 0 0 1.5px var(--sf-cyan), 0 0 24px -4px var(--sf-glow), 0 12px 24px -12px rgb(24 34 74 / .4); }
+html.hub-scifi[data-theme="light"]:not(.wall-on) .tile-link::after { opacity: .32; }
+html.hub-scifi[data-theme="light"]:not(.wall-on) :is(.cine-nav-pill, .segmented button.active) { background: linear-gradient(135deg, rgb(8 145 178 / .13), rgb(124 58 237 / .1)); }
+html.hub-scifi[data-theme="light"]:not(.wall-on) .home-list .section-label::after { background-image: linear-gradient(90deg, transparent, rgb(255 255 255 / .9) 50%, transparent), linear-gradient(90deg, rgb(8 145 178 / .5), rgb(124 58 237 / .25) 40%, transparent 85%); }
+html.hub-scifi[data-theme="light"]:not(.wall-on) .hub-reactor__ticks { opacity: .55; }
+html.hub-scifi[data-theme="light"]:not(.wall-on) .hub-reactor__hud { opacity: 1; font-weight: 600; text-shadow: 0 0 6px rgb(255 255 255 / .9); }
+html.hub-scifi[data-theme="light"]:not(.wall-on) .hub-reactor__hud i { opacity: 1; }
+html.hub-scifi[data-theme="light"]:not(.wall-on) .hero-meta #heroGreeting { text-shadow: 0 0 6px rgb(255 255 255 / .9); }
+html[data-theme="light"]:not(.wall-on) .hub-reactor__svg stop:nth-child(1) { stop-color: #0891b2; }
+html[data-theme="light"]:not(.wall-on) .hub-reactor__svg stop:nth-child(2) { stop-color: #7c3aed; }
+html[data-theme="light"]:not(.wall-on) .hub-reactor__svg stop:nth-child(3) { stop-color: #db2777; }
+/* ⌘K 面板的底幕与选中行 */
+html.hub-scifi[data-theme="light"]:not(.wall-on) .omni-mask { background: radial-gradient(60% 50% at 50% 20%, rgb(8 145 178 / .1), transparent 70%), rgb(214 222 242 / .66); }
+html.hub-scifi[data-theme="light"]:not(.wall-on) .omni { border-color: rgb(14 116 144 / .26); box-shadow: 0 0 0 1px rgb(14 116 144 / .06), 0 40px 90px -36px rgb(24 34 74 / .5); }
+html.hub-scifi[data-theme="light"]:not(.wall-on) .omni-row:hover { background: rgb(8 145 178 / .06); }
+html.hub-scifi[data-theme="light"]:not(.wall-on) .omni-row.is-active { background: linear-gradient(90deg, rgb(8 145 178 / .14), rgb(124 58 237 / .07) 55%, transparent); box-shadow: inset 0 0 0 1px rgb(14 116 144 / .22); }
+html.hub-scifi[data-theme="light"]:not(.wall-on) .omni-action.is-ai .omni-ic { color: var(--sf-violet); }
+/* 切镜的遮幅、开场、光圈接力、热切换：黑幕换成亮幕，光换成墨色的线 */
+html[data-theme="light"]:not(.wall-on) .hub-cut__bar { background: #eef3fd; }
+html[data-theme="light"]:not(.wall-on) .hub-cut__flare { background: linear-gradient(90deg, transparent, rgb(8 145 178 / .7) 30%, #ffffff 50%, rgb(124 58 237 / .7) 70%, transparent); box-shadow: 0 0 14px 2px rgb(8 145 178 / .3), 0 0 60px 10px rgb(124 58 237 / .14); }
+html[data-theme="light"]:not(.wall-on) .hub-boot { background: radial-gradient(60% 50% at 50% 45%, rgb(8 145 178 / .14), transparent 70%), radial-gradient(50% 40% at 50% 60%, rgb(124 58 237 / .12), transparent 70%), #f2f6fe; color: #155e75; }
+html[data-theme="light"]:not(.wall-on) .hub-boot::before { background: repeating-conic-gradient(from 0deg at 50% 50%, rgb(8 145 178 / .09) 0 .7deg, transparent .7deg 5deg, rgb(124 58 237 / .08) 5deg 5.6deg, transparent 5.6deg 9deg); }
+html[data-theme="light"]:not(.wall-on) .hub-boot__grid { background-image: linear-gradient(to right, rgb(8 145 178 / .4) 1px, transparent 1px), linear-gradient(to bottom, rgb(8 145 178 / .4) 1px, transparent 1px); }
+html[data-theme="light"]:not(.wall-on) .hub-boot__scan { background: linear-gradient(90deg, transparent, #0891b2, transparent); box-shadow: 0 0 24px 6px rgb(8 145 178 / .22); }
+html[data-theme="light"]:not(.wall-on) .hub-boot__ring .a { stroke: #0891b2; filter: none; }
+html[data-theme="light"]:not(.wall-on) .hub-boot__ring .b { stroke: #7c3aed; filter: none; }
+html[data-theme="light"]:not(.wall-on) .hub-boot__ring .c { stroke: #db2777; }
+html[data-theme="light"]:not(.wall-on) .hub-boot__ring .dot { fill: #4f46e5; filter: drop-shadow(0 0 10px #a78bfa); }
+html[data-theme="light"]:not(.wall-on) .hub-boot__title { color: #164e63; text-shadow: 0 0 22px rgb(8 145 178 / .3); }
+html[data-theme="light"]:not(.wall-on) .hub-boot__title::before { color: #db2777; }
+html[data-theme="light"]:not(.wall-on) .hub-boot__title::after { color: #0891b2; }
+html[data-theme="light"]:not(.wall-on) .hub-boot__lines { color: #155e75; }
+html[data-theme="light"]:not(.wall-on) .hub-boot__lines b { color: #6d28d9; text-shadow: none; }
+html[data-theme="light"]:not(.wall-on) .hub-boot__skip { color: rgb(21 94 117 / .7); }
+html[data-theme="light"]:not(.wall-on) .hub-iris {
+  --sf-cyan: #0e7490; --sf-violet: #6d28d9; --sf-magenta: #be185d; --sf-glow: rgb(8 145 178 / .22);
+  --iris-a: 8 145 178; --iris-b: 124 58 237;
+}
+html[data-theme="light"]:not(.wall-on) .hub-iris.is-fail { --iris-a: 180 83 9; --iris-b: 217 119 6; }
+html[data-theme="light"]:not(.wall-on) .hub-iris__veil {
+  background: radial-gradient(circle at var(--ix) var(--iy),
+    transparent calc(var(--ir) - var(--if)),
+    rgb(var(--iris-a) / calc(var(--irim) * .3)) calc(var(--ir) - var(--if) * .3),
+    rgb(var(--iris-b) / calc(var(--irim) * .2)) var(--ir),
+    rgb(238 243 253 / .97) calc(var(--ir) + var(--if) * .6));
+}
+html[data-theme="light"]:not(.wall-on) .hub-iris__core { background: radial-gradient(circle, #fff 0 12%, rgb(var(--iris-a) / .55) 20%, rgb(var(--iris-b) / .24) 38%, transparent 66%); }
+html[data-theme="light"]:not(.wall-on) .hub-iris__trail { background: linear-gradient(90deg, transparent, rgb(var(--iris-b) / .4) 40%, rgb(var(--iris-a) / .9)); box-shadow: 0 0 12px 1px rgb(var(--iris-a) / .3); }
+html[data-theme="light"]:not(.wall-on) .hub-iris__bloom { mix-blend-mode: normal; background: radial-gradient(circle, #fff 0 8%, rgb(var(--iris-a) / .42) 18%, rgb(var(--iris-b) / .2) 34%, transparent 62%); }
+html[data-theme="light"]:not(.wall-on) .hub-iris__hud { color: #155e75; text-shadow: none; }
+html[data-theme="light"]:not(.wall-on) .hub-iris__hud b { color: #164e63; }
+html[data-theme="light"]:not(.wall-on) .hub-iris__hud p b { color: var(--sf-cyan); }
+html[data-theme="light"]:not(.wall-on) .hub-iris__hud p.is-warn b { color: #b45309; }
+html[data-theme="light"]:not(.wall-on) .hub-hot__veil { background: radial-gradient(ellipse at 50% 50%, rgb(248 251 255 / .95), rgb(232 239 252 / .98) 72%); }
+html[data-theme="light"]:not(.wall-on) .hub-hot__ring { border-color: rgb(8 145 178 / .8); box-shadow: 0 0 22px rgb(8 145 178 / .22), inset 0 0 22px rgb(124 58 237 / .16); }
+html[data-theme="light"]:not(.wall-on) .hub-hot__scan { background: linear-gradient(90deg, transparent, rgb(8 145 178 / .8) 30%, #4f46e5 50%, rgb(8 145 178 / .8) 70%, transparent); box-shadow: 0 0 12px rgb(8 145 178 / .3); }
+html[data-theme="light"]:not(.wall-on) .hub-hot__tag { color: #164e63; text-shadow: none; }

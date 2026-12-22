@@ -128,7 +128,7 @@ class StyleGuardTest(unittest.TestCase):
         self.assertLess(self.css.index(".tag {"), self.css.index(".tag-btn {"))
 
     def test_card_uses_a_solid_surface_not_per_item_blur(self):
-        deck = self.css[self.css.index("首页组件（"):]
+        deck = self.css[self.css.index("首页组件（"):self.css.index("白昼星核（")]
         self.assertNotIn("backdrop-filter", deck)
         self.assertRegex(deck, r"\n\.deck-card \{[^}]*background: var\(--surface\)")
 

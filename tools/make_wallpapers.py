@@ -494,9 +494,70 @@ def starcore(size, seed=107):
     return _grain(img, .06, seed)
 
 
+def starcore_day(size, seed=107):
+    """星核（白昼版）：浅色主题下的同一幕。构图、噪声种子都和深空版一样（辉光、斜贯的星云带、两角冷光都在原位），
+    只把「黑底上加光」换成「珍珠白底上染色」：星云是淡青 / 淡紫 / 淡玫的薄纱，丝状亮纹是白的，星点是极淡的靛蓝墨点。
+    整图保持很亮（深色字直接压在上面要 4.5:1），越往下颜色越淡，书签读得清。"""
+    w, h = size
+    portrait = h > w
+    cu, cv = (.5, .09) if portrait else (.525, .12)
+    tilt = -.2
+    ct, st = math.cos(tilt), math.sin(tilt)
+    neb_a, neb_b, neb_c = _fbm_layers(seed, 4, 5), _fbm_layers(seed + 50, 5, 5), _fbm_layers(seed + 90, 7, 4)
+
+    def shader(u, v, aspect):
+        dx, dy = (u - cu) * aspect, v - cv
+        crown = math.exp(-((dx / (.46 if portrait else .7)) ** 2 + (dy / .34) ** 2))
+        heart = math.exp(-((dx / .2) ** 2 + (dy / .15) ** 2))
+        band = math.exp(-((dy * ct - dx * st) / .15) ** 2)
+        cyan_corner = _blob(u, v, aspect, 0, 1.02, .75, .55)
+        violet_corner = _blob(u, v, aspect, 1.02, -.02, .65, .5)
+        fa, fb, fc = _fbm(neb_a, u, v), _fbm(neb_b, u, v), _fbm(neb_c, u, v)   # 亮底上看得见边缘拉丝，噪声不越过格子
+        silk = (1 - abs(2 * fc - 1)) ** 4
+        read = 1 - .45 * _smooth((v - .3) / .45)
+        soft = lambda x: 1 - math.exp(-x)                            # 染色有上限：再浓也只是薄纱，字压上去还读得清
+        violet = read * soft(max(0, fa - .24) * (crown * 2.6 + band * 1.2 + violet_corner * 2.2))
+        teal = read * soft(max(0, fb - .28) * (band * 1.6 + cyan_corner * 3.2 + crown * 1.4))
+        rose = read * soft(max(0, fc - .36) * crown * 2.2)
+        white = 14 * silk * (band + crown) + 20 * heart              # 星核后面最亮
+        base = (240 + 3 * v, 244 + 2 * v, 251)
+        return (min(255, base[0] - 58 * violet - 104 * teal - 2 * rose + white),
+                min(255, base[1] - 74 * violet - 26 * teal - 52 * rose + white),
+                min(255, base[2] - 6 * violet - 12 * teal - 18 * rose + white * .5))
+
+    img = _field(size, shader)
+    rng = random.Random(seed)
+    cx, cy = cu * w, cv * h
+    dust = Image.new("RGB", size)                                    # 星点：从画面里减掉一点点 = 淡墨点
+
+    def density(x, y):
+        dx, dy = (x - cx) / w, (y - cy) / w
+        return .3 + .7 * math.exp(-((dy * ct - dx * st) / .12) ** 2)
+    _stars(dust, rng, int(w * h / 3600), density, color=(150, 118, 62), sizes=(.5, .7, 1, 1.2), bright=(30, 120))
+    img = ImageChops.subtract(img, dust)
+    # 几颗四芒星：白色的星芒，中心一点冷色；同样避开上方正中。
+    flare = Image.new("RGB", size)
+    fd = ImageDraw.Draw(flare)
+    for _ in range(16):
+        x, y = rng.uniform(0, w), rng.uniform(0, h * .8)
+        if math.hypot(x - cx, (y - cy) * 1.6) < min(w, h) * .45:
+            continue
+        span = rng.uniform(8, 22) * max(w, h) / 2560
+        c = _mix((150, 70, 20), (90, 110, 20), rng.random())         # 减色：剩下淡青 / 淡紫
+        for s in range(1, int(span)):
+            col = tuple(max(0, min(255, int(k * (1 - s / span) ** 2))) for k in c)
+            for ox, oy in ((s, 0), (-s, 0), (0, s), (0, -s)):
+                fd.point((x + ox, y + oy), fill=col)
+        fd.ellipse((x - 1.4, y - 1.4, x + 1.4, y + 1.4), fill=tuple(int(k) for k in c))
+    img = ImageChops.subtract(img, flare.filter(ImageFilter.GaussianBlur(.8)))
+    return _grain(img, .03, seed)
+
+
 WALLPAPERS = [("aurora", "极光", aurora), ("dusk", "暮色群山", dusk), ("mist", "晨雾山林", mist),
               ("inkhill", "月夜墨山", inkhill), ("galaxy", "星河", galaxy), ("seabay", "海湾落日", seabay),
               ("flow", "流光", flow), ("starcore", "星核", starcore)]
+# 有白昼版的壁纸：浅色主题下换成它，整个工作区随之是浅色场景。文件名多一段 -day，manifest 里多一个 day（主色占位）。
+DAY = {"starcore": starcore_day}
 
 
 # ---------- 统计与输出 ----------
@@ -527,6 +588,15 @@ def _save(img, path, quality, budget):
         if size <= budget or quality <= 50:
             return size
         quality -= 6
+
+
+def _save_day(wid, painter, out):
+    """白昼版三个尺寸；返回主色（页面加载图片前的占位色）。"""
+    desktop, mobile = painter(DESKTOP), painter(MOBILE)
+    _save(desktop, out / (wid + "-day.webp"), 82, 320 * 1024)
+    _save(mobile, out / (wid + "-day-m.webp"), 80, 200 * 1024)
+    _save(desktop.resize(THUMB, Image.LANCZOS), out / (wid + "-day-thumb.webp"), 78, 12 * 1024)
+    return stats(desktop)["color"]
 
 
 def main(argv=None):
@@ -564,7 +634,10 @@ def main(argv=None):
             "mobile": _save(mobile, out / (wid + "-m.webp"), 80, 200 * 1024),
             "thumb": _save(desktop.resize(THUMB, Image.LANCZOS), out / (wid + "-thumb.webp"), 78, 12 * 1024),
         }
-        manifest.append({"id": wid, "name": name, "color": info["color"], "lum": info["lum"]})
+        entry = {"id": wid, "name": name, "color": info["color"], "lum": info["lum"]}
+        if wid in DAY:
+            entry["day"] = _save_day(wid, DAY[wid], out)
+        manifest.append(entry)
         print("%-7s color=%s lum=%.3f  %s" % (wid, info["color"], info["lum"],
                                                 "  ".join("%s=%dKB" % (k, v // 1024) for k, v in sizes.items())))
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

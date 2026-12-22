@@ -114,6 +114,31 @@ def stellar_scene(b):
         ctx.close()
 
 
+def daylight_scene(b):
+    """浅色主题 + 星核 = 白昼版：换图、换场景类、星核照画；换主题当场在两版之间切，别的壁纸仍是深色场景。"""
+    reset()
+    scene_of = lambda page: page.evaluate("() => ['wall-on', 'wall-day'].filter(c => document.documentElement.classList.contains(c)).join()")
+    image_of = lambda page: page.locator('#homeWall').evaluate('el => getComputedStyle(el,"::before").backgroundImage')
+    for mobile in (False, True):
+        label = 'daylight phone' if mobile else 'daylight desktop'
+        ctx, page = open_page(b, 390 if mobile else 1440, 844 if mobile else 900, mobile=mobile,
+                              cookies={'bh_theme': 'light', 'bh_wallpaper': 'starcore'})
+        page.wait_for_selector('#homeWall.is-ready')
+        check(label + ': light theme shows the day scene', scene_of(page) == 'wall-day', scene_of(page))
+        check(label + ': day composition loaded', ('starcore-day-m.webp' if mobile else 'starcore-day.webp') in image_of(page), image_of(page))
+        lum = page.evaluate("() => { const c = getComputedStyle(document.querySelector('.hero-clock')).color.match(/[\\d.]+/g).map(Number); return (c[0] + c[1] + c[2]) / 765; }")
+        check(label + ': the clock is ink, not white', lum < .45, lum)
+        check(label + ': the scene is still animated', page.evaluate("""async () => { const c = document.querySelector('.hub-stars'), a = c.toDataURL();
+            await new Promise(r => setTimeout(r, 250)); return a !== c.toDataURL(); }"""))
+        page.evaluate("setTheme('dark')"); page.wait_for_timeout(400)
+        check(label + ': dark theme brings the night scene back', scene_of(page) == 'wall-on' and '-day' not in image_of(page), (scene_of(page), image_of(page)))
+        page.evaluate("setTheme('light')"); page.wait_for_timeout(400)
+        check(label + ': and light the day scene', scene_of(page) == 'wall-day' and 'starcore-day' in image_of(page), (scene_of(page), image_of(page)))
+        page.evaluate("() => { writePref('bh_wallpaper', 'galaxy'); applyLook(); }")
+        check(label + ': other wallpapers stay dark scenes', scene_of(page) == 'wall-on', scene_of(page))
+        ctx.close()
+
+
 def scene_budget(b):
     reset()
     ctx = new_context(b, 1440, 900)
@@ -214,4 +239,4 @@ def touch_layers(b):
     ctx.close()
 
 if __name__ == '__main__':
-    main((cinematic, card_editor, scifi, stellar_scene, scene_budget, omni_and_pages, touch_layers), os.environ.get('BH_VERIFY_RESULTS', ''))
+    main((cinematic, card_editor, scifi, stellar_scene, daylight_scene, scene_budget, omni_and_pages, touch_layers), os.environ.get('BH_VERIFY_RESULTS', ''))

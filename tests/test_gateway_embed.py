@@ -113,6 +113,12 @@ class GatewayCase(StoreIsolationMixin, unittest.TestCase):
         # 表单地址的 # 不影响 form-action 的比对（CSP 只看源和路径）。
         self.assertIn("form-action " + GATEWAY + ";", response.headers["Content-Security-Policy"])
 
+    def test_daylight_starcore_rides_on_the_fragment_and_the_page_is_light(self):
+        self.unlock()
+        page = self.client.get("/gateway/open?target=hub-gateway-1&theme=starcore-light").get_data(as_text=True)
+        self.assertEqual(parse(page).forms, [("post", GATEWAY + "/auth/hub/sso#hub_theme=starcore-light")])
+        self.assertIn(":root { color-scheme: light; }", page)
+
     def test_unknown_theme_and_target_are_dropped(self):
         self.unlock()
         for query in ("?theme=//evil&target=other", "?theme=neural&target=hub-fleet-1",
@@ -273,6 +279,8 @@ setTimeout(async () => {
   switchView('gateway'); await tick(); snap('back');
   writePref('bh_wallpaper', 'starcore'); applyLook(); await tick(); snap('starcore');
   openGateway(true); await tick(); snap('reopened under starcore');
+  setTheme('dark'); await tick(); snap('dark under starcore');
+  setTheme('light'); await tick(); snap('light again under starcore');
   writePref('bh_wallpaper', 'galaxy'); applyLook(); await tick(); snap('starcore to galaxy');
   // 一直不说话：load 之后 2.5 秒兜底撤掉加载层
   openGateway(true); await tick();
@@ -384,8 +392,10 @@ class GatewayFrameScriptTest(unittest.TestCase):
         self.assertEqual(self.steps["back"]["frames"], 1)   # 框还开着，不重新登录
 
     def test_starcore_gives_the_gateway_the_starcore_theme(self):
-        self.assertEqual([(p["type"], p["theme"]) for p in self.steps["starcore"]["posted"]], [("theme", "starcore")])
-        self.assertEqual(self.steps["reopened under starcore"]["hop"], "/gateway/open?theme=starcore&target=hub-gateway-2")
+        self.assertEqual([(p["type"], p["theme"]) for p in self.steps["starcore"]["posted"]], [("theme", "starcore-light")])
+        self.assertEqual([(p["type"], p["theme"]) for p in self.steps["dark under starcore"]["posted"]], [("theme", "starcore")])
+        self.assertEqual([(p["type"], p["theme"]) for p in self.steps["light again under starcore"]["posted"]], [("theme", "starcore-light")])
+        self.assertEqual(self.steps["reopened under starcore"]["hop"], "/gateway/open?theme=starcore-light&target=hub-gateway-2")
         self.assertEqual([(p["type"], p["theme"]) for p in self.steps["starcore to galaxy"]["posted"]], [("theme", "light")])
 
     def test_a_silent_page_is_uncovered_after_the_fallback(self):
@@ -438,6 +448,7 @@ class GatewayPageShapeTest(unittest.TestCase):
 
     def test_the_scene_and_motion_know_the_gateway(self):
         self.assertIn("gateway: 'starcore'", self.html)
+        self.assertIn("gateway: 'starcore-light'", self.html)
         self.assertIn("const FRAME_VIEWS = ['chat', 'vault', 'fleet', 'gateway'];", self.html)
         self.assertIn("const FRAME_VIEWS = ['chat', 'vault', 'fleet', 'gateway'];", self.motion)
         self.assertIn("gateway: 'gatewayStage'", self.motion)

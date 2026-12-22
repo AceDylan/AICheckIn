@@ -45,6 +45,7 @@
     "id": "starcore",
     "name": "星核",
     "color": "#191537",
-    "lum": 0.082
+    "lum": 0.082,
+    "day": "#d7dff8"
   }
 ]

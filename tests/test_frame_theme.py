@@ -72,12 +72,15 @@ setTimeout(async () => {
   window.matchMedia = (q) => ({ matches: /light/.test(q), addEventListener() {}, addListener() {} });
   setTheme('system'); await tick(); snap('system (light device) under the wallpaper');
   openChat(true); await tick(); snap('reopened, system under the wallpaper');
-  // 星核壁纸：两个框进场景（聊天深色、笔记 neural），设备 / 主题是浅色也一样；换走星核再回到主题。
+  // 星核壁纸有两版：浅色主题是白昼（两个框都给浅色），深色主题是深空（聊天深色、笔记 neural）；换走星核再回到主题。
   openVault(true); await tick(); posted.splice(0);
   writePref('bh_wallpaper', 'starcore'); applyLook(); await tick(); snap('starcore turned on');
   applyLook(); await tick(); snap('starcore, look applied again');
   openChat(true); openVault(true); await tick(); snap('reopened under starcore');
   setTheme('light'); await tick(); snap('light under starcore');
+  setTheme('dark'); await tick(); snap('dark under starcore');
+  openChat(true); openVault(true); await tick(); snap('reopened under dark starcore');
+  setTheme('light'); await tick(); snap('back to light under starcore');
   writePref('bh_wallpaper', 'galaxy'); applyLook(); await tick(); snap('starcore to galaxy');
   __RESPONSES['/api/chat/ticket'] = { ok: true, sso: true,
     url: __HALO__ + '/auth?redirect=%2Fc%2Fabc-123#hub_ticket=T' };
@@ -176,17 +179,24 @@ class FrameThemeScriptTest(unittest.TestCase):
 
     def test_the_starcore_wallpaper_puts_both_frames_in_its_scene(self):
         step = self.steps["starcore turned on"]
-        self.assertEqual(step["theme"], "light")   # 本站自己的主题不变，只是框进场景
+        self.assertEqual(step["theme"], "light")   # 浅色主题：白昼星核
         sent = {p["kind"]: (p["msg"]["theme"], p["origin"]) for p in step["posted"]}
-        self.assertEqual(sent, {"chat": ("dark", HALO), "vault": ("neural", NOTES)})
+        self.assertEqual(sent, {"chat": ("light", HALO), "vault": ("light", NOTES)})
         self.assertEqual(self.steps["starcore, look applied again"]["posted"], [])   # 场景没变不重复发
 
     def test_frames_opened_under_starcore_start_in_its_scene(self):
         step = self.steps["reopened under starcore"]
+        self.assertEqual(step["chat"], HALO + "/?hub_entry=20261105#hub_theme=light")
+        self.assertIn("&theme=light&target=hub-vault-", step["hop"])
+        step = self.steps["reopened under dark starcore"]
         self.assertEqual(step["chat"], HALO + "/?hub_entry=20261105#hub_theme=dark")
         self.assertIn("&theme=neural&target=hub-vault-", step["hop"])
-        sent = {p["kind"]: p["msg"]["theme"] for p in self.steps["light under starcore"]["posted"]}
-        self.assertEqual(sent, {"chat": "dark", "vault": "neural"})
+
+    def test_switching_the_theme_under_starcore_switches_its_scene_once(self):
+        # 场景跟着主题换；每个框只收到一条，不会先收主题、再收场景。
+        for label, want in (("dark under starcore", [("chat", "dark"), ("vault", "neural")]),
+                            ("back to light under starcore", [("chat", "light"), ("vault", "light")])):
+            self.assertEqual(sorted((p["kind"], p["msg"]["theme"]) for p in self.steps[label]["posted"]), want, label)
 
     def test_leaving_starcore_gives_the_frames_the_theme_back(self):
         step = self.steps["starcore to galaxy"]

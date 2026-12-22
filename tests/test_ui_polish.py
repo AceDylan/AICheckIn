@@ -66,7 +66,7 @@ class UiPolishStyleTest(unittest.TestCase):
         for overlay in ('class="toast-wrap"', 'class="todo-sort-menu"'):
             pos = self.html.index(overlay)
             self.assertFalse(self.html.index('<div class="app-shell">') < pos < self.html.index("</main>"), overlay)
-        self.assertIn("启用壁纸时，整个界面（含弹窗）固定为深色场景", self.html)
+        self.assertIn("其它内置壁纸都是深色，启用后整个界面（含弹窗）固定为深色场景", self.html)
 
     def test_search_dropdown_is_capped_by_the_visual_viewport(self):
         # 虚拟键盘只缩小可视视口：脚本量出剩余高度写进 --dd-max，样式取小。

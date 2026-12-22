@@ -14,7 +14,7 @@ class ThemeColorTest(unittest.TestCase):
         html = Path(TEMPLATE).read_text()
         self.assertIn("function applyThemeColor(pref)", html)
         self.assertIn("applyThemeColor(pref);", html)
-        self.assertIn("applyThemeColor(w ? 'dark' : readTheme());", html)
+        self.assertIn("applyThemeColor(w ? (w.day ? 'light' : 'dark') : readTheme());", html)
 
 
 class CheckinTabsMarkupTest(unittest.TestCase):

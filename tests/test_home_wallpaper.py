@@ -260,7 +260,8 @@ class WallpaperPageGuardsTest(unittest.TestCase):
         block = self.html[self.html.index("function applyLook()"):self.html.index("// 侧栏底部的收起 / 展开")]
         for page_state in ("LIB.page", "currentViewName", "onHomePage"):
             self.assertNotIn(page_state, block)
-        self.assertIn("root.classList.toggle('wall-on', !!w);", block)
+        self.assertIn("root.classList.toggle('wall-on', !!w && !w.day);", block)
+        self.assertIn("root.classList.toggle('wall-day', !!w && w.day);", block)   # 浅色主题 + 星核 = 白昼版，两个类不同时出现
         self.assertIn("root.classList.toggle('nav-rail', rail);", block)
         # 导航形态在样式加载前就定下来（<head> 里的第一段脚本），打开页面时侧栏不会先宽后窄地跳一下。
         head = self.html[:self.html.index("</head>")]
