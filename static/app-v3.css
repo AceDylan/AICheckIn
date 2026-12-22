@@ -3546,7 +3546,7 @@ html.hub-scifi #libChips .chip.active { box-shadow: inset 0 0 0 1px color-mix(in
   #libChips .chip.is-add { padding: 0 12px; }
 }
 
-/* ---------- 白昼星核（外壳 v103） ----------
+/* ---------- 白昼星核（外壳 v103，v104 微调） ----------
    浅色主题 + 星核壁纸：和深空版同一套版面（浮动玻璃侧栏、透明画布、画布星核、反应堆），只是换成白天——
    珍珠白星云打底、浅色玻璃、墨色字，青 / 紫 / 玫的线条加深一档。颜色令牌直接用浅色主题那一份，这里只补「压在画面上」的部分。
    深空版（.wall-on）的规则一条不动；两个类不会同时出现。 */
@@ -3697,3 +3697,11 @@ html[data-theme="light"]:not(.wall-on) .hub-hot__veil { background: radial-gradi
 html[data-theme="light"]:not(.wall-on) .hub-hot__ring { border-color: rgb(8 145 178 / .8); box-shadow: 0 0 22px rgb(8 145 178 / .22), inset 0 0 22px rgb(124 58 237 / .16); }
 html[data-theme="light"]:not(.wall-on) .hub-hot__scan { background: linear-gradient(90deg, transparent, rgb(8 145 178 / .8) 30%, #4f46e5 50%, rgb(8 145 178 / .8) 70%, transparent); box-shadow: 0 0 12px rgb(8 145 178 / .3); }
 html[data-theme="light"]:not(.wall-on) .hub-hot__tag { color: #164e63; text-shadow: none; }
+/* 问候行正压在星核下缘，吸积盘的线会从字后面穿过：字加深，垫一圈白晕。 */
+html.hub-scifi.wall-day .hero-meta, html.hub-scifi.wall-day .hero-meta .hero-date { color: #2f3b5c; font-weight: 600; text-shadow: 0 0 3px #fff, 0 0 6px #fff, 0 0 10px #fff; }
+html.hub-scifi.wall-day #heroGreeting { color: #0b5f78; }
+/* 只占一格的分组（深浅通用）：标题行比图标还宽，会压到右边那组。一个网址不用计数，内边距让给标题；手机格子更窄，折叠按钮也收起。 */
+.home-list.is-tiles .home-section[data-units="1"] .section-label { padding-inline: 0; gap: 6px; justify-content: center; }
+.home-list.is-tiles .home-section[data-units="1"] .section-label::after { display: none; }
+.home-list.is-tiles .home-section[data-units="1"] .section-label .count { display: none; }
+@media (max-width: 760px) { .home-list.is-tiles .home-section[data-units="1"]:not(.is-folded) .section-fold { display: none; } }
