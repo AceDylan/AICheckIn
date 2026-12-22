@@ -63,7 +63,7 @@
 // v101：外壳新增「网关」标签页（自研 LLM 网关管理页的 iframe），响应头的 frame-src / connect-src 多了网关的源；
 // 手机底栏把网关收进「更多」。旧外壳缓存带着旧 CSP，不换号新框会被挡。
 // v102：光圈接力的落点只采信框里看得见的光圈（圆心在框内、在视口内），否则落到舞台中央；网关页也回答 beacon。
-const CACHE_VERSION = 'bh-shell-v105';
+const CACHE_VERSION = 'bh-shell-v106';
 const SHELL = [
   '/',
   '/static/app-v3.css',

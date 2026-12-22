@@ -3644,6 +3644,10 @@ html[data-theme="light"]:not(.wall-on) {
 html.hub-scifi[data-theme="light"]:not(.wall-on) :is(.panel, .bookmark-card, .deck-card, .home-widget) { --sf-panel: none; background-image: none; }
 html.hub-scifi[data-theme="light"]:not(.wall-on) :is(.sidebar, .panel, .deck-card, .bookmark-card, .view-header) { box-shadow: 0 1px 2px rgb(18 28 60 / .04), 0 8px 24px -12px rgb(18 28 60 / .12); }
 html.hub-scifi[data-theme="light"]:not(.wall-on) :is(.panel, .deck-card, .bookmark-card):hover { border-color: rgb(47 91 224 / .26); box-shadow: 0 1px 2px rgb(18 28 60 / .05), 0 14px 32px -14px rgb(18 28 60 / .18); }
+/* 不开壁纸时页头、侧栏、设置分区都贴在画布上，没有卡片底：不给阴影，否则只剩一条悬空的影子。 */
+html.hub-scifi[data-theme="light"]:not(.wall-on, .wall-day) :is(.view-header, .sidebar) { box-shadow: none; }
+@media (min-width: 761px) { html.hub-scifi[data-theme="light"]:not(.wall-on, .wall-day) .settings-grid .panel { border-color: var(--border); box-shadow: none; } }
+@media (min-width: 1200px) { html.hub-scifi[data-theme="light"]:not(.wall-on, .wall-day) .settings-toc .chip.active { color: var(--accent); border-left-color: var(--accent); background: none; } }   /* 目录是文字列表，选中只换字色和左边线 */
 /* 看板卡的外层 .home-widget 只是占位（左边留了 18px），阴影和底色加在它身上会在卡片左边露出一道重影：只给里面那张卡。 */
 html.hub-scifi[data-theme="light"]:not(.wall-on) .home-widget, html.hub-scifi[data-theme="light"]:not(.wall-on) .home-widget:hover { background: none; box-shadow: none; }
 html.hub-scifi[data-theme="light"]:not(.wall-on) .panel-title::before { box-shadow: none; }
