@@ -264,12 +264,14 @@
     core: ['rgba(2,3,10,.95)', 'rgba(3,4,14,.92)', 'rgba(3,4,14,0)'], coreStop: .85,
     ring: '#dff8ff', ringGlow: '#5ee7ff', wave: ['#9fe9ff', '#c4b0ff'], burst: '#e0fbff', arc: '#e6f9ff',
   };
+  // 白昼只用一个色系（离子蓝 → 靛紫）、线更细更淡，粒子拖成顺着轨道弯的细弧（curve = 每条弧分几段）：
+  // 亮底上短而直的彩色线段读起来是划痕，不是光。
   const CORE_DAY = {
-    blend: 'source-over', gain: .72, trail: 2.4, disk: ['#0e7490', '#0ea5e9', '#7c3aed', '#db2777'],
-    glow: ['rgba(124,58,237,.3)', 'rgba(8,145,178,.13)', 'rgba(8,145,178,0)'], beam: ['rgba(8,145,178,0)', 'rgba(14,116,144,.8)'],
-    ray: '#0891b2', rayAlpha: .16, lens: ['#0891b2', '#4f46e5', '#db2777'], lensGlow: '#a78bfa',
-    core: ['rgba(255,255,255,.97)', 'rgba(244,248,255,.95)', 'rgba(214,226,250,0)'], coreStop: .82,
-    ring: '#0e7490', ringGlow: '#22b8d6', wave: ['#0891b2', '#7c3aed'], burst: '#0891b2', arc: '#4f46e5',
+    blend: 'source-over', gain: .46, trail: 4.2, curve: 5, width: 1, disk: ['#2f5be0', '#4f7bf0', '#7c8cf5', '#a5a2f0'],
+    glow: ['rgba(79,123,240,.2)', 'rgba(124,140,245,.07)', 'rgba(124,140,245,0)'], beam: ['rgba(79,123,240,0)', 'rgba(79,123,240,.5)'],
+    ray: '#4f7bf0', rayAlpha: .1, lens: ['#4f7bf0', '#5b5fe8', '#9a7bf0'], lensGlow: '#a5b8fb',
+    core: ['rgba(255,255,255,1)', 'rgba(255,255,255,.98)', 'rgba(232,239,255,0)'], coreStop: .86,
+    ring: '#4f7bf0', ringGlow: '#a5b8fb', wave: ['#7c9cf7', '#a5a2f0'], burst: '#4f7bf0', arc: '#5b5fe8',
   };
   const flow = Array.from({ length: 220 }, () => {
     const e = 1.22 + Math.random() ** 1.4 * 2.3;
@@ -309,15 +311,17 @@
     sctx.fillStyle = g; sctx.globalAlpha = (.4 + .25 * breathe) * lift; sctx.fillRect(-beam, -.8, beam * 2, 1.6);
     sctx.globalAlpha *= .3; sctx.fillRect(-beam * .75, -6, beam * 1.5, 12);
     const disk = (front) => {
-      sctx.lineWidth = 1.6;
+      sctx.lineWidth = pal.width || 1.6;
       for (const p of flow) {
         if (!front) p.a += dt * (.5 + energy * 2.4) / p.e ** 1.5;
         if ((Math.sin(p.a) > 0) !== front) continue;
-        const [x0, y0] = onDisk(r, p.e, p.a - p.len * pal.trail / p.e, p.lift), [x1, y1] = onDisk(r, p.e, p.a, p.lift);
+        const span = p.len * pal.trail / p.e, [x0, y0] = onDisk(r, p.e, p.a - span, p.lift), [x1, y1] = onDisk(r, p.e, p.a, p.lift);
         let alpha = (.16 + .66 * (1 - .7 * Math.cos(p.a)) / 1.7) * (1 - .5 * (p.e - 1.22) / 2.3);
         if (front) alpha *= Math.min(1, Math.max(.1, (Math.abs(x1) - r * .5) / r));
         sctx.globalAlpha = Math.min(1, alpha * lift * pal.gain); sctx.strokeStyle = pal.disk[p.tint];
-        sctx.beginPath(); sctx.moveTo(x0, y0); sctx.lineTo(x1, y1); sctx.stroke();
+        sctx.beginPath(); sctx.moveTo(x0, y0);
+        for (let i = 1; i < (pal.curve || 1); i++) { const [mx, my] = onDisk(r, p.e, p.a - span * (1 - i / pal.curve), p.lift); sctx.lineTo(mx, my); }
+        sctx.lineTo(x1, y1); sctx.stroke();
       }
     };
     disk(false);
@@ -393,8 +397,8 @@
       if (x < -20 || x > sw + 20 || y < -20 || y > sh + 20) { Object.assign(s, spawn(true)); continue; }
       const near = 1 - s.z, tw = warping ? 1 : .7 + .3 * Math.sin(now / 620 + s.ph);
       const alpha = Math.min(1, (.15 + near * .95) * tw), size = .35 + near * near * (phone() ? 1.6 : 2.1);
-      sctx.globalAlpha = light ? alpha * .32 : alpha;
-      const color = light ? '#3b4a7a' : s.tint;
+      sctx.globalAlpha = light ? alpha * .2 : alpha;
+      const color = light ? '#5470c6' : s.tint;
       if (energy > .04) {
         sctx.strokeStyle = color; sctx.lineWidth = size; sctx.beginPath();
         const tail = s.z + .18 * energy;

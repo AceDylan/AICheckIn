@@ -1353,14 +1353,14 @@
       { id: 'galaxy', name: '星河', color: '#12151f', lum: 0.053 },
       { id: 'seabay', name: '海湾落日', color: '#443b46', lum: 0.258 },
       { id: 'flow', name: '流光', color: '#101c1d', lum: 0.037 },
-      { id: 'starcore', name: '星核', color: '#191537', lum: 0.082, day: '#d7dff8' },
+      { id: 'starcore', name: '星核', color: '#191537', lum: 0.082, day: '#eef3fc' },
     ];
     // 默认不开壁纸：内置壁纸都是深色，一开整页就固定成深色场景，和默认的「纸与墨」浅 / 深主题不是一回事。
     // 想要壁纸的人在「壁纸 / 遮罩 / 导航…」里手动打开，选择记在 Cookie 里。
     const WALL_DEFAULT = 'off';
     // 内置壁纸的版本号：重画了壁纸就 +1。地址变了，浏览器的 24 小时 HTTP 缓存和 SW 里的旧图都不会再被用上
     // （同名文件只改 CACHE_VERSION 不够：SW 回源时仍会拿到 HTTP 缓存里那张旧图）。
-    const WALL_ASSET_VER = '2';
+    const WALL_ASSET_VER = '3';
     const WALL_BUILTIN = 'aurora';   // 选了「自定义」但服务器上没有时，回落到这张内置壁纸
     const WALL_IDS = ['off'].concat(WALLPAPERS.map(w => w.id), ['custom']);
     const WALL_DIMS = { soft: 0.25, medium: 0.4, strong: 0.58 };
