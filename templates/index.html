@@ -30,7 +30,7 @@
   <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
   <link rel="apple-touch-icon" href="{{ url_for('static', filename='apple-touch-icon.png') }}">
   <meta name="theme-color" content="#0a0c11" media="(prefers-color-scheme: dark)">
-  <meta name="theme-color" content="#f0f2f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#f5f7fc" media="(prefers-color-scheme: light)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Bookmark Hub">
@@ -424,7 +424,7 @@
             </div>
           </section>
           <section class="checkin-panel" id="view-history" aria-label="运行记录" hidden>
-            <div class="panel"><div class="panel-title">最近运行 <span class="sub">保留最近 50 次手动或定时签到</span></div><div id="histList"></div><div id="histEmpty" class="empty"></div></div>
+            <div class="panel"><div class="panel-title">最近运行 <span class="sub">保留最近 50 次手动或定时签到</span></div><div id="histList"></div><div id="histEmpty" class="empty-state" style="display:none"></div></div>
           </section>
         </section>
 
@@ -1098,12 +1098,20 @@
     const GROUP_COLORS = ['mint', 'sky', 'violet', 'amber', 'rose', 'slate'];
     const GROUP_SUGGESTIONS = ['开发工具', '文档资料', '影音娱乐', '社区论坛', '云服务', '监控面板'];
     function icon(name, cls) { return `<svg class="${cls || 'ic'}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ICONS.folder}</svg>`; }
+    function statusIcon(color, label) {
+      const name = color === 'green' ? 'check'
+        : color === 'cyan' ? 'tick'
+        : color === 'red' ? 'alert'
+        : color === 'gray' && /停用|禁用/.test(String(label || '')) ? 'ban'
+        : 'clock';
+      return icon(name);
+    }
 
     // ===== 主题 =====
     function readTheme() { const m = document.cookie.match(/(?:^|; )bh_theme=(light|dark|system)/); return m ? m[1] : 'dark'; }
     function systemTheme() { return window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'; }
     // 浏览器地址栏 / 手机状态栏的颜色（theme-color）跟着页面主题走：页面选了浅色、系统是深色时，顶上不再是一条黑边。
-    const THEME_BG = { dark: '#0a0c11', light: '#f0f2f7' };
+    const THEME_BG = { dark: '#0a0c11', light: '#f5f7fc' };
     function applyThemeColor(pref) {
       document.querySelectorAll('meta[name=theme-color]').forEach(m => {
         const media = (m.getAttribute('media') || '').includes('light') ? 'light' : 'dark';
@@ -2065,7 +2073,7 @@
       const bal = m.wallet_balance != null && m.wallet_balance !== '' && m.wallet_balance !== '-' ? m.wallet_balance : '—';
       return `<div class="ck-row ${badge.color}" data-idx="${i}" style="--hue:${hueOf(siteHost(c.base_url))}">
         <span class="ck-id">${siteAvatarHtml(c.name, c.base_url, 'mini-avatar')}<span class="ck-text"><span class="card-name" title="${escapeHtml(c.name)}">${escapeHtml(c.name)}</span>${ckHostLink(c.base_url)}</span></span>
-        <span class="badge ${badge.color}">${escapeHtml(badge.label)}</span>
+        <span class="badge ${badge.color}">${statusIcon(badge.color, badge.label)}${escapeHtml(badge.label)}</span>
         <span class="ck-bal" title="钱包余额"><b>${escapeHtml(bal)}</b><small>余额</small></span>
         <span class="ck-note${msg && badge.color === 'red' ? ' is-err' : ''}" title="${escapeHtml(note)}">${noteHtml}</span>
         <span class="card-actions">
@@ -2098,7 +2106,7 @@
       return `<div class="card ${badge.color}" data-idx="${i}" style="--hue:${hueOf(siteHost(c.base_url))}">
         <div class="card-head">
           <span class="card-title">${siteAvatarHtml(c.name, c.base_url, 'mini-avatar')}<span class="card-name">${escapeHtml(c.name)}</span></span>
-          <span class="badge ${badge.color}">${escapeHtml(badge.label)}</span>
+          <span class="badge ${badge.color}">${statusIcon(badge.color, badge.label)}${escapeHtml(badge.label)}</span>
         </div>
         ${urlLink(c.base_url)}
         ${kvHtml}
@@ -3668,7 +3676,7 @@
           <label class="switch" title="${c.enabled ? '已启用：参与一键 / 定时签到' : '已停用：改为手动签到'}"><input type="checkbox" ${c.enabled ? 'checked' : ''} onchange="toggleCfg(${i}, this.checked)" aria-label="启用「${escapeHtml(c.name)}」"><span class="slider"></span></label>
           ${siteAvatarHtml(c.name, c.base_url, 'mini-avatar')}
           <div class="cfg-main">
-            <div class="cfg-name">${escapeHtml(c.name)}${c.enabled ? '' : ' <span class="badge gray">已停用</span>'}</div>
+            <div class="cfg-name">${escapeHtml(c.name)}${c.enabled ? '' : ` <span class="badge gray">${statusIcon('gray', '已停用')}已停用</span>`}</div>
             <div class="cfg-sub">${urlLink(c.base_url)} <span>· uid ${escapeHtml(c.user_id)} ·</span> <span class="cfg-token" id="tok-${i}">${escapeHtml(c.token_masked)}</span></div>
           </div>
           <div class="cfg-actions">
@@ -9639,7 +9647,7 @@
       const note = r.message && r.message !== r.status_label ? r.message : '';
       const quota = r.quota_awarded && r.quota_awarded !== '-' ? r.quota_awarded : '';
       return `<div class="hist-row">
-        <span class="pill ${escapeHtml(color)}">${escapeHtml(r.status_label || r.status || '')}</span>
+        <span class="pill ${escapeHtml(color)}">${statusIcon(color, r.status_label || r.status)}${escapeHtml(r.status_label || r.status || '')}</span>
         <span class="hist-row-name" title="${escapeHtml(r.name || '')}">${escapeHtml(r.name || '')}</span>
         ${note ? `<span class="hist-row-note" title="${escapeHtml(note)}">${escapeHtml(note)}</span>` : ''}
         ${quota ? `<span class="hist-row-quota">+${escapeHtml(quota)}</span>` : ''}
@@ -9652,9 +9660,9 @@
       const trigCls = (h.trigger === 'scheduled' || h.trigger === 'retry') ? 'scheduled' : '';
       const results = Array.isArray(h.results) ? h.results : [];
       let stats = '';
-      if (h.error) stats = `<span class="pill red">错误</span> ${escapeHtml(h.error)}`;
+      if (h.error) stats = `<span class="pill red">${statusIcon('red', '错误')}错误</span> ${escapeHtml(h.error)}`;
       // 为 0 的「跳过 / 失败」不再挂一颗彩色胶囊：红色的「失败 0」只会让人以为出了事。
-      else if (s) stats = `<span class="pill green">成功 ${s.signed}</span>${s.skipped ? `<span class="pill cyan">跳过 ${s.skipped}</span>` : ''}${s.failed ? `<span class="pill red">失败 ${s.failed}</span>` : ''} · 本次额度 ${s.quota_total}`;
+      else if (s) stats = `<span class="pill green">${statusIcon('green', '成功')}成功 ${s.signed}</span>${s.skipped ? `<span class="pill cyan">${statusIcon('cyan', '跳过')}跳过 ${s.skipped}</span>` : ''}${s.failed ? `<span class="pill red">${statusIcon('red', '失败')}失败 ${s.failed}</span>` : ''} · 本次额度 ${s.quota_total}`;
       const head = `<div class="hist-head">
           <span class="hist-time">${escapeHtml(h.time)}</span>
           <span class="hist-trigger ${trigCls}">${trig}</span>
@@ -9675,18 +9683,52 @@
       // 历史含各账号的签到结果，属管理数据；未解锁时不请求，直接提示。
       if (!canEdit()) {
         list.innerHTML = '';
-        empty.style.display = 'block';
-        empty.innerHTML = `${icon('lock', 'ic note-ic')}运行历史需要先在「系统设置」中解锁后查看。`;
+        showEmpty(empty, {
+          icon: 'lock',
+          title: '运行记录已锁定',
+          text: '运行历史包含各账户的签到结果，请先在「系统设置」中输入管理密码解锁后查看。',
+          actions: [{ label: '去解锁', onclick: "switchView('settings')" }],
+        });
         return;
       }
-      empty.textContent = HIST_EMPTY_TEXT;
+      const hadRecords = Boolean(list.innerHTML && list.innerHTML.trim());
       try {
         const resp = await fetch('/api/history', { headers: adminHeaders() });
-        const data = await resp.json();
-        if (!data.ok || !data.history.length) { list.innerHTML = ''; empty.style.display = 'block'; return; }
-        empty.style.display = 'none';
-        list.innerHTML = data.history.map(histItemHtml).join('');
-      } catch (e) { toast('加载历史失败：' + e.message, 'err'); }
+        const data = await resp.json().catch(() => null);
+        if (!resp.ok || !data || !data.ok) {
+          const msg = (data && data.error) || (resp.status ? `请求失败（HTTP ${resp.status}）` : '无法加载运行记录，请稍后重试。');
+          if (hadRecords) { hideEmpty(empty); toast('加载运行记录失败：' + msg, 'err'); return; }
+          showEmpty(empty, {
+            icon: 'offline',
+            title: '运行记录加载失败',
+            text: msg,
+            actions: [{ label: '重试', onclick: 'loadHistory()' }],
+          });
+          return;
+        }
+        const history = Array.isArray(data.history) ? data.history : [];
+        if (!history.length) {
+          list.innerHTML = '';
+          showEmpty(empty, {
+            icon: 'clock',
+            title: '还没有运行记录',
+            text: HIST_EMPTY_TEXT,
+            actions: [{ label: '前往签到概览', onclick: "switchView('checkin/overview')" }],
+          });
+          return;
+        }
+        hideEmpty(empty);
+        list.innerHTML = history.map(histItemHtml).join('');
+      } catch (e) {
+        const msg = (e && e.message) ? `网络异常：${e.message}` : '网络异常，请检查连接后重试。';
+        if (hadRecords) { hideEmpty(empty); toast('加载运行记录失败：' + msg, 'err'); return; }
+        showEmpty(empty, {
+          icon: 'offline',
+          title: '运行记录加载失败',
+          text: msg,
+          actions: [{ label: '重试', onclick: 'loadHistory()' }],
+        });
+      }
     }
     $('refreshHist').addEventListener('click', loadHistory);
 

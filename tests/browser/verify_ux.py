@@ -56,7 +56,7 @@ def checkin_tabs(b):
 def palette(b):
     reset()
     ctx, page = open_page(b, 1440, 900, cookies={"bh_theme": "light"})
-    check("浅色主题：浏览器顶栏颜色（theme-color）也是浅色", page.evaluate("() => [...document.querySelectorAll('meta[name=theme-color]')].map(m => m.content.slice(1))") == ["f0f2f7", "f0f2f7"])
+    check("浅色主题：浏览器顶栏颜色（theme-color）也是浅色", page.evaluate("() => [...document.querySelectorAll('meta[name=theme-color]')].map(m => m.content.slice(1))") == ["f5f7fc", "f5f7fc"])
     page.keyboard.press("Control+k"); page.wait_for_timeout(250)
     check("空查询不列命令（仍是置顶与最近添加）", page.locator(".omni-row .omni-kind", has_text="命令").count() == 0)
     HINTS = "() => [document.getElementById('omniEnterLabel').textContent, document.getElementById('omniShiftHint').hidden]"
@@ -275,12 +275,12 @@ def home_toolbar(b):
     ctx, page = open_page(b, 1440, 900, cookies={"bh_theme": "light", "bh_wallpaper": "off"})
     page.locator("#homeEditBtn").click(); page.wait_for_timeout(300)
     st = page.evaluate("() => { const b = document.getElementById('homeEditBtn'), cs = getComputedStyle(b); return [b.getAttribute('aria-pressed'), cs.backgroundColor, cs.color, getComputedStyle(b.closest('.home-toolbar')).opacity]; }")
-    check("编辑中：「编辑」按钮是墨色实心、工具条不再半透明（不像被禁用）", st[0] == "true" and st[1] != "rgba(0, 0, 0, 0)" and st[1] != st[2] and st[3] == "1", st)
+    check("编辑中：「编辑」按钮是靛蓝实心、工具条不再半透明（不像被禁用）", st[0] == "true" and st[1] != "rgba(0, 0, 0, 0)" and st[1] != st[2] and st[3] == "1", st)
     ctx.close()
     ctx, page = open_page(b, 1440, 900, cookies={"bh_theme": "light", "bh_wallpaper": "starcore"})
     page.locator("#homeEditBtn").click(); page.wait_for_timeout(1000)
     st = page.evaluate("() => { const cs = getComputedStyle(document.getElementById('homeEditBtn')); return [document.documentElement.classList.contains('wall-day'), cs.backgroundColor, cs.color]; }")
-    check("白昼壁纸上编辑中：「编辑」按钮也是实心（不是白字落在白底上）", st == [True, "rgb(21, 23, 30)", "rgb(251, 251, 253)"], st)
+    check("白昼壁纸上编辑中：「编辑」按钮也是实心（不是白字落在白底上）", st == [True, "rgb(67, 56, 202)", "rgb(255, 255, 255)"], st)
     ctx.close()
     ctx, page = open_page(b, 390, 844, mobile=True, cookies={"bh_theme": "light"})
     page.locator("#homeToolsToggle").click(); page.wait_for_timeout(300)

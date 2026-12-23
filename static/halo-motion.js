@@ -264,14 +264,15 @@
     core: ['rgba(2,3,10,.95)', 'rgba(3,4,14,.92)', 'rgba(3,4,14,0)'], coreStop: .85,
     ring: '#dff8ff', ringGlow: '#5ee7ff', wave: ['#9fe9ff', '#c4b0ff'], burst: '#e0fbff', arc: '#e6f9ff',
   };
-  // 白昼只用一个色系（离子蓝 → 靛紫）、线更细更淡，粒子拖成顺着轨道弯的细弧（curve = 每条弧分几段）：
+  // 白昼只用一个色系（Starcore Light v1 靛蓝）、线更细更淡，粒子拖成顺着轨道弯的细弧（curve = 每条弧分几段），不放电弧：
   // 亮底上短而直的彩色线段读起来是划痕，不是光。
   const CORE_DAY = {
-    blend: 'source-over', gain: .46, trail: 4.2, curve: 5, width: 1, disk: ['#2f5be0', '#4f7bf0', '#7c8cf5', '#a5a2f0'],
-    glow: ['rgba(79,123,240,.2)', 'rgba(124,140,245,.07)', 'rgba(124,140,245,0)'], beam: ['rgba(79,123,240,0)', 'rgba(79,123,240,.5)'],
-    ray: '#4f7bf0', rayAlpha: .1, lens: ['#4f7bf0', '#5b5fe8', '#9a7bf0'], lensGlow: '#a5b8fb',
-    core: ['rgba(255,255,255,1)', 'rgba(255,255,255,.98)', 'rgba(232,239,255,0)'], coreStop: .86,
-    ring: '#4f7bf0', ringGlow: '#a5b8fb', wave: ['#7c9cf7', '#a5a2f0'], burst: '#4f7bf0', arc: '#5b5fe8',
+    blend: 'source-over', gain: .46, trail: 4.2, curve: 5, width: 1, noArc: true,
+    disk: ['#4338ca', '#6366f1', '#818cf8', '#a5b4fc'],
+    glow: ['rgba(99,102,241,.18)', 'rgba(129,140,248,.07)', 'rgba(129,140,248,0)'], beam: ['rgba(99,102,241,0)', 'rgba(99,102,241,.46)'],
+    ray: '#6366f1', rayAlpha: .09, lens: ['#4338ca', '#6366f1', '#818cf8'], lensGlow: '#a5b4fc',
+    core: ['rgba(255,255,255,1)', 'rgba(255,255,255,.98)', 'rgba(245,247,252,0)'], coreStop: .86,
+    ring: '#4338ca', ringGlow: '#a5b4fc', wave: ['#6366f1', '#818cf8'], burst: '#4338ca', arc: '#6366f1',
   };
   const flow = Array.from({ length: 220 }, () => {
     const e = 1.22 + Math.random() ** 1.4 * 2.3;
@@ -362,7 +363,7 @@
       sctx.shadowColor = pal.ringGlow; sctx.shadowBlur = 20;
       sctx.beginPath(); sctx.arc(0, 0, r * (1 + (1 - energy) * 2.4), 0, 6.2832); sctx.stroke(); sctx.shadowBlur = 0;
     }
-    if (!still) {
+    if (!still && !pal.noArc) {
       if (now > nextArc) {
         // 从暗核边缘沿径向打到盘上：起点取终点方向上的光子环，整条电弧都在暗核外面，不会划过时钟数字。
         const a = Math.random() * 6.2832, e = 1.6 + Math.random() * 1.2, pts = [];
@@ -395,10 +396,12 @@
       if (s.z <= .04) { Object.assign(s, spawn(true)); continue; }
       const x = cx + s.x / s.z * scale, y = cy + s.y / s.z * scale;
       if (x < -20 || x > sw + 20 || y < -20 || y > sh + 20) { Object.assign(s, spawn(true)); continue; }
+      const fade = light ? Math.max(0, 1 - y / (sh * .6)) : 1;
+      if (light && fade <= 0) continue;
       const near = 1 - s.z, tw = warping ? 1 : .7 + .3 * Math.sin(now / 620 + s.ph);
       const alpha = Math.min(1, (.15 + near * .95) * tw), size = .35 + near * near * (phone() ? 1.6 : 2.1);
-      sctx.globalAlpha = light ? alpha * .2 : alpha;
-      const color = light ? '#5470c6' : s.tint;
+      sctx.globalAlpha = light ? alpha * .2 * fade : alpha;
+      const color = light ? '#6366f1' : s.tint;
       if (energy > .04) {
         sctx.strokeStyle = color; sctx.lineWidth = size; sctx.beginPath();
         const tail = s.z + .18 * energy;
@@ -426,7 +429,7 @@
         else {
           const x = meteor.x - p * 260, y = meteor.y + p * 120;
           const trail = sctx.createLinearGradient(x + 110, y - 50, x, y);
-          trail.addColorStop(0, 'rgba(94,231,255,0)'); trail.addColorStop(1, light ? '#536b97' : '#b9f4ff');
+          trail.addColorStop(0, light ? 'rgba(99,102,241,0)' : 'rgba(94,231,255,0)'); trail.addColorStop(1, light ? '#6366f1' : '#b9f4ff');
           sctx.globalAlpha = Math.sin(p * Math.PI) * .7; sctx.strokeStyle = trail; sctx.lineWidth = 1.2;
           sctx.beginPath(); sctx.moveTo(x + 110, y - 50); sctx.lineTo(x, y); sctx.stroke(); sctx.globalAlpha = 1;
         }

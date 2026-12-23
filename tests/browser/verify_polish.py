@@ -77,7 +77,7 @@ def contrast_and_overlays(b):
     ctx, page = open_page(b, 1440, 900, cookies={"bh_theme": "light", "bh_wallpaper": "off"})
     page.locator("#homeToolsToggle").click() if page.locator("#homeToolsToggle").is_visible() else None
     page.locator("#homeAddLink").click(); page.wait_for_selector("#linkModal.show")
-    check("浅色、无壁纸：弹窗保持白底深字（不受影响）", rgb(page, "#linkModal .modal", "backgroundColor") == "rgb(254, 254, 254)" and rgb(page, "#linkModal .modal", "color") == "rgb(21, 23, 30)")
+    check("浅色、无壁纸：弹窗保持白底深字（不受影响）", rgb(page, "#linkModal .modal", "backgroundColor") == "rgb(255, 255, 255)" and rgb(page, "#linkModal .modal", "color") == "rgb(24, 35, 58)")
     shot(page, "P4-light-nowall-modal")
     ctx.close()
     # 图标栏宽度令牌没有被浮层那组声明盖掉

@@ -10,14 +10,15 @@
   <title>{% if state == "ok" %}正在打开{{ label }}…{% else %}{{ label }}{% endif %}</title>
   <style>
     :root { color-scheme: {{ theme or "light dark" }}; }
-    body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 14px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color: #444; background: transparent; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 14px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color: #18233A; background: transparent; }
     main { max-width: 30rem; padding: 24px; text-align: center; }
     h1 { margin: 0 0 8px; font-size: 16px; }
     p { margin: 0 0 8px; }
     a, button { color: inherit; }
-    button { font: inherit; padding: 6px 14px; border-radius: 8px; border: 1px solid #8884; background: transparent; cursor: pointer; }
-    .muted { color: #888; font-size: 12px; }
-    {% if theme == "dark" %}body { color: #ccc; }{% elif not theme %}@media (prefers-color-scheme: dark) { body { color: #ccc; } }{% endif %}
+    a:focus-visible, button:focus-visible { outline: 2px solid #4338CA; outline-offset: 2px; border-radius: 6px; }
+    button { font: inherit; padding: 6px 14px; border-radius: 10px; border: 1px solid #DCE4F0; background: transparent; cursor: pointer; }
+    .muted { color: #52627A; font-size: 12px; }
+    {% if theme == "dark" %}body { color: #ccc; } .muted { color: #888; } button { border-color: #8884; } a:focus-visible, button:focus-visible { outline-color: #7da6ff; }{% elif not theme %}@media (prefers-color-scheme: dark) { body { color: #ccc; } .muted { color: #888; } button { border-color: #8884; } a:focus-visible, button:focus-visible { outline-color: #7da6ff; } }{% endif %}
   </style>
 </head>
 <body>
