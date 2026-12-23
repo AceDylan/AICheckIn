@@ -1210,6 +1210,9 @@ details.hist-item[open] .hist-toggle { color: var(--accent); background: var(--a
    ========================================================================== */
 /* .home-top 是个尺寸容器：工具条摆在哪，看的是主区实际有多宽（侧栏收没收都会变），不是视口。 */
 .home-top { position: relative; container-type: inline-size; }
+/* 窗口高过 900px 时把时钟 + 搜索 + 图标整体往下放：多出来的高度分一半给上方，收藏不多时内容落在视觉中心，下面不再空一大片。
+   只看窗口高度、不看内容多少，折叠组件或数据晚到都不会让首屏跳动；工具条绝对定位在顶端，不跟着动。 */
+@media (width > 760px) and (height > 900px) { .home-top { padding-top: clamp(0px, (var(--app-min) - 900px) * .5, 300px); } }
 .home-hero { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: clamp(10px, 4vh, 44px) 0 4px; text-align: center; user-select: none; -webkit-user-select: none; }
 /* 大号细体时钟（锁屏式）：字越大越该轻，等宽数字走秒时不跳。 */
 .hero-clock { font-family: var(--font-display); font-size: clamp(52px, 6.4vw, 80px); font-weight: 260; line-height: 1; letter-spacing: -.04em; font-variant-numeric: proportional-nums; }  /* Mona Sans 的等宽数字是斜杠 0；时钟只到分钟，比例数字不会跳 */
@@ -3938,6 +3941,13 @@ html[data-theme="light"]:not(.wall-on) .tile-link:focus-visible {
     margin-top: var(--sc-space-8);
   }
   html.hub-scifi[data-theme="light"]:not(.wall-on) .hero-meta { font-size: 13.5px; }
+}
+/* 高窗口里时钟跟着放大（1000px 起，封顶 80px，同深色）。圆环按时钟大小一起长，下方也按同样的量让开，不压到搜索框。 */
+@media (width > 760px) and (height > 1000px) {
+  html[data-theme="light"]:not(.wall-on) .home-hero {
+    --clock-size: clamp(56px, 5.6vh, 80px);
+    padding-bottom: calc(var(--sc-space-1) + (var(--clock-size) - 56px) * 1.2);
+  }
 }
 html.hub-scifi[data-theme="light"]:not(.wall-on) .hero-meta {
   font-family: var(--font);

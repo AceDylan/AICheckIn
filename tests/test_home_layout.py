@@ -54,6 +54,10 @@ class HomeLayoutGuardsTest(unittest.TestCase):
         self.assertIn(".home-tools-toggle { display: none; }", docked)
         self.assertRegex(docked, r"\.home-toolbar, \.home-top\.tools-open \.home-toolbar \{ position: absolute; top: 0; right: 0; display: flex;")
 
+    def test_tall_windows_push_the_clock_down_without_moving_the_toolbar(self):
+        """高窗口把多出来的高度分一半给上方；手机和 900px 以内的窗口不变。用固定的小视口，地址栏伸缩时不跳。"""
+        self.assertIn("@media (width > 760px) and (height > 900px) { .home-top { padding-top: clamp(0px, (var(--app-min) - 900px) * .5, 300px); } }", self.css)
+
     # ---- 列网格 ----
 
     def test_icon_view_is_one_column_grid_shared_by_every_group(self):
