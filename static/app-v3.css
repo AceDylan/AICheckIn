@@ -3866,8 +3866,12 @@ html[data-theme="light"]:not(.wall-on) .drop-zone {
   border-color: var(--sc-border);
   background: var(--sc-surface);
 }
-html[data-theme="light"]:not(.wall-on) .input:hover:not(:focus),
-html[data-theme="light"]:not(.wall-on) .drop-zone:hover { border-color: var(--border-strong); }
+html[data-theme="light"]:not(.wall-on) .input:hover:not(:focus) { border-color: var(--border-strong); }
+html[data-theme="light"]:not(.wall-on) .drop-zone:hover,
+html[data-theme="light"]:not(.wall-on) .drop-zone.is-over {
+  border-color: var(--sc-accent);
+  background: var(--surface-hover);
+}
 html[data-theme="light"]:not(.wall-on) .segmented {
   border-radius: var(--sc-radius-control);
   border-color: var(--sc-border);
@@ -3978,6 +3982,9 @@ html[data-theme="light"]:not(.wall-on) .home-search.is-open .home-search-bar {
   border-color: var(--sc-accent);
   border-bottom-color: var(--sc-border);
 }
+html[data-theme="light"]:not(.wall-on) .home-search.is-open .home-search-bar:focus-within {
+  outline-offset: -2px;
+}
 html[data-theme="light"]:not(.wall-on) .home-engine-btn {
   background: var(--surface-2);
   border-color: var(--sc-border);
@@ -4062,6 +4069,27 @@ html[data-theme="light"]:not(.wall-on) .home-widget:hover .widget-link {
 }
 html[data-theme="light"]:not(.wall-on) .home-widget.is-warning .widget-link { border-color: rgba(154, 82, 0, .35); }
 html[data-theme="light"]:not(.wall-on) .home-widget.is-error .widget-link { border-color: rgba(185, 28, 46, .35); }
+html[data-theme="light"]:not(.wall-on) .bookmark-card:is(.alert-error, .alert-expired) {
+  border-color: rgba(185, 28, 46, .35);
+  box-shadow: inset 0 2px 0 var(--danger), 0 1px 2px rgba(24, 35, 58, .04), 0 8px 22px -14px rgba(24, 35, 58, .12);
+}
+html[data-theme="light"]:not(.wall-on) .bookmark-card:is(.alert-error, .alert-expired):hover {
+  border-color: rgba(185, 28, 46, .52);
+  box-shadow: inset 0 2px 0 var(--danger), 0 2px 6px rgba(24, 35, 58, .05), 0 14px 28px -14px rgba(24, 35, 58, .16);
+}
+html[data-theme="light"]:not(.wall-on) .bookmark-card:is(.alert-low, .alert-soon) {
+  border-color: rgba(154, 82, 0, .35);
+  box-shadow: inset 0 2px 0 var(--warning), 0 1px 2px rgba(24, 35, 58, .04), 0 8px 22px -14px rgba(24, 35, 58, .12);
+}
+html[data-theme="light"]:not(.wall-on) .bookmark-card:is(.alert-low, .alert-soon):hover {
+  border-color: rgba(154, 82, 0, .52);
+  box-shadow: inset 0 2px 0 var(--warning), 0 2px 6px rgba(24, 35, 58, .05), 0 14px 28px -14px rgba(24, 35, 58, .16);
+}
+html[data-theme="light"]:not(.wall-on) .bookmark-card.is-dragging,
+html[data-theme="light"]:not(.wall-on) .bookmark-card.is-dragging:hover {
+  border-color: var(--sc-accent);
+  box-shadow: 0 0 0 1px var(--sc-accent);
+}
 html[data-theme="light"]:not(.wall-on) .modal {
   background: var(--sc-surface);
   border-color: var(--sc-border);
@@ -4194,7 +4222,7 @@ html.hub-scifi[data-theme="light"]:not(.wall-on) .alert-chip .ic,
 html.hub-scifi[data-theme="light"]:not(.wall-on) .hub-floor::before {
   animation: none;
 }
-html.hub-scifi[data-theme="light"]:not(.wall-on) .hub-floor { display: none; }
+html.hub-scifi[data-theme="light"]:not(.wall-on) .hub-floor { display: none !important; }
 @media (prefers-reduced-motion: reduce), (max-width: 767px), (hover: none) and (pointer: coarse) {
   html[data-theme="light"]:not(.wall-on) .hub-reactor,
   html[data-theme="light"]:not(.wall-on) .hub-reactor__ticks,
