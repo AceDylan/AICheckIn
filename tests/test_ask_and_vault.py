@@ -536,7 +536,7 @@ class VaultCallTest(HubCase):
 
 
 # ---------------------------------------------------------------------------
-# 三个接口
+# 两个接口
 # ---------------------------------------------------------------------------
 
 class VaultEndpointsTest(HubCase):
@@ -549,16 +549,14 @@ class VaultEndpointsTest(HubCase):
                 try:
                     self.assertEqual(self.client.post("/api/vault/capture", json={"text": "x"}).status_code, 404)
                     self.assertEqual(self.client.get("/api/vault/search?q=x").status_code, 404)
-                    self.assertEqual(self.client.post("/api/vault/todos/sync").status_code, 404)
                     self.assertIsNone(self.client.get("/api/configs").get_json()["vault"])
                 finally:
                     setattr(app_module, missing, saved)
 
-    def test_all_three_endpoints_are_admin_only(self):
+    def test_both_endpoints_are_admin_only(self):
         calls = self.fake_vault()
         for method, path, body in (("post", "/api/vault/capture", {"text": "秘密"}),
-                                   ("get", "/api/vault/search?q=秘密", None),
-                                   ("post", "/api/vault/todos/sync", None)):
+                                   ("get", "/api/vault/search?q=秘密", None)):
             resp = getattr(self.client, method)(path, json=body)
             self.assertEqual(resp.status_code, 403, path)
             self.assertNotIn("秘密", resp.get_data(as_text=True))
@@ -685,6 +683,11 @@ class VaultEndpointsTest(HubCase):
 
     # -- 待办镜像 --------------------------------------------------------
 
+    def sync_mirror(self):
+        """后台写手写的那一次，直接在这里等它的结果。"""
+        self.assertEqual(app_module.vault_overwrite(
+            app_module.vault_todo_note(), app_module.vault_todo_markdown(app_module.read_todos())), (200, ""))
+
     def test_the_todo_mirror_overwrites_one_note_in_the_inbox(self):
         calls = self.fake_vault()
         self.unlock()
@@ -694,11 +697,8 @@ class VaultEndpointsTest(HubCase):
         self.client.put("/api/todos/" + done, json={"done": True})
         calls.clear()
 
-        resp = self.client.post("/api/vault/todos/sync")
-        self.assertEqual(resp.status_code, 200)
-        data = resp.get_json()
-        self.assertEqual(data["path"], INBOX + "/待办.md")
-        self.assertEqual(data["count"], 2)
+        self.sync_mirror()
+        self.assertTrue(unquote(calls[-1]["path"]).endswith("/" + INBOX + "/待办.md"), calls[-1]["path"])
         self.assertEqual([c["method"] for c in calls], ["GET", "GET", "PUT"])
         self.assertNotIn("expectedVersion", calls[-1]["payload"])
         content = calls[-1]["payload"]["content"]
@@ -709,7 +709,7 @@ class VaultEndpointsTest(HubCase):
     def test_the_mirror_of_an_empty_list_is_still_a_valid_note(self):
         calls = self.fake_vault()
         self.unlock()
-        self.client.post("/api/vault/todos/sync")
+        self.sync_mirror()
         content = calls[-1]["payload"]["content"]
         self.assertIn("## 未完成（0）", content)
         self.assertIn("## 已完成（0）", content)
@@ -762,7 +762,7 @@ class PageShapeTest(unittest.TestCase):
             self.assertIn(token, self.html, token)
 
     def test_every_entry_point_is_wired(self):
-        for token in ('data-todo-act="ask"', 'askAboutLink(', 'id="todoVaultSync"',
+        for token in ('data-todo-act="ask"', 'askAboutLink(',
                       "type: 'ai'", "type: 'notes'"):
             self.assertIn(token, self.html, token)
 
@@ -784,7 +784,6 @@ class PageShapeTest(unittest.TestCase):
             self.assertNotIn("runNoteSearch", line[:line.index("\n")])
 
     def test_the_vault_entry_points_are_hidden_until_the_deployment_has_one(self):
-        self.assertIn("$('todoVaultSync').hidden = !vaultAvailable();", self.html)
         self.assertIn("$('askVault').hidden = destination === 'chat' || !vaultAvailable();", self.html)
 
     def test_the_prompt_goes_out_as_json_not_in_the_address(self):

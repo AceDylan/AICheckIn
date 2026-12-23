@@ -248,7 +248,6 @@
                     <div class="deck-head todo-head">
                       <h2 class="deck-title todo-title" id="todoTitle"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.5 12.2 2.4 2.4 4.8-5"/></svg>待办</h2>
                       <span class="deck-meta todo-count" id="todoCount" aria-live="polite"></span>
-                      <button type="button" class="deck-icon-btn" id="todoVaultSync" hidden title="把整份待办镜像进笔记的收件箱（单向：这里是真相源）" aria-label="同步待办到笔记"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v9l-6 6H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="m9 11 2 2 4-4"/></svg></button>
                       <button type="button" class="deck-icon-btn" data-deck-menu="todo" aria-haspopup="menu" aria-expanded="false" title="移动或移除这个组件" aria-label="待办：移动或移除"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
                       <button type="button" class="deck-icon-btn deck-fold todo-icon-btn" id="todoCollapse" data-deck-fold="todo" aria-expanded="true" aria-controls="todoBody" title="收起待办"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
                     </div>
@@ -2465,7 +2464,6 @@
       // 只在真有地方可送时才留入口：没接 AI 聊天 / 笔记服务（或已锁定）就整个收起来。
       // 每一条待办上的「让 AI 拆解」同理（见 todoItemHtml）——那颗按钮会占掉一行 34px，
       // 手机上足以把文字挤成两行、连带改变拖拽排序的落点，不能白占。
-      $('todoVaultSync').hidden = !vaultAvailable();
       if (linkEdit.share && $('linkModal').classList.contains('show')) {
         if (!entryAuthorized()) $('linkModal').classList.remove('show');
         showShareActions(entryAuthorized());
@@ -3618,25 +3616,6 @@
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submitAsk(); }
     });
     $('askForm').addEventListener('submit', (e) => { e.preventDefault(); submitAsk(); });
-
-    // ===== 待办 → 笔记的单向镜像 =====
-    // 只条件写入未被手改的待办镜像。冲突、旧服务或同名普通笔记：保留原文，显示服务端给出的原因。
-    const VAULT = { syncing: false };
-    async function syncTodosToVault() {
-      if (!vaultAvailable() || VAULT.syncing) return;
-      VAULT.syncing = true;
-      $('todoVaultSync').disabled = true;
-      let data;
-      try {
-        const resp = await fetch('/api/vault/todos/sync', { method: 'POST', headers: adminHeaders() });
-        data = await resp.json();
-      } catch (_) { data = { ok: false, error: '连不上服务器' }; }
-      VAULT.syncing = false;
-      $('todoVaultSync').disabled = false;
-      if (data && data.ok) toast(`已把 ${data.count} 条待办镜像到「${data.path}」`);
-      else toast((data && data.error) || '同步失败', 'err');
-    }
-    $('todoVaultSync').addEventListener('click', syncTodosToVault);
 
     // ===== 首页搜索：在笔记里搜 =====
     // 跨机一次调用约半秒，而后端只有几个工作线程：所以这里是「选中那一行、回车才搜」，

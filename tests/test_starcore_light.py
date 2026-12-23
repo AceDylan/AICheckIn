@@ -299,7 +299,6 @@ class FlaskContractTest(StoreIsolationMixin, unittest.TestCase):
                 /api/todos/clear_done
                 /api/todos/reorder
                 /api/vault/capture
-                /api/vault/todos/sync
             """,
             "PUT": """
                 /api/bookmarks/<int:idx>

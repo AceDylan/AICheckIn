@@ -210,11 +210,11 @@
 
 本站可以把「速记」和一篇待办镜像写进自己的 Obsidian Vault，并替已解锁的管理员搜笔记。
 走的是 WebObsidian 自带的 Agent API（`/api/v1`，API key + scope + 每 key 限流），与上面的「笔记」标签页
-互不依赖：这三个接口是服务端之间的窄通道，标签页是整页嵌进来给人用的。
+互不依赖：这两个接口是服务端之间的窄通道，标签页是整页嵌进来给人用的。
 
-- **只有三个接口，都要管理权限**：`POST /api/vault/capture`（速记进收件箱）、
-  `GET /api/vault/search`（搜笔记，只读）、`POST /api/vault/todos/sync`（待办整篇镜像）。
-  没配 `HUB_VAULT_URL` / `HUB_VAULT_API_KEY` 时三个都 404，页面上也没有入口。
+- **只有两个接口，都要管理权限**：`POST /api/vault/capture`（速记进收件箱）、
+  `GET /api/vault/search`（搜笔记，只读）。
+  没配 `HUB_VAULT_URL` / `HUB_VAULT_API_KEY` 时两个都 404，页面上也没有入口。
 - **写入路径永远由后端自己拼**：速记进 `<收件箱>/<今天>.md`，待办镜像进 `<收件箱>/待办.md`。
   请求体里没有、也不会有「路径」这个参数；`vault_writable_path()` 是最后一道闸，
   只放行收件箱前缀下、不含 `..`、不含反斜杠与控制字符、不含点开头目录（`.git` / `.trash`）的相对路径。
@@ -348,7 +348,7 @@
 | `HUB_VAULT_API_KEY` | 空 | 笔记服务的 API key。只进请求头，**绝不入库、不下发前端、不进地址**。速记要 `write`，待办镜像要 `read + write`，搜要 `search` |
 | `HUB_VAULT_INBOX` | `收件箱` | 收件箱文件夹名。本站**只**往这个文件夹底下写；不合法的值会被忽略（= 功能关着） |
 | `HUB_VAULT_TIMEOUT` | `5` | 调用笔记服务的超时秒数，夹在 1..15 之间 |
-| `HUB_VAULT_TODO_MIRROR` | `0` | 设 `1` 时待办每次变动都在后台重写一遍镜像；默认只在点「同步到笔记」时写 |
+| `HUB_VAULT_TODO_MIRROR` | `0` | 设 `1` 时待办每次变动都在后台重写一遍镜像（key 要有 `read` + `write`）；默认不写 |
 | `HUB_VAULT_EMBED_SECRET` | 空 | 「笔记」标签页：与 WebObsidian（`WEBOBSIDIAN_HUB_EMBED_SECRET`）共享的密钥，≥ 32 字符，替已解锁的管理员登录笔记。部署时现场生成，**绝不入库**。空 = 没有这个标签页 |
 | `HUB_MONITOR_URL` | 空 | 「监控」标签页：CF-Server-Monitor 的完整源。空 = 没有这个标签页，`/monitor/open` 回 404 |
 | `HUB_MONITOR_EMBED_SECRET` | 空 | 「监控」标签页：与 Worker 共享的免登录密钥，少于 32 个字符视为没配。不要与另外两把共用 |

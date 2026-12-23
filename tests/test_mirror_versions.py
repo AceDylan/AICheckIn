@@ -1,4 +1,5 @@
-"""Hub's real manual sync + local synthetic versioned note API; never contact a provider."""
+"""Hub's real todo mirror writer + local synthetic versioned note API; never contact a provider."""
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import app as hub
@@ -40,7 +41,8 @@ class MirrorVersionsTest(HubCase):
 
     def sync(self):
         self.trace.clear()
-        return self.client.post("/api/vault/todos/sync")
+        status, _error = hub.vault_overwrite(hub.vault_todo_note(), hub.vault_todo_markdown(hub.read_todos()))
+        return SimpleNamespace(status_code=status)
 
     def test_create_once_then_update_with_the_read_version(self):
         self.assertEqual(self.sync().status_code, 200)

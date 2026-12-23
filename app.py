@@ -2329,7 +2329,7 @@ def start_chat_handshake():
 #   HUB_VAULT_INBOX     收件箱文件夹，默认「收件箱」。本站**只**往这个文件夹底下写。
 #   HUB_VAULT_TIMEOUT   出站超时秒数，默认 5。跨机一次冷调用约 0.6 秒，gunicorn 只有 8 个线程，
 #                       所以宁可超时也不能挂住一个工作线程。
-#   HUB_VAULT_TODO_MIRROR  置 1 时，待办每次变动都在后台重写一遍镜像（默认只在点按钮时同步）。
+#   HUB_VAULT_TODO_MIRROR  置 1 时，待办每次变动都在后台重写一遍镜像（默认不写；key 要有 read + write）。
 #
 # 为什么写入只许一个文件夹：给本站一把 write key 就等于「攻破本站的管理密码 = 能写整个 Vault」。
 # 路径由后端自己拼（日期 / 固定文件名），前端连参数都递不进来；vault_writable_path() 是最后一道闸。
@@ -2898,7 +2898,7 @@ def log_vault_state():
     sys.stderr.write("[gyqd-web] 笔记：{0}，只写 {1}/，超时 {2}s，"
                      "待办镜像 {3}\n"
                      .format(VAULT_URL, VAULT_INBOX, VAULT_TIMEOUT,
-                             "自动" if VAULT_TODO_MIRROR else "手动"))
+                             "自动" if VAULT_TODO_MIRROR else "关"))
 
 
 # =========================
@@ -8285,25 +8285,6 @@ def api_vault_search():
             "url": vault_note_url(path),
         })
     return jsonify({"ok": True, "hits": hits})
-
-
-@app.post("/api/vault/todos/sync")
-def api_vault_todos_sync():
-    """把待办整篇镜像进「收件箱/待办.md」。单向：Hub 是真相源，笔记那边的改动不会回来。"""
-    guard = _guard_vault()
-    if guard:
-        return guard
-    try:
-        items = read_todos()
-    except RuntimeError as exc:
-        return jsonify({"ok": False, "error": str(exc)}), 500
-    path = vault_todo_note()
-    if not path:
-        return jsonify({"ok": False, "error": "收件箱配置不合法"}), 500
-    status, err = vault_overwrite(path, vault_todo_markdown(items))
-    if status != 200:
-        return jsonify({"ok": False, "error": err}), status
-    return jsonify({"ok": True, "path": path, "url": vault_note_url(path), "count": len(items)})
 
 
 # =========================

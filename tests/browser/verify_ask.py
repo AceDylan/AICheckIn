@@ -190,10 +190,8 @@ def locked_visitor(b, halo, vault):
     state = page.evaluate("() => ({ chat: STATE.chat, vault: STATE.vault, ask: askAvailable() })")
     check("未解锁：连有没有 AI 聊天 / 笔记服务都不知道",
           state == {"chat": None, "vault": None, "ask": False}, state)
-    hidden = page.evaluate("() => document.getElementById('todoVaultSync').hidden")
-    check("未解锁：待办的「同步到笔记」收起来了", hidden is True, hidden)
     check("未解锁：页面文本里没有笔记服务的地址", vault not in page.content() and halo not in page.content())
-    for path in ("/api/vault/capture", "/api/vault/todos/sync"):
+    for path in ("/api/vault/capture",):
         status = ctx.request.post(BASE + path, data=json.dumps({"text": "x"}),
                                   headers={"Content-Type": "application/json"}).status
         check("未解锁：%s 403" % path, status == 403, status)
@@ -324,18 +322,6 @@ def capture_and_mirror(b, halo, vault):
     toast = page.evaluate("() => [...document.querySelectorAll('#toasts .toast')].map(t => t.textContent).join('|')")
     check("页面回报写到了哪一篇", INBOX in toast, toast[:120])
 
-    # --- 待办镜像 ---
-    open_todo_deck(page)
-    VAULT_CALLS.clear()
-    check("配了笔记之后「同步到笔记」露出来", not page.evaluate("() => document.getElementById('todoVaultSync').hidden"))
-    page.click("#todoVaultSync")
-    page.wait_for_timeout(1200)
-    puts = [c for c in VAULT_CALLS if c["method"] == "PUT"]
-    check("镜像发的是 PUT（整篇覆盖）", len(puts) == 1, [c["method"] for c in VAULT_CALLS])
-    if puts:
-        check("写的是收件箱里那一篇待办", unquote(puts[0]["path"]) == "/api/v1/notes/%s/待办.md" % INBOX, unquote(puts[0]["path"]))
-        content = json.loads(puts[0]["body"])["content"]
-        check("内容是一份清单，并写明它不是真相源", "- [ ] " in content and "单向写入" in content, content[:120])
     page.close()
     ctx.close()
 
@@ -388,7 +374,6 @@ def chat_without_notes(b, halo, vault):
     ctx = new_context(b, 1280, 900, unlocked=True, base=base)
     page = ready(ctx.new_page(), base)
     check("没配笔记：STATE 里没有它", page.evaluate("() => STATE.vault") is None)
-    check("没配笔记：「同步到笔记」仍然收着", page.evaluate("() => document.getElementById('todoVaultSync').hidden"))
     check("没配笔记：「问 AI」照常在（聊天还在）", page.evaluate("() => askAvailable()") is True)
     type_search(page, "季度计划")
     rows = search_rows(page)
