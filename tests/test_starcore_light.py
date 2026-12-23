@@ -1,0 +1,363 @@
+"""Starcore Light v1 的设计令牌、脚本行为和 Flask 兼容性快照。"""
+import hashlib
+import re
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from tests._support import StoreIsolationMixin, app_module
+from tests.test_script_boot import NODE
+from tests.test_ui_polish import contrast
+from tests.test_ux_0926 import run_page
+
+ROOT = Path(__file__).resolve().parents[1]
+HTML = (ROOT / "templates/index.html").read_text(encoding="utf-8")
+CSS = (ROOT / "static/app-v3.css").read_text(encoding="utf-8")
+MOTION = (ROOT / "static/halo-motion.js").read_text(encoding="utf-8")
+
+
+def strip_comments(css):
+    return re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+
+
+def selector_list(group):
+    # :is(...) 等函数里的逗号不分隔顶层选择器。
+    start = depth = 0
+    for i, char in enumerate(group):
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+        elif char == "," and not depth:
+            yield group[start:i].strip()
+            start = i + 1
+    yield group[start:].strip()
+
+
+class StarcoreStyleTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        block = re.search(r'html\[data-theme="light"\]\s*\{([^}]*)\}', strip_comments(CSS))[1]
+        cls.tokens = {k: v.strip().lower() for k, v in re.findall(r"--([\w-]+)\s*:\s*([^;]+)", block)}
+
+    def test_s1_light_tokens(self):
+        expected = {
+            "bg": "#f5f7fc", "surface": "#ffffff", "text": "#18233a", "muted": "#52627a",
+            "border": "#dce4f0", "accent": "#4338ca", "focus": "#4338ca",
+            "radius-card": "16px", "radius-control": "10px",
+        }
+        expected.update({f"space-{n}": f"{4*n}px" for n in (1, 2, 3, 4, 6, 8)})
+        self.assertEqual({k: self.tokens.get("sc-" + k) for k in expected}, expected)
+
+    def test_s2_legacy_tokens(self):
+        mapping = {"bg": "bg", "surface": "surface", "text": "text", "text-3": "muted",
+                   "border": "border", "primary": "accent", "accent": "accent"}
+        legacy = {name: self.tokens.get(name, "") for name in mapping}
+        for name, value in legacy.items():
+            self.assertRegex(value, r"^#[a-f0-9]{6}$", name)
+        self.assertEqual(legacy, {k: self.tokens.get("sc-" + v) for k, v in mapping.items()})
+        self.assertEqual(self.tokens.get("primary-ink"), "#ffffff")
+
+    def test_s3_contrast(self):
+        for name in ("sc-text", "sc-muted", "sc-bg", "sc-surface", "sc-accent", "sc-focus"):
+            self.assertRegex(self.tokens.get(name, ""), r"^#[a-f0-9]{6}$", name)
+        for fg in ("sc-text", "sc-muted"):
+            for bg in ("sc-bg", "sc-surface"):
+                self.assertGreaterEqual(contrast(self.tokens[fg], self.tokens[bg]), 4.5, (fg, bg))
+        self.assertGreaterEqual(contrast("#ffffff", self.tokens["sc-accent"]), 4.5)
+        self.assertGreaterEqual(contrast(self.tokens["sc-focus"], self.tokens["sc-surface"]), 3)
+
+    def test_s4_retire_old_blue_and_arcs(self):
+        old = r"#(?:2f5be0|305ae1)\b|\b47\s+91\s+224\b|\b53\s*,\s*96\s*,\s*231\b"
+        self.assertEqual(re.findall(old, strip_comments(CSS), re.I), [])
+        day = re.search(r"const CORE_DAY\s*=\s*\{([^}]*)\}", MOTION)[1]
+        self.assertNotIn("#2f5be0", day.lower())
+        self.assertRegex(day, r"\bnoArc\s*:\s*true\b")
+
+    def test_s5_dark_palettes_unchanged(self):
+        # a63f951 的三个完整块，摘要同时守住未列出的声明。
+        for source, start, declarations, digest in (
+            (CSS, ":root, html.wall-on .modal-mask", ("--surface: #15171d", "--accent: #7da6ff"),
+             "2119472a306639682ba38360a59ed9ace1b1905b50c304b54ffffb3d4562251c"),
+            (CSS, "html.wall-on .app-shell {", ("--surface: rgba(13, 15, 20, .62)", "--accent: #a2c2ff"),
+             "ff105a55e4fb1c3e5a9821c99b216ade1bd5657a5b97d50a27204593669a1c1b"),
+            (MOTION, "const CORE_NIGHT = {", ("blend: 'lighter'", "arc: '#e6f9ff'"),
+             "2c842c416820dcb9af537f5a6604f7587e8f65dd7c7257fbed55a706b0256ff4"),
+        ):
+            with self.subTest(start=start):
+                pos = source.index(start)
+                block = source[pos:source.index("}", pos) + 1]
+                for decl in declarations:
+                    self.assertIn(decl, block)
+                self.assertEqual(hashlib.sha256(block.encode()).hexdigest(), digest)
+
+    def starcore_section(self):
+        marker = re.search(r"/\*[^*]*Starcore Light v1（[^*]*\*/", CSS)
+        self.assertIsNotNone(marker, "缺少 Starcore Light v1（外壳 v108）段")
+        return strip_comments(CSS[marker.end():])
+
+    def test_s6_every_selector_using_tokens_excludes_dark_wallpaper(self):
+        consumers = []
+        for group, body in re.findall(r"([^{}]+)\{([^{}]*)\}", self.starcore_section()):
+            if re.search(r"var\(\s*--sc-", body):
+                consumers.extend(selector_list(group))
+        self.assertTrue(consumers, "新段没有使用 Starcore 令牌")
+        self.assertEqual([s for s in consumers if ":not(.wall-on)" not in s and "html.wall-day" not in s], [])
+
+    def test_s7_stop_reactor_on_touch_small_or_reduced_motion(self):
+        css = re.sub(r"\s+", "", self.starcore_section())
+        media = "@media(prefers-reduced-motion:reduce),(max-width:767px),(hover:none)and(pointer:coarse)"
+        block = re.search(re.escape(media) + r"\{((?:[^{}]|\{[^{}]*\})*)\}", css)
+        self.assertIsNotNone(block, "缺少触屏、小屏与减少动态效果的媒体规则")
+        stopped = ",".join(group for group, body in re.findall(r"([^{}]+)\{([^{}]*)\}", block[1])
+                           if re.search(r"animation(?:-name)?:none\b", body))
+        if ".hub-reactor*" not in stopped:
+            for layer in ("ticks", "dash", "arcs", "orbit", "sweep", "hud"):
+                self.assertIn(".hub-reactor__" + layer, stopped)
+
+    def test_s11_browser_chrome_and_shell(self):
+        meta = re.search(r'<meta name="theme-color"[^>]*prefers-color-scheme:\s*light[^>]*>', HTML)[0]
+        self.assertIn('content="#f5f7fc"', meta.lower())
+        theme = re.search(r"const THEME_BG\s*=\s*\{([^}]*)\}", HTML)[1]
+        self.assertRegex(theme.lower(), r"light:\s*['\"]#f5f7fc['\"]")
+        sw = (ROOT / "static/sw.js").read_text(encoding="utf-8")
+        self.assertGreaterEqual(int(re.search(r"""CACHE_VERSION\s*=\s*['"]bh-shell-v(\d+)""", sw)[1]), 108)
+
+
+@unittest.skipIf(NODE is None, "未安装 node")
+class StarcoreScriptTest(unittest.TestCase):
+    def check_page(self, assertions):
+        proc = run_page(assertions)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("ok", proc.stdout)
+
+    def test_s8_status_icons_and_escaped_labels(self):
+        self.check_page(r"""
+            const hiddenSvg = /<svg\b[^>]*aria-hidden="true"/;
+            for (const color of ['green', 'cyan', 'red', 'gray', 'unknown'])
+                assert.match(statusIcon(color), hiddenSvg, color);
+            const account = STATE.configs[0];
+            const labels = (html, expected) => {
+                const tags = [...html.matchAll(/<span class="(?:badge|pill)\b[^"]*">([\s\S]*?)<\/span>/g)];
+                assert.equal(tags.length, expected.length);
+                for (const [, body] of tags) assert.match(body, hiddenSvg);
+                assert.deepEqual(tags.map(m => m[1].replace(/<[^>]*>/g, '').trim()), expected);
+            };
+            for (const [text, escaped] of [['成功', '成功'], ['<b>伪造</b>', '&lt;b&gt;伪造&lt;/b&gt;']]) {
+                const result = {status_label: text, color: 'green', name: account.name};
+                RESULTS[0] = result;
+                labels(enabledCardHtml(account, 0), [escaped]);
+                labels(enabledRowHtml(account, 0), [escaped]);
+                labels(histResultHtml(result), [escaped]);
+                labels(histItemHtml({time:'12:00', summary:{signed:1, skipped:2, failed:3}, results:[result]}),
+                       ['成功 1', '跳过 2', '失败 3', escaped]);
+            }
+            labels(histItemHtml({time:'12:00', error:'异常'}), ['错误']);
+        """)
+
+    def test_s9_history_first_load_empty_and_locked(self):
+        tag = re.search(r'<div [^>]*id="histEmpty"[^>]*>', HTML)[0]
+        self.assertIn('class="empty-state"', tag)
+        self.assertRegex(tag, r"display:\s*none")
+        self.check_page("""
+            const empty = $('histEmpty'), list = $('histList');
+            let respond, requests = 0;
+            globalThis.fetch = url => {
+                requests++;
+                assert.equal(url, '/api/history');
+                if (requests > 1) throw new Error('未解锁不应取数');
+                return new Promise(resolve => { respond = resolve; });
+            };
+            const pending = loadHistory();
+            assert.ok(empty.style.display === 'none' || !empty.innerHTML.includes('还没有运行记录'));
+            respond({ok:true, json:async () => ({ok:true, history:[]})});
+            await pending;
+            assert.equal(list.innerHTML, '');
+            assert.notEqual(empty.style.display, 'none');
+            assert.match(empty.innerHTML, /<h3>还没有运行记录<\\/h3>/);
+            assert.ok(empty.innerHTML.includes(HIST_EMPTY_TEXT));
+            assert.match(empty.innerHTML, /运行全部签到/);
+            assert.match(empty.innerHTML, /前往签到概览/);
+            assert.match(empty.innerHTML, /checkin\\/overview/);
+            STATE.admin_required = true;
+            STATE.admin_unlocked = false;
+            list.innerHTML = '旧的管理数据';
+            await loadHistory();
+            assert.equal(requests, 1);
+            assert.equal(list.innerHTML, '');
+            assert.notEqual(empty.style.display, 'none');
+            assert.match(empty.innerHTML, /<h3>[^<]+<\\/h3>/);
+            assert.match(empty.innerHTML, /<p>[^<]+<\\/p>/);
+            assert.match(empty.innerHTML, /去解锁/);
+            assert.match(empty.innerHTML, /settings/);
+        """)
+
+    def test_s9_history_errors_retry_and_keep_previous_results(self):
+        self.check_page("""
+            const empty = $('histEmpty'), list = $('histList');
+            const error = async status => {
+                if (!status) throw new Error('网络已断开');
+                return {ok:false, status, json:async () => ({ok:false, error:'<b>稍后重试</b>'})};
+            };
+            for (const status of [403, 429, 0]) {
+                empty.innerHTML = '';
+                empty.style.display = 'none';
+                globalThis.fetch = () => error(status);
+                await loadHistory();
+                assert.notEqual(empty.style.display, 'none');
+                assert.match(empty.innerHTML, /<h3>运行记录加载失败<\\/h3>/);
+                assert.doesNotMatch(empty.innerHTML, /还没有运行记录/);
+                assert.match(empty.innerHTML, /loadHistory\\(\\)/);
+                assert.match(empty.innerHTML, />重试<\\/button>/);
+                if (status) assert.match(empty.innerHTML, /&lt;b&gt;稍后重试&lt;\\/b&gt;/);
+            }
+            globalThis.fetch = async () => ({ok:true, json:async () => ({ok:true, history:[{time:'12:34'}]})});
+            await loadHistory();
+            assert.equal(empty.style.display, 'none');
+            assert.match(list.innerHTML, /12:34/);
+            globalThis.fetch = () => error(429);
+            await loadHistory();
+            assert.equal(empty.style.display, 'none');
+            assert.match(list.innerHTML, /12:34/);
+        """)
+
+    def test_s10_first_use(self):
+        self.check_page("""
+            Object.assign(STATE, {bookmarks:[], link_groups:[], admin_required:true, admin_unlocked:true});
+            const actions = () => homeEmptyOpts(0).actions.map(a => a.label);
+            assert.deepEqual(actions(), ['＋ 新建第一个分组', '导入 JSON / 备份']);
+            STATE.link_groups = [{id:'first', name:'常用', links:[]}];
+            assert.deepEqual(actions(), ['＋ 添加第一个网址', '导入 JSON / 备份']);
+            STATE.admin_unlocked = false;
+            assert.deepEqual(actions(), ['去解锁']);
+        """)
+
+
+class FlaskContractTest(StoreIsolationMixin, unittest.TestCase):
+    def test_s12_routes(self):
+        # a63f951 公开的方法和路径。Flask 自动提供 OPTIONS，GET 同时支持 HEAD。
+        routes = {
+            "GET": """
+                /
+                /api/backups
+                /api/bookmarks/<int:idx>/secret
+                /api/checkin/jobs
+                /api/checkin/single/<job_id>
+                /api/configs
+                /api/configs/<int:idx>/secret
+                /api/configs/export
+                /api/deck
+                /api/deck/weather
+                /api/deck/weather/places
+                /api/diagnostics
+                /api/favicon
+                /api/health
+                /api/history
+                /api/link_icon/<gid>/<lid>
+                /api/link_title
+                /api/route-status
+                /api/smoke/status
+                /api/todos
+                /api/vault/search
+                /api/wallpaper
+                /gateway/open
+                /monitor/open
+                /static/<path:filename>
+                /sw.js
+                /vault/open
+            """,
+            "POST": """
+                /api/auth
+                /api/bookmarks
+                /api/bookmarks/<int:idx>/fields/<field_id>/refresh
+                /api/bookmarks/<int:idx>/fields/<field_id>/snooze
+                /api/bookmarks/<int:idx>/refresh_balance
+                /api/bookmarks/field_preview
+                /api/bookmarks/from_config/<int:idx>
+                /api/bookmarks/reorder
+                /api/chat/ticket
+                /api/checkin
+                /api/checkin/<int:idx>
+                /api/checkin/jobs
+                /api/configs
+                /api/configs/import
+                /api/configs/restore
+                /api/deck/days
+                /api/holidays/apply
+                /api/holidays/check
+                /api/link_groups
+                /api/link_groups/<gid>/check
+                /api/link_groups/<gid>/links
+                /api/link_groups/<gid>/links/reorder
+                /api/link_groups/reorder
+                /api/logout
+                /api/route-status
+                /api/test
+                /api/test/<int:idx>
+                /api/todos
+                /api/todos/<tid>/move
+                /api/todos/clear_done
+                /api/todos/reorder
+                /api/vault/capture
+                /api/vault/todos/sync
+            """,
+            "PUT": """
+                /api/bookmarks/<int:idx>
+                /api/bookmarks/<int:idx>/home
+                /api/configs/<int:idx>
+                /api/configs/<int:idx>/manual-done
+                /api/deck/clocks
+                /api/deck/days/<did>
+                /api/deck/memo
+                /api/deck/prefs
+                /api/deck/smoke
+                /api/deck/smoke/config
+                /api/deck/weather
+                /api/library/home
+                /api/link_groups/<gid>
+                /api/link_groups/<gid>/links/<lid>
+                /api/settings
+                /api/smoke/checkin
+                /api/todos/<tid>
+                /api/wallpaper
+            """,
+            "DELETE": """
+                /api/bookmarks/<int:idx>
+                /api/configs/<int:idx>
+                /api/deck/days/<did>
+                /api/deck/weather
+                /api/link_groups/<gid>
+                /api/link_groups/<gid>/links/<lid>
+                /api/todos/<tid>
+                /api/wallpaper
+            """,
+        }
+        expected = {(method, path) for method, paths in routes.items() for path in paths.split()}
+        expected.update(("HEAD", path) for path in routes["GET"].split())
+        expected.update(("OPTIONS", path) for paths in routes.values() for path in paths.split())
+        actual = {(method, rule.rule) for rule in app_module.app.url_map.iter_rules() for method in rule.methods}
+        self.assertEqual(actual, expected)
+
+    def test_s12_configs_and_preferences(self):
+        self.write_config({"configs": []})
+        response = app_module.app.test_client().get("/api/configs")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(set(response.get_json()), set("""
+            admin_required admin_unlocked bookmarks chat configs configs_hidden deck deck_error deck_locked
+            gateway_embed holidays link_groups locked monitor_embed ok private proxy_configured proxy_url
+            refresh route_card schedule scheduler_running todos todos_error todos_locked vault vault_embed wallpaper
+        """.split()))
+        self.assertCountEqual(app_module.SYNC_PREF_NAMES, """
+            bh_theme bh_open bh_engine bh_wallpaper bh_wp_dim bh_home_nav bh_home_view bh_scifi bh_home_freq
+            bh_home_fold bh_home_deck bh_home_deck_fold bh_ck_view bh_link_view bh_bm_view
+        """.split())
+
+    def test_s12_locked_history(self):
+        with patch.object(app_module, "ADMIN_PASSWORD", "test-only"):
+            response = app_module.app.test_client().get("/api/history")
+        self.assertEqual(response.status_code, 403)
+        data = response.get_json()
+        self.assertEqual(set(data), {"ok", "error"})
+        self.assertIs(data["ok"], False)
+        self.assertIsInstance(data["error"], str)
+        self.assertTrue(data["error"])

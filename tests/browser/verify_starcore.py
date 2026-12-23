@@ -1,0 +1,237 @@
+"""白昼星核的布局、真实键盘、待办提交边界与主题隔离。"""
+from contextlib import contextmanager
+
+from verify import *  # noqa: F401,F403
+from verify_ux import seed_configs
+
+DESKTOP = (1440, 900)
+PHONE = (390, 844)
+INDIGO = "rgb(67, 56, 202)"
+
+
+@contextmanager
+def home(browser, size, theme="light", wallpaper="starcore", **options):
+    reset()
+    ctx, page = open_page(browser, *size, mobile=size[0] < 900,
+                          cookies={"bh_theme": theme, "bh_wallpaper": wallpaper}, **options)
+    try:
+        page.set_default_timeout(4000)
+        yield page
+    finally:
+        ctx.close()
+
+
+def geometry(page):
+    # B1 入场动画结束后再量。时钟用比例数字，固定一个较宽的时刻来检验圆环净空。
+    page.evaluate("() => document.fonts.ready")
+    page.wait_for_function("() => !document.documentElement.classList.contains('sf-entering')", timeout=8000)
+    width = page.viewport_size["width"]
+    metrics = page.evaluate("""() => {
+        const rect = s => document.querySelector(s).getBoundingClientRect();
+        const el = document.getElementById('heroClock'), text = el.textContent;
+        el.textContent = '08:08';
+        const clock = el.getBoundingClientRect(), root = document.documentElement;
+        el.textContent = text;
+        return {day: root.classList.contains('wall-day'), overflow: root.scrollWidth - root.clientWidth,
+                clock: clock.top, search: rect('#homeSearchBox').top, tile: rect('#homeList .home-tile').top,
+                chips: rect('#libChips').bottom, clockWidth: clock.width, clockHeight: clock.height};
+    }""")
+    check(f"B1 {width} 白昼星核无横向溢出", metrics["day"] and metrics["overflow"] <= 0, metrics)
+    if width == DESKTOP[0]:
+        check("B1 桌面搜索框 ≤ 260px，首个图标 ≤ 460px",
+              0 < metrics["search"] <= 260 and 0 < metrics["tile"] <= 460, metrics)
+        # 画布没有 DOM 边界。按 reactorAnchor 的半径核对圆环与分组条、搜索框之间的净空。
+        radius = max(metrics["clockHeight"] * 1.3, metrics["clockWidth"] * .64)
+        center = metrics["clock"] + metrics["clockHeight"] / 2
+        gaps = [center - radius - metrics["chips"], metrics["search"] - center - radius]
+        check("B1 08:08 星核圆完整位于分组条和搜索之间", min(gaps) >= 0, gaps)
+    elif width == PHONE[0]:
+        check("B1 手机时钟、搜索框、首个图标没有下移",
+              all(0 < metrics[key] <= limit + 2 for key, limit in (("clock", 78), ("search", 123), ("tile", 341))), metrics)
+    shot(page, f"SC-home-{width}")
+
+
+def shortcuts(page):
+    # B2 两个入口均从非输入控件开始，防止首页自动聚焦让用例空过。
+    search = page.locator("#homeSearch")
+    page.locator("#homeEngineBtn").focus()
+    page.keyboard.press("/")
+    check("B2 斜杠聚焦搜索且不写入字符", search.evaluate("e => e === document.activeElement") and not search.input_value())
+    page.keyboard.press("Escape")
+    check("B2 空搜索框 Esc 退出输入", not search.evaluate("e => e === document.activeElement"))
+    page.keyboard.type("docs")
+    check("B2 直接打字进入搜索，首字母保留", search.evaluate("e => e === document.activeElement")
+          and search.input_value() == "docs" and page.locator("#homeSearchList").is_visible())
+    page.keyboard.press("Control+k")
+    page.wait_for_selector("#omniInput:focus")
+    check("B2 Ctrl+K 接续已有输入并收起首页下拉",
+          page.locator("#omniInput").input_value() == "docs" and not page.locator("#homeSearchList").is_visible())
+    page.keyboard.press("Escape")
+    check("B2 Esc 关闭命令面板", not page.locator("#omniModal").is_visible())
+
+
+def keyboard_height(page):
+    # B4 布局视口不动，只让可视视口缩小。
+    page.locator("#homeSearch").tap()
+    page.keyboard.type("e")
+    dropdown = page.locator("#homeSearchList")
+    dropdown.wait_for()
+    page.evaluate("""() => {
+        Object.defineProperty(visualViewport, 'height', {configurable:true, value:430});
+        visualViewport.dispatchEvent(new Event('resize'));
+    }""")
+    page.wait_for_timeout(300)
+    box = dropdown.evaluate("""el => {
+        el.scrollTop = el.scrollHeight;
+        const list = el.getBoundingClientRect(), last = el.lastElementChild.getBoundingClientRect();
+        return {top:list.top, bottom:list.bottom, scroll:el.scrollTop, firstEdge:last.top, lastEdge:last.bottom};
+    }""")
+    check("B4 键盘弹起后列表底边 ≤ 430px", box["bottom"] <= 430, box)
+    check("B4 列表确实滚动，末行完整可见", box["scroll"] > 0 and
+          box["top"] <= box["firstEdge"] < box["lastEdge"] <= box["bottom"] <= 430, box)
+    shot(page, "SC-keyboard-390")
+
+
+def search(browser):
+    with home(browser, DESKTOP) as page:
+        geometry(page)
+        shortcuts(page)
+    with home(browser, PHONE) as page:
+        geometry(page)
+        keyboard_height(page)
+
+
+def todo(browser):
+    # B3 每个入口独立恢复种子，不能靠前一轮已添加的同名待办过关。
+    for size in (DESKTOP, PHONE):
+        for omni in (False, True):
+            for unlocked in (True, False):
+                with home(browser, size, unlocked=unlocked) as page:
+                    label = f"B3 {size[0]} " + ("命令面板" if omni else "首页")
+                    posts = []
+                    page.on("request", lambda req: posts.append(req.post_data_json)
+                            if req.method == "POST" and req.url == BASE + "/api/todos" else None)
+                    field = page.locator("#omniInput" if omni else "#homeSearch")
+                    rows = page.locator("#omniList" if omni else "#homeSearchList")
+                    action = rows.get_by_role("option").filter(has_text="添加待办")
+
+                    def draft():
+                        if omni:
+                            page.keyboard.press("Control+k")
+                            page.wait_for_selector("#omniInput:focus")
+                        field.fill("待办 买电池")
+                        action.wait_for()
+
+                    draft()
+                    if unlocked:
+                        check(label + " 输入不提交", not posts)
+                        page.keyboard.press("Escape")
+                        check(label + " Esc 收起且不提交", not rows.is_visible() and not posts)
+                        draft()
+                    else:
+                        check(label + " 访客有解锁提示", "解锁后可添加待办" in action.inner_text())
+                    if size == PHONE:
+                        action.tap()
+                    else:
+                        check(label + " 回车前选中待办", action.get_attribute("aria-selected") == "true")
+                        page.keyboard.press("Enter")
+                    if not unlocked:
+                        page.wait_for_timeout(250)
+                        check(label + " 未解锁确认也不提交", not posts)
+                        continue
+                    page.locator("#todoList .todo-text").filter(has_text="买电池").first.wait_for(state="attached")
+                    open_todo_card(page, mobile=size == PHONE)
+                    check(label + " 确认只写一次", [body["text"] for body in posts] == ["买电池"]
+                          and pending(page.context).count("买电池") == 1, len(posts))
+                    check(label + " 卡片出现该项", page.locator("#todoList").get_by_text("买电池", exact=True).is_visible())
+
+
+def outline(locator):
+    return locator.evaluate("""e => {
+        const s = getComputedStyle(e);
+        return [s.outlineWidth, s.outlineStyle, s.outlineColor];
+    }""")
+
+
+def focus(browser):
+    # B5 用 Shift+Tab 回到上一个控件，实际按 Tab 进入目标。
+    for size in (DESKTOP, PHONE):
+        with home(browser, size) as page:
+            def tab_to(selector, frame=None):
+                target = page.locator(selector).first
+                target.focus()
+                page.keyboard.press("Shift+Tab")
+                page.keyboard.press("Tab")
+                ring = outline(page.locator(frame) if frame else target)
+                check(f"B5 {size[0]} Tab 到 {selector} 有 2px 靛蓝焦点",
+                      target.evaluate("e => e.matches(':focus-visible')") and ring == ["2px", "solid", INDIGO], ring)
+
+            tab_to("#homeSearch", ".home-search-bar")
+            tab_to("#homeList .tile-link")
+            page.keyboard.press("Control+k")
+            page.wait_for_selector("#omniInput:focus")
+            tab_to("#omniInput", ".omni-head")
+            page.keyboard.press("Escape")
+            if size == PHONE:
+                page.locator("#homeToolsToggle").tap()
+            tab_to("#homeAddLink")
+            page.keyboard.press("Enter")
+            page.wait_for_selector("#linkModal.show")
+            tab_to("#lk_name")
+            dialog = page.locator("#linkModal .modal")
+            # 触屏编辑时由程序移焦到对话框本身，不能给整块弹窗画焦点环。
+            dialog.evaluate("e => { e.tabIndex = -1; e.focus(); }")
+            check(f"B5 {size[0]} 弹窗本身无描边", dialog.evaluate("e => e === document.activeElement")
+                  and outline(dialog)[1] == "none", outline(dialog))
+
+
+def isolation(browser):
+    # B6 确保浅色令牌没有漏进深色场景，新增图标在两种深色场景都要限宽。
+    for theme, wallpaper in (("light", "aurora"), ("dark", "off")):
+        label = f"B6 {theme}/{wallpaper}"
+        with home(browser, DESKTOP, theme, wallpaper) as page:
+            page.locator("#homeAddLink").focus()
+            page.keyboard.press("Enter")
+            page.wait_for_selector("#linkModal.show")
+            page.locator("#linkSave").focus()
+            page.keyboard.press("Shift+Tab")
+            page.keyboard.press("Tab")
+            colors = page.evaluate("""() => ['#linkSave', '#linkModal .modal'].map(sel =>
+                getComputedStyle(document.querySelector(sel)).backgroundColor)""")
+            ring = outline(page.locator("#linkSave"))
+            check(label + " 主按钮和弹窗使用深色场景色", INDIGO not in colors and colors[1] == "rgb(21, 23, 29)", colors)
+            check(label + " 键盘焦点未套用靛蓝", page.locator("#linkSave:focus-visible").count() == 1
+                  and ring[:2] == ["2px", "solid"] and ring[2] != INDIGO, ring)
+            page.keyboard.press("Escape")
+            seed_configs(page.context)
+            with open(os.path.join(DATA, "history.json"), "w", encoding="utf-8") as fh:
+                json.dump([{"time": "12:34", "error": "测试异常"}], fh)
+            page.goto(BASE + "/#checkin")
+            page.reload()
+            for selector in ("#cards .badge", "#histList .pill"):
+                if "histList" in selector:
+                    page.locator('.checkin-tool[data-checkin-page="history"]').click()
+                page.wait_for_selector(selector)
+                widths = page.locator(selector).evaluate_all("""tags => tags.map(tag =>
+                    tag.querySelector('svg')?.getBoundingClientRect().width || 0)""")
+                check(label + f" {selector} 图标存在且 ≤ 14px", bool(widths) and all(0 < w <= 14 for w in widths), widths)
+            page.locator("#themeToggle").click()
+            check(label + " 切换主题保留壁纸",
+                  page.evaluate("document.documentElement.dataset.theme") == ("light" if theme == "dark" else "dark")
+                  and any(c["name"] == "bh_wallpaper" and c["value"] == wallpaper for c in page.context.cookies()))
+
+
+def motion(browser):
+    for size in (DESKTOP, (771, 835), (835, 771)):
+        with home(browser, size, reduced_motion="reduce" if size == DESKTOP else "no-preference") as page:
+            if size != DESKTOP:
+                geometry(page)
+            loops = page.evaluate("""() => document.getAnimations()
+                .filter(a => a.effect.getTiming().iterations === Infinity && a.playState === 'running'
+                    && !a.effect.target.closest('.spinner, .is-busy .widget-dot, .boot-skeleton'))
+                .map(a => [a.animationName, a.effect.target.getAttribute('class')])""")
+            check(f"B7 {size[0]} 减少动态效果或触屏无循环装饰动画", not loops, loops)
+
+
+if __name__ == "__main__":
+    main((search, todo, focus, isolation, motion))
