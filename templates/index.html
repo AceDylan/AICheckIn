@@ -141,14 +141,15 @@
             <button type="button" id="groupArrange" class="btn ghost sm" aria-pressed="false" aria-controls="linkList" title="轻点图标，编辑或移动网址" hidden>整理</button>
           </div>
           <div id="homePage">
-            <!-- 时钟 + 工具条。工具条（密度 / 外观 / 添加 / 编辑）都是偶尔才用的设置：宽屏收在右上角，不再横在搜索框和图标之间；
-                 手机上收进时钟行右端的「⋯」，点一下才展开，把首屏让给搜索和图标。 -->
+            <!-- 时钟 + 工具条。工具条（密度 / 外观 / 组件 / 添加 / 编辑）都是偶尔才用的设置：
+                 各种屏幕都默认收进右上角的「⋯」，点一下才展开，把首屏让给搜索和图标。 -->
             <div class="home-top">
               <header class="home-hero" aria-label="时间与问候">
                 <div class="hero-clock" id="heroClock" aria-hidden="true">--:--</div>
                 <div class="hero-meta"><span id="heroGreeting">你好</span><span class="hero-divider" aria-hidden="true">·</span><span class="hero-date"><time id="heroDate"></time> <span class="hero-weekday" id="heroWeekday"></span></span></div>
-                <button type="button" class="home-tools-toggle" id="homeToolsToggle" aria-expanded="false" aria-controls="homeTools" title="首页设置" aria-label="首页设置"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
               </header>
+              <!-- 「⋯」不放进上面的 header：高窗口里时钟会整体下移，它要和展开的工具条一起留在顶端。 -->
+              <button type="button" class="home-tools-toggle" id="homeToolsToggle" aria-expanded="false" aria-controls="homeTools" title="首页设置" aria-label="首页设置"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
               <div class="home-toolbar" id="homeTools">
                 <div class="home-view-toggle" id="homeViewToggle" role="group" aria-label="首页显示方式">
                   <button type="button" data-home-view="minimal" title="极简：只留图标和名字，有事要处理时才显示指标" aria-label="极简"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6.5" cy="7" r="2.2"/><circle cx="12" cy="7" r="2.2"/><circle cx="17.5" cy="7" r="2.2"/><circle cx="6.5" cy="16" r="2.2"/><circle cx="12" cy="16" r="2.2"/><circle cx="17.5" cy="16" r="2.2"/></svg><span>极简</span></button>
@@ -4951,7 +4952,7 @@
       if (act === 'remove') {
         setDeckOn(id, false);
         toast(`已从首页移除「${kind.name}」，随时可以在「组件」里加回来`, 'ok');
-        $('homeDeckBtn').focus();
+        focusHomeTool('homeDeckBtn');
         return;
       }
       moveDeck(id, act === 'up' ? -1 : 1);
@@ -5034,7 +5035,7 @@
     }
     $('homeDeckBtn').addEventListener('click', openDeckModal);
     $('openDeckModal').addEventListener('click', () => { $('homeLookModal').classList.remove('show'); openDeckModal(); });
-    $('deckModalClose').addEventListener('click', () => { $('deckModal').classList.remove('show'); $('homeDeckBtn').focus(); });
+    $('deckModalClose').addEventListener('click', () => { $('deckModal').classList.remove('show'); focusHomeTool('homeDeckBtn'); });
     $('deckReset').addEventListener('click', () => {
       writeDeckList('bh_home_deck', DECK_DEFAULT);
       writeDeckList('bh_home_deck_fold', []);
@@ -6398,7 +6399,7 @@
       if (ARRANGE.on) list.addEventListener('touchmove', onArrangeTouchMove, { passive: false });
       else list.removeEventListener('touchmove', onArrangeTouchMove);
       renderHome();
-      if (!ARRANGE.on) $('homeEditBtn').focus();
+      if (!ARRANGE.on) focusHomeTool('homeEditBtn');
     }
     // 离开首页（去别的分组 / 别的视图）时悄悄退出编辑：不重画、不抢焦点。
     function leaveArrange() {
@@ -6412,6 +6413,8 @@
     function onArrangeTouchMove(e) { if (ARRANGE.active && e.cancelable) e.preventDefault(); }
     $('homeEditBtn').addEventListener('click', () => setArrange(!ARRANGE.on));
     $('homeArrangeDone').addEventListener('click', () => setArrange(false));
+    // 工具条可能收着（默认就收着）：里面的按钮看不见、接不住焦点，就把焦点还给「⋯」。
+    function focusHomeTool(id) { $($('homeToolsToggle').getAttribute('aria-expanded') === 'true' ? id : 'homeToolsToggle').focus(); }
     $('homeToolsToggle').addEventListener('click', () => {
       const open = !$('homeTools').parentNode.classList.contains('tools-open');
       $('homeTools').parentNode.classList.toggle('tools-open', open);

@@ -114,6 +114,7 @@ def desktop(b):
     page.evaluate("() => { document.activeElement.blur(); }")
 
     # 组件弹窗：四种；移除 / 加回、排序
+    page.click("#homeToolsToggle")
     page.click("#homeDeckBtn")
     check("manager: modal lists the four kinds", page.locator("#deckPicker .deck-pick").count() == 4)
     page.locator('[data-deck-pick="smoke"] [data-deck-move="-1"]').click()

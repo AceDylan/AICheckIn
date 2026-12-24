@@ -39,6 +39,12 @@ def open_page(b, w, h, mobile=False, unlocked=True, cookies=None, path="/", **kw
     return ctx, page
 
 
+def open_tools(page):
+    """首页工具条（密度 / 外观 / 组件 / 添加 / 编辑）默认收在「⋯」后面：要点里面的按钮先展开。已经展开就不动。"""
+    if not page.locator("#homeTools").is_visible():
+        page.locator("#homeToolsToggle").click()
+
+
 def settle(page, selector, block="nearest"):
     """把元素滚进视野并等它停稳。页面开着 scroll-behavior: smooth：滚动要几百毫秒才到位，
     没停稳就量坐标，鼠标会落在别的行上（看上去像「拖错了行」）。这里强制瞬时滚动，再确认连续两帧位置不变。"""
@@ -266,6 +272,7 @@ def todo_access(b):
     st, data = api(ctx, "POST", "/api/todos/%s/move" % tid, {"before": "t002"})
     check("权限：未解锁调用 move 接口 → 403，且不回显待办内容", st == 403 and "todos" not in data, (st, data))
     check("权限：未解锁的页面里没有任何待办文字和把手", page.locator("#todoList .todo-item, [data-todo-grip]").count() == 0 and "给域名续费" not in page.content())
+    open_tools(page)
     check("权限：未解锁的访客看不到「添加 / 编辑」", (not page.locator("#homeAddLink").is_visible()) and (not page.locator("#homeEditBtn").is_visible()) and page.locator("#homeLookBtn").is_visible())
     st2, _ = api(ctx, "POST", "/api/link_groups/daily/links/reorder", {"order": []})
     check("权限：未解锁调用分组排序接口 → 403", st2 == 403, st2)
@@ -283,10 +290,10 @@ def layout(b):
           secs.forEach(s => { const r = s.getBoundingClientRect(); (rows[Math.round(r.top)] = rows[Math.round(r.top)] || []).push(Math.round(r.left)); });
           const firsts = Object.values(rows).map(a => Math.min(...a));
           const align = secs.map(s => { const ic = s.querySelector('.section-label .ic'), av = s.querySelector('.tile-avatar:not(.widget-avatar)'); return ic && av ? Math.round(ic.getBoundingClientRect().left - av.getBoundingClientRect().left) : null; }).filter(v => v !== null);
-          const tools = document.getElementById('homeTools').getBoundingClientRect(), clock = document.getElementById('heroClock').getBoundingClientRect();
+          const tools = document.getElementById('homeTools').getBoundingClientRect();
           const toggle = document.getElementById('homeToolsToggle');
           return { firsts: [...new Set(firsts)], align, over: document.documentElement.scrollWidth - innerWidth, cols: getComputedStyle(document.getElementById('homeBody')).getPropertyValue('--cols'),
-                   toolsVisible: tools.width > 0, toolsRight: Math.round(innerWidth - tools.right), toolsHitClock: tools.width > 0 && !(tools.left > clock.right || tools.bottom < clock.top),
+                   toolsVisible: tools.width > 0,
                    toggleVisible: getComputedStyle(toggle).display !== 'none', foot: document.getElementById('homeCount').textContent,
                    firstIconTop: Math.round(document.querySelector('#homeList .tile-avatar').getBoundingClientRect().top) };
         }""")
@@ -294,25 +301,28 @@ def layout(b):
         if not mobile:
             check(f"版面 {tag}：分组标题与第一个图标左对齐（±2px）", all(abs(v) <= 2 for v in info["align"]) and len(info["align"]) > 3, info["align"])
         check(f"版面 {tag}：页面不横向溢出", info["over"] <= 0, info["over"])
-        docked = w >= 1024
-        check(f"版面 {tag}：工具条" + ("常驻右上角且不压时钟" if docked else "收在「⋯」后面"), (info["toolsVisible"] and not info["toolsHitClock"] and not info["toggleVisible"]) if docked else ((not info["toolsVisible"]) and info["toggleVisible"]), info)
+        check(f"版面 {tag}：工具条默认收在「⋯」后面", (not info["toolsVisible"]) and info["toggleVisible"], info)
         check(f"版面 {tag}：计数在页脚", "41 个网址" in info["foot"], info["foot"])
         if tag in ("1440", "390"):
             check(f"版面 {tag}：第一排图标在首屏内", info["firstIconTop"] < h - 120, info["firstIconTop"])
         shot(page, f"V5-home-{tag}")
         if tag in ("1440", "390"):
             shot(page, f"V5-home-{tag}-full", full=True)
-        if not docked:
-            (page.locator("#homeToolsToggle").tap() if mobile else page.locator("#homeToolsToggle").click()); page.wait_for_timeout(250)
-            ok = page.locator("#homeTools").is_visible() and page.locator("#homeToolsToggle").get_attribute("aria-expanded") == "true" and page.evaluate("() => document.documentElement.scrollWidth - innerWidth") <= 0
-            check(f"版面 {tag}：点「⋯」展开工具条，页面仍不溢出", ok)
-            if tag == "390":
-                shot(page, "V6-home-390-tools-open")
+        (page.locator("#homeToolsToggle").tap() if mobile else page.locator("#homeToolsToggle").click()); page.wait_for_timeout(250)
+        ok = page.locator("#homeTools").is_visible() and page.locator("#homeToolsToggle").get_attribute("aria-expanded") == "true" and page.evaluate("() => document.documentElement.scrollWidth - innerWidth") <= 0
+        check(f"版面 {tag}：点「⋯」展开工具条，页面仍不溢出", ok)
+        if w >= 1024:
+            pos = page.evaluate("""() => { const r = id => document.getElementById(id).getBoundingClientRect(), t = r('homeTools'), g = r('homeToolsToggle'), c = r('heroClock');
+              return { sameRow: Math.abs((t.top + t.bottom) - (g.top + g.bottom)) <= 4, beside: t.right <= g.left, clearOfClock: t.left > c.right || t.bottom < c.top, iconTop: Math.round(document.querySelector('#homeList .tile-avatar').getBoundingClientRect().top) }; }""")
+            check(f"版面 {tag}：工具条在「⋯」左边同一行展开，不压时钟、不顶动图标", pos["sameRow"] and pos["beside"] and pos["clearOfClock"] and abs(pos["iconTop"] - info["firstIconTop"]) <= 1, (pos, info["firstIconTop"]))
+        shot(page, f"V6-home-{tag}-tools-open")
+        page.locator("#homeToolsToggle").click(); page.wait_for_timeout(150)
+        check(f"版面 {tag}：再点一下收回去", page.locator("#homeTools").is_hidden() and page.locator("#homeToolsToggle").get_attribute("aria-expanded") == "false")
         ctx.close()
     # 右侧那一列组件全部移除 → 图标区变宽、列数变多；窗口缩放 → 列数跟着变
     ctx, page = open_page(b, 1440, 900)
     c1 = page.evaluate("() => HOME_GRID.cols")
-    page.locator("#homeDeckBtn").click(); page.wait_for_timeout(300)
+    open_tools(page); page.locator("#homeDeckBtn").click(); page.wait_for_timeout(300)
     check("「组件」弹窗：默认四项全开（日历、今日、待办、戒烟）", page.locator("#deckPicker [data-deck-toggle]:checked").count() == 4 and page.locator("#deckPicker [data-deck-pick]").count() == 4)
     page.locator('[data-deck-pick="calendar"] .switch').click(); page.wait_for_timeout(200)
     page.locator('[data-deck-pick="today"] .switch').click(); page.wait_for_timeout(200)
@@ -327,7 +337,7 @@ def layout(b):
     c3 = page.evaluate("() => [HOME_GRID.cols, [...document.querySelectorAll('.home-section')].map(s => getComputedStyle(s).getPropertyValue('--span')).join(',')]")
     check("列数随版面变化：只要还剩一张组件就不变，全部移除后变多；窗口缩到 1100 再重算且各分组跨度同步", c_mid == c1 and c2 > c1 and c3[0] < c2 and all(int(v) <= c3[0] for v in c3[1].split(",")), (c1, c_mid, c2, c3))
     page.set_viewport_size({"width": 1440, "height": 900}); page.wait_for_timeout(300)
-    page.locator("#homeDeckBtn").click(); page.locator("#deckReset").click(); page.wait_for_timeout(300)
+    open_tools(page); page.locator("#homeDeckBtn").click(); page.locator("#deckReset").click(); page.wait_for_timeout(300)
     page.locator("#deckModalClose").click(); page.wait_for_timeout(200)
     check("「恢复默认」：日历 + 今日 + 待办 + 戒烟回到右侧一列，列数回到原样", page.evaluate("() => [...document.querySelectorAll('#deckCards > .deck-card')].filter(e => !e.hidden).map(e => e.dataset.deck).join('.')") == "calendar.today.todo.smoke" and page.evaluate("() => HOME_GRID.cols") == c1)
     ctx.close()
@@ -362,7 +372,7 @@ def arrange(b):
     reset()
     ctx, page = open_page(b, 1440, 900)
     seed = group_links(ctx, "daily")
-    page.locator("#homeEditBtn").click(); page.wait_for_timeout(350)
+    open_tools(page); page.locator("#homeEditBtn").click(); page.wait_for_timeout(350)
     check("编辑首页：说明条出现、按钮 aria-pressed、图标不再是链接", page.locator("#homeArrangeBar").is_visible() and page.locator("#homeEditBtn").get_attribute("aria-pressed") == "true" and page.locator("#homeList a[href]").count() == 0 and page.locator("#homeList [data-arrange-remove]").count() == 41)
     shot(page, "V9-arrange-1440")
     tiles = page.locator('[data-arrange-group="daily"] [data-arrange-id]')
@@ -409,7 +419,7 @@ def arrange(b):
     # XSS：名称带标签
     api(ctx, "PUT", "/api/link_groups/ai/links/l015", {"name": '"><img src=x onerror="window.__xss=3">'})
     page.goto(BASE + "/"); page.wait_for_selector("#homeList .home-section"); page.wait_for_timeout(400)
-    page.locator("#homeEditBtn").click(); page.wait_for_timeout(300)
+    open_tools(page); page.locator("#homeEditBtn").click(); page.wait_for_timeout(300)
     page.locator("#chooseHomeLinks").click(); page.wait_for_timeout(300)
     check("XSS：恶意网址名称在编辑状态和弹窗里都只当文字", page.evaluate("() => !window.__xss && !document.querySelector('#homeList img[src=\"x\"], #homeChoices img')"))
     ctx.close()
@@ -457,9 +467,7 @@ def picker(b):
     reset()
     for w, h, mobile in [(1440, 900, False), (390, 844, True)]:
         ctx, page = open_page(b, w, h, mobile=mobile)
-        if mobile:
-            page.locator("#homeToolsToggle").tap()
-        page.locator("#homeEditBtn").click(); page.locator("#chooseHomeLinks").click(); page.wait_for_timeout(400)
+        open_tools(page); page.locator("#homeEditBtn").click(); page.locator("#chooseHomeLinks").click(); page.wait_for_timeout(400)
         save = page.locator("#homeSave").bounding_box()
         check(f"弹窗 {w}：打开即见筛选框与「保存」（头尾固定，清单自己滚动）", page.locator("#homeFilter").is_visible() and save["y"] + save["height"] <= h and page.locator("#homeChoices").evaluate("e => e.scrollHeight > e.clientHeight && e.scrollTop === 0"))
         check(f"弹窗 {w}：计数与每组 n/m", page.locator("#homeSelectionCount").text_content() == "已选择 41 / 103 项" and page.locator(".picker-count").nth(1).text_content() == "10 / 14")
@@ -549,7 +557,7 @@ def extras(b):
     info = page.evaluate("""() => { const firsts = {}; [...document.querySelectorAll('#homeList .home-section')].forEach(s => { const r = s.getBoundingClientRect(); const k = Math.round(r.top); firsts[k] = Math.min(firsts[k] ?? 1e9, Math.round(r.left)); });
       return { lefts: [...new Set(Object.values(firsts))], over: document.documentElement.scrollWidth - innerWidth }; }""")
     check("折叠后版面：左边线仍然对齐、不溢出", len(info["lefts"]) == 1 and info["over"] <= 0, info)
-    page.locator("#homeEditBtn").click(); page.wait_for_timeout(300)
+    open_tools(page); page.locator("#homeEditBtn").click(); page.wait_for_timeout(300)
     check("编辑首页时：折叠着的分组保持折叠，其余照常可拖", page.locator(".home-section.is-folded").count() == 2 and page.locator('[data-arrange-group="daily"] [data-arrange-id]').count() == 10)
     page.keyboard.press("Escape")
     page.locator("#homeArrangeDone").click(); page.wait_for_timeout(200)
@@ -607,7 +615,7 @@ def extras(b):
     first.locator("button", has_text="不在「常用」里显示").click(); page.wait_for_timeout(300)
     left = page.evaluate("() => [...document.querySelectorAll('.is-frequent .tile-title')].map(e => e.textContent)")
     check("常用：菜单「不在常用里显示」把它请出这一行", gone and gone not in left and len(left) >= 3, (gone, left))
-    page.locator("#homeEditBtn").click(); page.wait_for_timeout(250)
+    open_tools(page); page.locator("#homeEditBtn").click(); page.wait_for_timeout(250)
     check("常用：编辑首页时让路", page.locator(".is-frequent").count() == 0)
     page.locator("#homeArrangeDone").click(); page.wait_for_timeout(250)
     # 同一页里「开 / 关」交替各量 4 轮取最小值：单次测量会被共享 VPS 的抖动、图标请求的回调带偏（实测偏差可达 ±60%）。
@@ -616,7 +624,7 @@ def extras(b):
     t_on, t_off = page.evaluate(bench)
     check("性能：「常用」一行 + 折叠判断对 renderHome 的开销（同页交替取最小值：开 ≤ 关 × 1.35 + 2ms，且 < 40ms）", t_on <= t_off * 1.35 + 2 and t_on < 40, (round(t_on, 2), round(t_off, 2)))
     print("   renderHome with frequent row %.2f ms vs without %.2f ms" % (t_on, t_off))
-    page.locator("#homeLookBtn").click(); page.wait_for_timeout(300)
+    open_tools(page); page.locator("#homeLookBtn").click(); page.wait_for_timeout(300)
     shot(page, "W6-look-modal-frequent-1440")
     page.locator('[data-home-freq="off"]').click(); page.wait_for_timeout(300)
     off = page.evaluate("() => [document.querySelectorAll('.is-frequent').length, document.cookie.includes('bh_home_hits='), document.cookie.includes('bh_home_freq=off'), document.querySelector('[data-home-freq=\"off\"]').getAttribute('aria-checked')]")
@@ -653,7 +661,7 @@ def degrade_and_perf(b):
     check("减少动态效果：让路不做位移动画，排序照常生效", (not moved) and pending(ctx)[2] == "给域名续费", pending(ctx)[:3])
     ctx.close()
     ctx, page = open_page(b, 1440, 900, forced_colors="active")
-    page.locator("#homeEditBtn").click(); page.wait_for_timeout(300)
+    open_tools(page); page.locator("#homeEditBtn").click(); page.wait_for_timeout(300)
     shot(page, "V14-forced-colors-arrange-1440")
     check("强制颜色：壁纸让路，把手 / 移除按钮仍可见", page.evaluate("() => !document.documentElement.classList.contains('wall-on') && getComputedStyle(document.querySelector('.todo-grip')).opacity === '1'") and page.locator("[data-arrange-remove]").first.is_visible())
     ctx.close()

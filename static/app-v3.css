@@ -1291,7 +1291,7 @@ input[type="search"]::-webkit-search-cancel-button:hover { opacity: .9; }
 
 .home-notice { justify-content: center; margin: 18px 0 0; }
 /* 工具条（密度 / 外观 / 添加 / 编辑）是偶尔才用的设置，不该横在搜索框和图标之间：
-   默认收在时钟行右端的「⋯」后面，点一下才展开；主区够宽（≥ 880px）时常驻右上角，够不着时钟。
+   不论屏幕多宽，默认都收在右上角的「⋯」后面，点一下才展开；主区够宽（≥ 880px）时在「⋯」左边同一行展开，不顶动下面的内容。
    放不下时换行而不是把页面撑宽：手机上页面一旦超宽，整页（连同弹窗）都会被缩小、右侧被裁掉。 */
 .home-toolbar { display: none; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; margin: 12px 0 0; }
 .home-top.tools-open .home-toolbar { display: flex; }
@@ -1305,8 +1305,9 @@ input[type="search"]::-webkit-search-cancel-button:hover { opacity: .9; }
 .home-tools-toggle:hover, .home-tools-toggle[aria-expanded="true"] { color: var(--text); border-color: var(--border-strong); background: var(--surface-hover); }
 .home-tools-toggle .ic { width: 17px; height: 17px; fill: currentColor; stroke: none; }
 @container (min-width: 880px) {
-  .home-tools-toggle { display: none; }
-  .home-toolbar, .home-top.tools-open .home-toolbar { position: absolute; top: 0; right: 0; display: flex; flex-wrap: nowrap; margin: 0; }
+  .home-tools-toggle { width: 38px; height: 38px; }   /* 与展开的胶囊同高 */
+  .home-top.tools-open .home-toolbar { position: absolute; top: 0; right: 44px; flex-wrap: nowrap; margin: 0; }
+  .home-top.tools-open .hub-reactor__hud.is-tr { visibility: hidden; }   /* 右上角的装饰读数让位，不被工具条压住半截 */
   .home-view-toggle button span, .home-look-btn span, #homeEditBtn span { display: none; }
   .home-look-btn, #homeEditBtn { padding: 0 9px; }
 }
@@ -1886,12 +1887,8 @@ html.wall-on .home-engine-btn { background: rgba(255, 255, 255, .1); border-colo
 .bm-fields-block:has(> .field-item.is-primary:first-child) > .field-item:last-child:nth-child(even),
 .bm-fields-block:not(:has(> .field-item.is-primary)) > .field-item:last-child:nth-child(odd) { grid-column: 1 / -1; }
 
-/* 首页右上角工具条：显示方式只留图标（名字在悬停提示里），平时淡一点，指到时才完全显出，不和时钟抢眼。 */
+/* 首页右上角工具条：显示方式只留图标（名字在悬停提示里）。 */
 @container (min-width: 1240px) { .home-view-toggle button span { display: none; } }
-@media (hover: hover) {
-  .home-toolbar { opacity: .66; transition: opacity .18s ease; }
-  .home-top:hover .home-toolbar, .home-toolbar:focus-within, .home-toolbar:has([aria-pressed="true"]) { opacity: 1; }
-}
 
 /* 设置页：带开关的卡片是一行一项——左边标题 + 一句说明，右边开关或输入框；整行都能点开关。
    放不下时控件自己换到下一行（手机上），不再出现「标签悬在输入框上、开关孤零零在左边」。 */
@@ -1994,7 +1991,7 @@ label.set-row { cursor: pointer; }
 }
 @media (width <= 760px) and (forced-colors: active) { .tab.active svg.ic { outline: 2px solid CanvasText; } }
 
-/* 首页右上角的工具条（主区够宽、常驻时）：五个按钮收进同一条胶囊（iOS 26 / macOS 的分组工具栏），不再是五颗各自描边的药丸。
+/* 首页右上角的工具条（主区够宽、展开时）：五个按钮收进同一条胶囊（iOS 26 / macOS 的分组工具栏），不再是五颗各自描边的药丸。
    按钮本身去掉底和边，悬停才出浅底；按下态（编辑中）仍是墨色实心。窄的时候它在「⋯」后面换行展开，保持原样。 */
 @container (min-width: 880px) {
   .home-toolbar, .home-top.tools-open .home-toolbar { gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-1); }
@@ -4064,12 +4061,6 @@ html.hub-scifi[data-theme="light"]:not(.wall-on) .omni-row.is-active::before {
 }
 html[data-theme="light"]:not(.wall-on) .home-tile:not(.home-widget):hover .tile-link {
   background: rgba(67, 56, 202, .04);
-}
-@media (hover: hover) {
-  html[data-theme="light"]:not(.wall-on) .home-toolbar { opacity: .88; }
-  html[data-theme="light"]:not(.wall-on) .home-top:hover .home-toolbar,
-  html[data-theme="light"]:not(.wall-on) .home-toolbar:focus-within,
-  html[data-theme="light"]:not(.wall-on) .home-toolbar:has([aria-pressed="true"]) { opacity: 1; }
 }
 html[data-theme="light"]:not(.wall-on) .home-arrange-bar {
   background: var(--sc-surface);

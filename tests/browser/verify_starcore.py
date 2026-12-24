@@ -35,16 +35,16 @@ def geometry(page):
         el.textContent = text;
         return {day: root.classList.contains('wall-day'), overflow: root.scrollWidth - root.clientWidth,
                 clock: clock.top, search: rect('#homeSearchBox').top, tile: rect('#homeList .home-tile').top,
-                chips: rect('#libChips').bottom, tools: rect('#homeTools').top, clockWidth: clock.width, clockHeight: clock.height};
+                chips: rect('#libChips').bottom, tools: rect('#homeToolsToggle').top, clockWidth: clock.width, clockHeight: clock.height};
     }""")
     check(f"B1 {width} 白昼星核无横向溢出", metrics["day"] and metrics["overflow"] <= 0, metrics)
     if width == DESKTOP[0]:
         check("B1 桌面搜索框 ≤ 260px，首个图标 ≤ 460px",
               0 < metrics["search"] <= 260 and 0 < metrics["tile"] <= 460, metrics)
     elif width == TALL[0]:
-        # 高窗口：内容整体下移到视觉中心（不再挤在顶端），工具条仍在分组条正下方。
+        # 高窗口：内容整体下移到视觉中心（不再挤在顶端），「⋯」仍在分组条正下方。
         height = page.viewport_size["height"]
-        check("B1 高窗口搜索框落在 35%–45% 高度，工具条不跟着下移",
+        check("B1 高窗口搜索框落在 35%–45% 高度，「⋯」不跟着下移",
               height * .35 <= metrics["search"] <= height * .45 and metrics["tools"] - metrics["chips"] < 30, metrics)
     if width in (DESKTOP[0], TALL[0]):
         # 画布没有 DOM 边界。按 reactorAnchor 的半径核对圆环与分组条、搜索框之间的净空。
@@ -181,8 +181,7 @@ def focus(browser):
             page.wait_for_selector("#omniInput:focus")
             tab_to("#omniInput", ".omni-head")
             page.keyboard.press("Escape")
-            if size == PHONE:
-                page.locator("#homeToolsToggle").tap()
+            page.locator("#homeToolsToggle").click()
             tab_to("#homeAddLink")
             page.keyboard.press("Enter")
             page.wait_for_selector("#linkModal.show")
@@ -199,6 +198,7 @@ def isolation(browser):
     for theme, wallpaper in (("light", "aurora"), ("dark", "off")):
         label = f"B6 {theme}/{wallpaper}"
         with home(browser, DESKTOP, theme, wallpaper) as page:
+            page.locator("#homeToolsToggle").click()
             page.locator("#homeAddLink").focus()
             page.keyboard.press("Enter")
             page.wait_for_selector("#linkModal.show")

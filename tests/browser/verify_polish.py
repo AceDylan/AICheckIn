@@ -59,7 +59,7 @@ def contrast_and_overlays(b):
     # 浅色主题 + 壁纸：弹窗 / 命令面板 / 提示条 / 排序菜单固定深色
     ctx, page = open_page(b, 1440, 900, cookies={"bh_theme": "light", "bh_wallpaper": "aurora"})
     check("浅色 + 壁纸：场景已启用", page.evaluate("() => document.documentElement.classList.contains('wall-on') && document.documentElement.dataset.theme === 'light'"))
-    page.locator("#homeToolsToggle").click() if page.locator("#homeToolsToggle").is_visible() else None
+    open_tools(page)
     page.locator("#homeAddLink").click(); page.wait_for_selector("#linkModal.show")
     bg, fg = rgb(page, "#linkModal .modal", "backgroundColor"), rgb(page, "#linkModal .modal", "color")
     check("浅色 + 壁纸：弹窗是深色实底 + 浅色字", bg == "rgb(21, 23, 29)" and fg == "rgb(242, 243, 246)", (bg, fg))
@@ -75,7 +75,7 @@ def contrast_and_overlays(b):
     ctx.close()
     # 对照：浅色、不开壁纸——弹窗仍是白的（只改壁纸场景）
     ctx, page = open_page(b, 1440, 900, cookies={"bh_theme": "light", "bh_wallpaper": "off"})
-    page.locator("#homeToolsToggle").click() if page.locator("#homeToolsToggle").is_visible() else None
+    open_tools(page)
     page.locator("#homeAddLink").click(); page.wait_for_selector("#linkModal.show")
     check("浅色、无壁纸：弹窗保持白底深字（不受影响）", rgb(page, "#linkModal .modal", "backgroundColor") == "rgb(255, 255, 255)" and rgb(page, "#linkModal .modal", "color") == "rgb(24, 35, 58)")
     shot(page, "P4-light-nowall-modal")

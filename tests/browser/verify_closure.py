@@ -46,7 +46,7 @@ def modal_delete(b):
     reset()
     ctx, page = open_page(b, 1440, 900, cookies={"bh_theme": "light", "bh_wallpaper": "off"})
     seed = group_links(ctx, "daily")
-    page.locator("#homeAddLink").click(); page.wait_for_timeout(300)
+    open_tools(page); page.locator("#homeAddLink").click(); page.wait_for_timeout(300)
     check("新建网址：没有「删除」", page.locator("#linkDelete").is_hidden())
     page.locator("#linkCancel").click(); page.wait_for_timeout(200)
     first = page.locator("#homeList .home-tile:has(button[onclick^=\"editLink('daily'\"])").first
@@ -73,7 +73,7 @@ def modal_delete(b):
 def arrange_menu(b):
     reset()
     ctx, page = open_page(b, 1440, 900, cookies={"bh_theme": "light", "bh_wallpaper": "off"})
-    page.locator("#homeEditBtn").click(); page.wait_for_timeout(400)
+    open_tools(page); page.locator("#homeEditBtn").click(); page.wait_for_timeout(400)
     tiles = page.locator('[data-arrange-group="daily"] [data-arrange-id]')
     tiles.nth(1).focus(); page.keyboard.press("a"); page.wait_for_timeout(150)
     st = page.evaluate("() => [document.activeElement.dataset.arrangeId || document.activeElement.id, document.getElementById('homeSearch').value]")
@@ -142,7 +142,7 @@ def arrange_menu(b):
 def mobile_modal_and_chips(b):
     reset()
     ctx, page = open_page(b, 1440, 900, cookies={"bh_theme": "light", "bh_wallpaper": "off"})
-    page.locator("#homeAddLink").click(); page.wait_for_timeout(300)
+    open_tools(page); page.locator("#homeAddLink").click(); page.wait_for_timeout(300)
     check("桌面：弹窗头部不显示 ✕", page.locator("#linkModal .modal-x").is_hidden())
     ctx.close()
     ctx, page = open_page(b, 390, 844, mobile=True, cookies={"bh_theme": "light"})

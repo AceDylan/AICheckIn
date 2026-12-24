@@ -43,16 +43,24 @@ class HomeLayoutGuardsTest(unittest.TestCase):
         for label in ('aria-label="极简"', 'aria-label="信息"', 'aria-label="卡片"', 'aria-label="外观"'):
             self.assertIn(label, self.block('id="homeTools"', '</div>\n            </div>'))
 
-    def test_toolbar_is_collapsed_by_default_and_docks_by_container_width(self):
-        """看的是主区宽度（侧栏收没收都会变）而不是视口：用容器查询；不支持容器查询的浏览器退回「⋯」展开。"""
+    def test_toolbar_is_collapsed_by_default_at_every_width(self):
+        """看的是主区宽度（侧栏收没收都会变）而不是视口：用容器查询；够宽时在「⋯」左边同一行展开，默认仍然收着。"""
         self.assertIn(".home-top { position: relative; container-type: inline-size; }", self.css)
         rule = re.search(r"\n\.home-toolbar \{([^}]*)\}", self.css).group(1)
         self.assertIn("display: none", rule)
         self.assertIn("flex-wrap: wrap", rule)      # 回归：放不下就换行，绝不把手机页面撑宽
         self.assertIn(".home-top.tools-open .home-toolbar { display: flex; }", self.css)
         docked = self.css[self.css.index("@container (min-width: 880px)"):self.css.index("@container (min-width: 1240px)")]
-        self.assertIn(".home-tools-toggle { display: none; }", docked)
-        self.assertRegex(docked, r"\.home-toolbar, \.home-top\.tools-open \.home-toolbar \{ position: absolute; top: 0; right: 0; display: flex;")
+        self.assertIn(".home-top.tools-open .home-toolbar { position: absolute; top: 0; right: 44px;", docked)
+        self.assertNotIn(".home-tools-toggle { display: none; }", self.css)
+        self.assertNotRegex(self.css, r"(?m)^\s*\.home-toolbar, \.home-top\.tools-open \.home-toolbar \{[^}]*display:")
+        # 「⋯」不在会随高窗口下移的 header 里，和工具条一起留在顶端。
+        self.assertNotIn('id="homeToolsToggle"', self.block('<header class="home-hero"', '</header>'))
+
+    def test_focus_falls_back_to_the_toggle_when_the_toolbar_is_collapsed(self):
+        self.assertIn("function focusHomeTool(id) {", self.script)
+        self.assertNotIn("$('homeDeckBtn').focus()", self.script)
+        self.assertNotIn("$('homeEditBtn').focus()", self.script)
 
     def test_tall_windows_push_the_clock_down_without_moving_the_toolbar(self):
         """高窗口把多出来的高度分一半给上方；手机和 900px 以内的窗口不变。用固定的小视口，地址栏伸缩时不跳。"""
