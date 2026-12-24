@@ -19,7 +19,7 @@
 
 1. 读元素相关的样式和结构。每个方案写成一个 CSS 文件（必要时加一个 JS 文件），放在仓库外的临时目录，**不改仓库**。
    三个方案要真有区别（版式、层次、装饰的取舍不同），不是同一版换三个颜色。
-2. 出图（隔离实例 + 合成数据，不碰线上）：
+2. 出图（隔离实例 + 合成数据，不碰线上；要装了 playwright 和 Flask 的 Python，开发机上是 `/root/tmp/aicheckin-venv/bin/python`）：
 
    ```bash
    python tools/design_shots.py --select '#deckCards .deck-card' \
