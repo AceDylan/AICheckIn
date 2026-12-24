@@ -10,6 +10,7 @@ import sys
 
 from common import *   # noqa: F401,F403
 import verify_ask as ask
+import verify_gate as gate
 from verify_ask import RESULTS, check, model_in, prompt_in, ready
 
 MODEL = "hermes-agent"
@@ -127,13 +128,112 @@ def send(b, halo):
     check("地址没超过对面的上限", len(redirect) <= 2048 and not text.endswith("…"), len(redirect))
     check("切到了 AI 聊天，草稿已清空", page.evaluate("() => currentViewName()") == "chat" and page.input_value("#designText") == "")
 
-    # 内嵌页面里选不了，要说清楚
+    # 内嵌页面不回话（旧版、登录页）：说清楚，不能一直等
     page.wait_for_function("() => document.getElementById('chatLoading').hidden", timeout=20000)   # 假站不会说「好了」，等兜底
     page.wait_for_timeout(1200)
     start(page)
     page.mouse.click(900, 400)
-    page.wait_for_timeout(200)
-    check("点在内嵌的聊天页上：说明选不了，不给「写需求」", "内嵌" in hint(page) and not page.is_visible("#designNext"), hint(page))
+    page.wait_for_timeout(100)
+    check("正在问的时候说一声", "正在看" in hint(page), hint(page))
+    page.wait_for_timeout(1700)
+    check("内嵌页不回话：说明选不了，不给「写需求」", "没有回应" in hint(page) and not page.is_visible("#designNext"), hint(page))
+    page.mouse.click(*centre(page, "#themeToggle"))
+    check("接着点本站的东西照样能选", "切换主题" in hint(page) and page.is_visible("#designNext"), hint(page))
+    ctx.close()
+
+
+# 假内嵌站回答「这个位置是什么」：形状同四个服务里的 hub-design.ts / hubDesign.ts / hubdesign.js。__mode：slow = 慢 400ms，evil = 冒充别的问题。
+_ANSWER = """
+addEventListener('message', e => {
+  const d = e.data; if (!d || d.source !== 'hub' || d.type !== 'design') return;
+  window.__asked = (window.__asked || 0) + 1;
+  const chain = [];
+  for (let el = document.elementFromPoint(d.x, d.y); el && el !== document.documentElement; el = el.parentElement) {
+    const b = el.getBoundingClientRect();
+    chain.push({ tag: el.localName, id: el.id, cls: [...el.classList], name: el.matches('button, h1') ? el.textContent : '', x: b.left, y: b.top, w: b.width, h: b.height });
+  }
+  const answer = { type: 'design', id: window.__mode === 'evil' ? d.id - 1 : d.id, page: '/fake', chain };
+  setTimeout(() => post(answer), window.__mode === 'slow' ? 400 : 0);
+});
+const box = document.createElement('div'); box.id = 'fakeBox'; box.innerHTML = '<div class="same"><button class="deep" onclick="window.__clicks++">深处的按钮</button></div>';
+box.style.cssText = 'position:absolute;left:60px;top:55%%;width:240px;height:90px;background:#ddd';
+box.firstChild.style.cssText = 'height:90px'; box.querySelector('button').style.cssText = 'margin:20px;width:120px;height:40px';
+document.body.append(box);
+"""
+
+
+class _Chat(gate._Halo):
+    """假 HaloWebUI：平时像旧版一样不说话，embeds 那几段换成会报到、会回答的。"""
+    talks = False
+
+    def do_GET(self):
+        (gate._Halo if self.talks else ask._Halo).do_GET(self)
+
+
+def near(a, b, slack=1.5):
+    return all(abs(x - y) <= slack for x, y in zip(a, b))
+
+
+def embeds(b, width, height, mobile, name):
+    """四个内嵌服务：同一颗按钮、同一套操作，选中的是框里的元素，需求写明那个服务自己的仓库。"""
+    _Chat.talks = True
+    ctx = new_context(b, width, height, mobile=mobile)
+    page = ready(ctx.new_page())
+    page.set_default_timeout(8000)
+    narrow = page.evaluate("() => innerWidth <= 760")
+    tap = page.touchscreen.tap if mobile else page.mouse.click
+    for view, label, repo in (("chat", "AI 聊天", "HaloWebUI 界面需求，照 /root/HaloWebUI 仓库"), ("vault", "笔记", "WebObsidian 界面需求，照 /root/work/webobsidian 仓库"),
+                              ("fleet", "监控", "CFSM-SAO 界面需求，照 /root/work/cfsm-sao 仓库"), ("gateway", "网关", "llm-gateway 界面需求，照 /root/work/llm-gateway 仓库")):
+        who = "%s · %s" % (name, label)
+        page.evaluate("(v) => switchView(v)", view)
+        page.wait_for_function("(v) => frameShown(v)", arg=view, timeout=25000)
+        page.wait_for_timeout(1500)   # 光圈接力播完
+        el = page.query_selector("#%s iframe" % gate.STAGES[view])
+        inner, outer = el.content_frame(), el.bounding_box()
+        rect = "(s) => { const b = document.querySelector(s).getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; }"
+        x, y, w, h = inner.evaluate(rect, "button.deep")
+        start(page, mobile=narrow)
+        tap(outer["x"] + x + w / 2, outer["y"] + y + h / 2)
+        page.wait_for_selector("#designNext:not([hidden])", timeout=4000)
+        got = page.locator("#designFrame").bounding_box()
+        check(who + "：高亮框套在框里那颗按钮上", near((got["x"], got["y"], got["width"], got["height"]), (outer["x"] + x, outer["y"] + y, w, h)), (got, outer, x, y))
+        check(who + "：说得出是哪个服务、哪个元素，按钮没被触发", label in hint(page) and "深处的按钮" in hint(page) and inner.evaluate("() => window.__clicks || 0") == 0, hint(page))
+        page.evaluate("() => document.getElementById('designUp').click()")
+        got = page.locator("#designFrame").bounding_box()
+        check(who + "：「选大一层」选到外面那块", near((got["width"], got["height"]), (240, 90)), got)
+        shot(page, "embed-%s-%d" % (view, width))
+        page.click("#designNext")
+        page.wait_for_selector("#designModal.show")
+        text = page.evaluate("() => HubDesign.compose(DESIGN.info, '太挤了', 'plan')")
+        check(who + "：需求写的是它自己的仓库", text.startswith("/officlaude " + repo), text)
+        check(who + "：带上框内路径和框的大小", "div.same < div#fakeBox" in text and "%d×%d（内嵌" % (round(outer["width"]), round(outer["height"])) in text, text)
+        page.evaluate("() => document.getElementById('designCancel').click()")
+        page.wait_for_timeout(300)
+    if not mobile:
+        start(page)
+        inner.evaluate("() => { window.__mode = 'slow'; }")
+        page.mouse.click(outer["x"] + x + w / 2, outer["y"] + y + h / 2)
+        page.wait_for_timeout(80)
+        page.mouse.click(*centre(page, "#themeToggle"))
+        page.wait_for_timeout(700)
+        check("框里回得慢、期间点了别处：晚到的回答作废", "切换主题" in hint(page), hint(page))
+        inner.evaluate("() => { window.__mode = 'evil'; }")
+        page.mouse.click(outer["x"] + x + w / 2, outer["y"] + y + h / 2)
+        page.wait_for_timeout(1800)
+        check("编号对不上的回答不算数", "没有回应" in hint(page), hint(page))
+        inner.evaluate("() => { window.__mode = ''; }")
+        page.click("#designPause")
+        page.mouse.click(outer["x"] + x + w / 2, outer["y"] + y + h / 2)
+        page.wait_for_timeout(150)
+        check("先操作页面：点击进到框里", inner.evaluate("() => window.__clicks") == 1)
+        page.click("#designPause")
+        page.mouse.click(outer["x"] + x + w / 2, outer["y"] + y + h / 2)
+        page.wait_for_selector("#designNext:not([hidden])")
+        page.set_viewport_size({"width": width - 200, "height": height})
+        page.wait_for_timeout(300)
+        check("窗口变了：框里的选中作废，不留错位的高亮框", not page.is_visible("#designFrame") and "点一下" in hint(page), hint(page))
+        page.click("#designQuit")
+    _Chat.talks = False
     ctx.close()
 
 
@@ -185,14 +285,20 @@ def touch(b, width, height, name):
 
 
 def main():
-    halo = ask._serve(ask._Halo)
-    ask._Halo.hub_origin = BASE
+    halo = ask._serve(_Chat)
+    ask._Halo.hub_origin = gate._Peer.hub_origin = BASE
     os.environ.update(HUB_CHAT_URL=halo, HUB_TRUSTED_EMBED_ADMIN_SECRET=secrets.token_hex(32), HUB_PUBLIC_ORIGIN=BASE, HUB_DESIGN_MODEL=MODEL)
+    gate._FRAME_SCRIPT = gate._FRAME_SCRIPT.replace("%(body)s", _ANSWER + "%(body)s")
+    for name, peer in (("VAULT", gate._Vault), ("MONITOR", gate._Fleet), ("GATEWAY", gate._Gateway)):
+        os.environ["HUB_%s_URL" % name] = ask._serve(peer)
+        os.environ["HUB_%s_EMBED_SECRET" % name] = secrets.token_hex(32)
     start_server()
     with sync_playwright() as p:
         b = launch(p)
         parts = {"locked": lambda: locked(b), "desktop": lambda: desktop(b), "send": lambda: send(b, halo), "limit": lambda: limit(b),
-                 "phone": lambda: touch(b, 390, 844, "手机"), "fold": lambda: touch(b, 771, 835, "折叠屏内屏")}
+                 "phone": lambda: touch(b, 390, 844, "手机"), "fold": lambda: touch(b, 771, 835, "折叠屏内屏"),
+                 "embed": lambda: embeds(b, 1440, 900, False, "桌面"), "embed-fold": lambda: embeds(b, 771, 835, True, "折叠屏内屏"),
+                 "embed-phone": lambda: embeds(b, 390, 844, True, "手机")}
         for name in sys.argv[1:] or parts:
             try:
                 parts[name]()

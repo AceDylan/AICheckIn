@@ -2726,6 +2726,7 @@
       if (data.type === 'open-note') { openVaultNote(data.path); return; }
       if (data.type === 'reauth') { reenterChat(data.path); return; }
       if (data.type === 'beacon') { onFrameBeacon(frame, data); return; }
+      if (data.type === 'design') { onFrameDesign(frame, data); return; }
       // 等票时旧框仍是当前框；换框后上面的 source 检查会忽略它。
       if (data.type === 'ready') { showChatFrame(); return; }
       if (data.type === 'auth') {
@@ -3042,6 +3043,7 @@
       const frame = vaultFrame();
       if (!frame || e.source !== frame.contentWindow || !e.origin || e.origin !== vaultOrigin()) return;
       if (data.type === 'beacon') { onFrameBeacon(frame, data); return; }
+      if (data.type === 'design') { onFrameDesign(frame, data); return; }
       if (data.type === 'ready') {
         BEACON.mute.delete(frame);   // 登录页那会儿没回过话不算数：现在里面是笔记应用了
         VAULT_EMBED.ready = frame; VAULT_EMBED.covered = 0; tellVaultKeyboard();
@@ -3165,6 +3167,7 @@
       const data = e.data;
       if (!data || typeof data !== 'object' || data.source !== 'cfsm') return;
       if (data.type === 'beacon') { onFrameBeacon(frame, data); return; }
+      if (data.type === 'design') { onFrameDesign(frame, data); return; }
       if (data.type === 'ready') {
         frame.contentWindow.postMessage({ source: 'hub', type: 'theme', theme: frameTheme('fleet') === 'light' ? 'light' : 'dark' }, e.origin);
         if (FLEET.shown) { if (currentViewName() !== 'fleet') tellFrame('fleet', 'leave'); }
@@ -3262,6 +3265,7 @@
       const data = e.data;
       if (!data || typeof data !== 'object' || data.source !== 'llmgateway') return;
       if (data.type === 'beacon') { onFrameBeacon(frame, data); return; }
+      if (data.type === 'design') { onFrameDesign(frame, data); return; }
       if (data.type === 'ready') {
         frame.contentWindow.postMessage({ source: 'hub', type: 'theme', theme: frameTheme('gateway') }, e.origin);
         if (GATEWAY.shown) { if (currentViewName() !== 'gateway') tellFrame('gateway', 'leave'); }
@@ -3676,11 +3680,33 @@
       });
       return DESIGN.loading;
     }
+    // 「改界面」点在内嵌页上：框是别的站，读不到里面，把框内坐标发过去问那里是什么元素。只认当前视图的框，
+    // 目标源写死成配置的那个；回话走各框自己的消息监听（那里核对过窗口和来源）。1.5 秒没回话就当它不会答。
+    const DESIGN_ASK = { seq: 0, frame: null, done: null };
+    function designFrame() {
+      const name = currentViewName();
+      return FRAME_VIEWS.includes(name) && frameShown(name) ? frameTarget(name)[0] : null;
+    }
+    function askDesign(x, y) {
+      const frame = designFrame();
+      if (!frame) return Promise.resolve(null);
+      if (DESIGN_ASK.done) DESIGN_ASK.done(null);
+      const id = ++DESIGN_ASK.seq, origin = frameTarget(currentViewName())[1];
+      return new Promise(resolve => {
+        const timer = setTimeout(() => DESIGN_ASK.done(null), 1500);
+        DESIGN_ASK.frame = frame;
+        DESIGN_ASK.done = (data) => { clearTimeout(timer); DESIGN_ASK.frame = DESIGN_ASK.done = null; resolve(data); };
+        try { frame.contentWindow.postMessage({ source: 'hub', type: 'design', id, x, y }, origin); } catch (_) { DESIGN_ASK.done(null); }
+      });
+    }
+    function onFrameDesign(frame, data) {
+      if (DESIGN_ASK.done && frame === DESIGN_ASK.frame && data.id === DESIGN_ASK.seq) DESIGN_ASK.done(data);
+    }
     async function startDesign() {
       if (!designAvailable()) return;
       try { await loadDesign(); } catch (_) { toast('没能加载「改界面」，检查网络后再试', 'err'); return; }
       if (!designAvailable()) return;
-      if (!DESIGN.picker) DESIGN.picker = window.HubDesign.create({ view: currentViewName, onPick: openDesign, onStop() {} });
+      if (!DESIGN.picker) DESIGN.picker = window.HubDesign.create({ view: currentViewName, frame: designFrame, theme: () => frameTheme(currentViewName()), ask: askDesign, onPick: openDesign, onStop() {} });
       DESIGN.picker.start();
     }
     function renderDesignCount() {

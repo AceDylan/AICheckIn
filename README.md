@@ -331,9 +331,16 @@ HUB_CHAT_MODEL=gpt-chat     # 留空 = 不指定，用 HaloWebUI 的默认模型
 2. 写想怎么改，选「先出方案图」（给 3 个效果图，选定后才改代码并发布）或「直接改并发布」。
 3. 切到「AI 聊天」，需求已填在输入框里，看过再点发送。开头的 `/officlaude` 可以换成别的 runner。
 
-带过去的是页面名、元素的标签 / id / 类名、标题或按钮上的字、窗口大小和深浅色；输入框的值和普通正文不带。
-内嵌的聊天、笔记、监控、网关里的内容选不了，画布画的星核也选不到（可以选它所在的那一块，再用文字说）。
+带过去的是页面名、元素的标签 / id / 类名、标题或按钮上的字、窗口大小和主题；输入框的值和普通正文不带。
+画布画的星核、星图选不到里面的一笔（可以选它所在的那一块，再用文字说）。
 runner 按 [docs/DESIGN_REQUEST.md](docs/DESIGN_REQUEST.md) 处理，效果图用 `tools/design_shots.py` 出。
+
+在「AI 聊天」「笔记」「监控」「网关」标签页里也是这颗按钮，框里的内容同样能点选，需求会派到那个服务自己的仓库
+（HaloWebUI / WebObsidian / CFSM-SAO / llm-gateway，各有一份 `docs/DESIGN_REQUEST.md`；仓库路径写在
+`static/design-pick.js` 的 `FRAME_PROJECTS`）。要滚动、切页或开弹窗，先点「先操作页面」，摆好再点「继续选」。
+做法：框是别的站，这边读不到里面，就把点的位置发过去问，协议是
+`{source:'hub', type:'design', id, x, y}` → `{source:<那边的名字>, type:'design', id, page, chain}`，
+`chain` 是那个位置的元素和外面各层，每层 `{tag, id, cls, name, x, y, w, h}`（框内坐标）。1.5 秒没回话就提示选不了。
 
 ```bash
 # .env
