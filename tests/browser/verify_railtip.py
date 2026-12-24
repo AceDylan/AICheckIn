@@ -68,5 +68,38 @@ def rail(b):
     ctx.close()
 
 
+# 当前项底色（滑块）和当前项之间四条边的最大偏差；没有滑块时回 null。
+NAV_PILL_GAP = """() => { const a = document.querySelector('.tabs .tab.active').getBoundingClientRect(), p = document.querySelector('.cine-nav-pill').getBoundingClientRect();
+  return a.width && p.width ? Math.max(...['left', 'top', 'right', 'bottom'].map(k => Math.abs(a[k] - p[k]))) : null; }"""
+# 页脚按钮排得最挤的情形：「改界面」也在。回胶囊里文字被裁掉的像素数，和页脚有没有顶出侧栏。
+LOCK_PILL_FIT = """() => { document.getElementById('designOpen').hidden = false;
+  const pill = document.getElementById('lockPill'), text = pill.querySelector('span').getBoundingClientRect(), box = pill.getBoundingClientRect();
+  const foot = document.querySelector('.sidebar-foot'), pad = parseFloat(getComputedStyle(pill).paddingRight);
+  return { text: pill.textContent, cut: text.right - (box.right - pad), over: foot.scrollWidth - foot.clientWidth }; }"""
+
+
+def sidebar_toggle(b):
+    """收起 / 展开侧栏：当前项的底色跟着变宽变窄，页脚的解锁状态不被裁。"""
+    reset()
+    for w, h, touch in ((1440, 900, False), (1024, 768, True), (771, 835, True)):
+        for theme in ("light", "dark"):
+            tag = "%d %s" % (w, theme)
+            ctx, page = open_page(b, w, h, mobile=touch, cookies={"bh_home_nav": "rail", "bh_theme": theme})
+            check(tag + " 图标栏：底色包住当前项", page.evaluate(NAV_PILL_GAP) <= 1, page.evaluate(NAV_PILL_GAP))
+            page.locator("#navToggle").click(); page.wait_for_timeout(700)
+            check(tag + " 展开后：底色铺满整行", page.evaluate(NAV_PILL_GAP) <= 1 and page.locator(".cine-nav-pill").bounding_box()["width"] > 150, page.evaluate(NAV_PILL_GAP))
+            fit = page.evaluate(LOCK_PILL_FIT)
+            check(tag + " 展开后：「已解锁」显示完整", fit["text"] == "已解锁" and fit["cut"] <= 0.5 and fit["over"] <= 0, fit)
+            shot(page, "P10-sidebar-%d-%s" % (w, theme))
+            page.locator("#navToggle").click(); page.wait_for_timeout(700)
+            check(tag + " 再收起：底色收回图标大小", page.evaluate(NAV_PILL_GAP) <= 1 and page.locator(".cine-nav-pill").bounding_box()["width"] < 60, page.evaluate(NAV_PILL_GAP))
+            ctx.close()
+    for w in (1440, 1024):
+        ctx, page = open_page(b, w, 900, unlocked=False, cookies={"bh_home_nav": "full"})
+        fit = page.evaluate(LOCK_PILL_FIT)
+        check("%d 未解锁：「点击解锁」显示完整" % w, fit["text"] == "点击解锁" and fit["cut"] <= 0.5 and fit["over"] <= 0, fit)
+        ctx.close()
+
+
 if __name__ == "__main__":
-    main((rail,))
+    main((rail, sidebar_toggle))

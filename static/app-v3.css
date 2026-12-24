@@ -276,7 +276,7 @@ svg.ic { width: 18px; height: 18px; flex: 0 0 auto; stroke: currentColor; fill: 
 
 .sidebar-foot { display: flex; align-items: center; gap: 6px; margin-top: auto; padding: 10px 2px 0; border-top: 1px solid var(--border); }
 .lock-pill {
-  display: inline-flex; align-items: center; gap: 6px; flex: 1; min-width: 0; padding: 6px 10px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 1; min-width: 0; padding: 6px 10px;
   border-radius: 999px; background: var(--surface-2); color: var(--text-3); font-size: 11px; font-weight: 520;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; border: 1px solid var(--border);
   transition: all .15s ease;
@@ -3205,7 +3205,7 @@ html.hub-scifi.cine-nav-running::view-transition-new(hub-page) { animation: sf-j
   html.hub-scifi .sidebar { box-shadow: 0 0 0 1px var(--sf-line), 0 0 46px -18px var(--sf-glow), 0 24px 60px -24px rgb(0 0 0 / .6); }
   html.hub-scifi.wall-on .sidebar { border-color: rgb(94 231 255 / .2); }
   html.hub-scifi .cine-nav-pill::before {
-    content: ""; position: absolute; left: -1px; top: 22%; bottom: 22%; width: 2px; border-radius: 2px;
+    content: ""; position: absolute; left: 0; top: 22%; bottom: 22%; width: 2px; border-radius: 2px;
     background: linear-gradient(var(--sf-cyan), var(--sf-violet)); box-shadow: 0 0 10px var(--sf-cyan), 0 0 2px var(--sf-cyan);
   }
 }

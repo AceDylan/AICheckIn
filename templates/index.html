@@ -8554,11 +8554,12 @@
     });
 
     // ===== 设置 =====
+    // 页脚一行还要放三个图标按钮，胶囊里最多放得下四个字；说明写在 title 里。
     function renderLockPill() {
       const pill = $('lockPill');
-      if (!STATE.admin_required) { pill.innerHTML = `${icon('unlock')}<span>开放编辑</span>`; pill.className = 'lock-pill is-open'; pill.title = '未设置管理密码，任何人都可编辑'; return; }
-      if (STATE.admin_unlocked) { pill.innerHTML = `${icon('unlock')}<span>已解锁 · 可编辑</span>`; pill.className = 'lock-pill is-open'; pill.title = STATE.private ? '私密模式：锁定后整站不可见' : '点击前往系统设置可锁定'; }
-      else { pill.innerHTML = `${icon('lock')}<span>只读 · 点击解锁</span>`; pill.className = 'lock-pill'; pill.title = '输入管理密码后可编辑'; }
+      if (!STATE.admin_required) { pill.innerHTML = `${icon('unlock')}<span>可编辑</span>`; pill.className = 'lock-pill is-open'; pill.title = '未设置管理密码，任何人都可编辑'; return; }
+      if (STATE.admin_unlocked) { pill.innerHTML = `${icon('unlock')}<span>已解锁</span>`; pill.className = 'lock-pill is-open'; pill.title = STATE.private ? '已解锁，可编辑。私密模式：锁定后整站不可见' : '已解锁，可编辑。点击前往系统设置可锁定'; }
+      else { pill.innerHTML = `${icon('lock')}<span>点击解锁</span>`; pill.className = 'lock-pill'; pill.title = '只读：输入管理密码后可编辑'; }
     }
     $('lockPill').addEventListener('click', () => { switchView('settings'); setTimeout(() => { if (ADMIN_PWD.isConnected && ADMIN_PWD.offsetParent) ADMIN_PWD.focus(); }, 80); });
     function renderSettings() {

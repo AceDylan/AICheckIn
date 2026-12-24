@@ -63,6 +63,9 @@
     current.finished.catch(() => {}).finally(() => { if (transition === current) { transition = null; root.classList.remove('cine-nav-running'); } });
   };
   window.addEventListener('resize', placePill, { passive: true });
+  // 收起 / 展开侧栏时导航跟着逐帧变宽变窄，窗口没变、也没有 class 变化：底色直接贴住当前项，不走自己的过渡（否则慢半拍，收起时还会撑出横向滚动条）。
+  const fitPill = () => { pill.style.transition = 'none'; placePill(); void pill.offsetWidth; pill.style.transition = ''; };
+  if (tabs && typeof ResizeObserver === 'function') new ResizeObserver(fitPill).observe(tabs);
   const navObserver = new MutationObserver(placePill);
   if (tabs) navObserver.observe(tabs, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'class'] });
   placePill();

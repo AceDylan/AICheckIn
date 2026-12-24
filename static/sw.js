@@ -66,7 +66,7 @@
 // v107：进笔记的光圈落在星图的星核上（笔记框也回答 beacon）；框 ⇄ 框热切换的光环也从目的框的光圈上扩开；换页后舞台入场直接到位，落点不再偶尔偏十几像素。
 // v108：浅色主题与白昼星核对齐 Starcore Light v1（靛蓝主操作与 2px 焦点、紧凑页首与醒目搜索、全站卡片 / 表单 / 状态标签图标 / 运行记录空态统一）。
 // v111：外壳新增「改界面」（点选元素提需求，脚本 design-pick.js）。
-const CACHE_VERSION = 'bh-shell-v113';
+const CACHE_VERSION = 'bh-shell-v114';
 const SHELL = [
   '/',
   '/static/app-v3.css',
