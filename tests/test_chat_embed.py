@@ -143,7 +143,7 @@ class LibraryRequiresLoginTest(ChatCase):
         self.assertFalse(data["locked"])
         self.assertEqual(data["bookmarks"][0]["url"], "https://dash.example")
         self.assertEqual(data["link_groups"][0]["links"][0]["url"], SECRET_HOST)
-        self.assertEqual(data["chat"], {"url": HALO})
+        self.assertEqual(data["chat"], {"url": HALO, "design": True})
 
     def test_locking_again_hides_everything(self):
         self.unlock()

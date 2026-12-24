@@ -2082,6 +2082,9 @@ def _parse_chat_model(raw):
 
 
 CHAT_MODEL = _parse_chat_model(os.environ.get("HUB_CHAT_MODEL", "gpt-chat"))
+# 「点选改界面」的需求交给哪个模型：要能派发 /officlaude 这类命令的那个 agent，普通聊天模型只会把它当一句话回答。
+# 留空 = 没有这个功能。对面只把文字填进输入框，发不发仍由人点（见 static/design-pick.js）。
+DESIGN_MODEL = _parse_chat_model(os.environ.get("HUB_DESIGN_MODEL", "hermes-agent"))
 
 # 本站对外的源，写进票据的「签发方」。通常不用配：直接取浏览器请求里的 Origin。
 # 反代改写了 Host / 协议、取出来不对时才需要显式写。
@@ -3952,7 +3955,7 @@ def api_configs():
         "holidays": holidays,
         # 「AI 聊天」标签页：HaloWebUI 的地址只给已解锁的人（没设管理密码时人人都算已解锁）。
         # 免登录票据另走 POST /api/chat/ticket，这里只有地址。
-        "chat": {"url": CHAT_URL} if chat_enabled() and unlocked else None,
+        "chat": {"url": CHAT_URL, "design": bool(DESIGN_MODEL)} if chat_enabled() and unlocked else None,
         # 笔记服务：地址和收件箱名只给已解锁的人；API key 永远不下发。
         "vault": {"url": VAULT_URL, "inbox": VAULT_INBOX} if vault_enabled() and unlocked else None,
         # 「笔记」标签页：同样只给已解锁的人。框里放的是本站的 /vault/open，票据不经过这里。
@@ -7817,7 +7820,8 @@ def api_chat_ticket():
     可选的 {"prompt": "..."} 会被编进地址，对面落地就自动发出去（见 chat_target_url）。
     可选的 {"back": "/c/<id>"}：框里的会话过期、对面请本站重新登录时，登录后回到那个对话。
     带问题的地址里还会挂上 HUB_CHAT_MODEL 指定的模型（默认 gpt-chat）；不带问题时不挂，
-    HaloWebUI 的默认模型不受影响。问题过长时后端自己截断并在回包里说明，前端据此提示。
+    HaloWebUI 的默认模型不受影响。{"design": true}：这是「点选改界面」的需求，改挂 HUB_DESIGN_MODEL，
+    放不下时不截断（少半句的需求会改错东西），回 400 让人删短。问题过长时后端自己截断并在回包里说明，前端据此提示。
     """
     guard = _guard_admin()
     if guard:
@@ -7827,6 +7831,10 @@ def api_chat_ticket():
     payload = request.get_json(silent=True)
     prompt = clean_chat_prompt(payload.get("prompt")) if isinstance(payload, dict) else ""
     back = clean_chat_back(payload.get("back")) if isinstance(payload, dict) else ""
+    design = isinstance(payload, dict) and payload.get("design") is True
+    if design and not (DESIGN_MODEL and prompt):
+        return jsonify({"ok": False, "error": "没有开启「改界面」，或需求是空的"}), 400
+    model = DESIGN_MODEL if design else CHAT_MODEL
     issuer = request_public_origin()
     blocker = chat_sso_blocker() or ("" if issuer else "issuer_unknown")
     handshake = ensure_chat_handshake(issuer)
@@ -7836,13 +7844,15 @@ def api_chat_ticket():
     if isinstance(handshake["frame_ancestors"], list) and issuer:
         framed_ok = issuer in handshake["frame_ancestors"]
     ticket = "" if blocker else issue_chat_ticket(CHAT_PURPOSE_ENTER, issuer, CHAT_URL)
-    url, sent, truncated = chat_target_url(CHAT_URL, prompt, ticket, CHAT_MODEL, back)
+    url, sent, truncated = chat_target_url(CHAT_URL, prompt, ticket, model, back)
+    if design and truncated:
+        return jsonify({"ok": False, "error": "需求太长，地址里放不下，请删短一些"}), 400
     resp = jsonify({
         "ok": True, "url": url, "sso": not blocker,
         "reason": blocker, "hint": _CHAT_SSO_HINTS.get(blocker, ""),
         "framed_ok": framed_ok,
         "prompt": sent, "prompt_truncated": truncated,
-        "model": CHAT_MODEL if sent else "",
+        "model": model if sent else "",
     })
     resp.headers["Cache-Control"] = "no-store"
     return resp

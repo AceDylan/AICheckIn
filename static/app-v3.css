@@ -2316,6 +2316,33 @@ html[data-theme="light"]:not(.wall-on) .smoke-check:not(.is-done) { color: #ffff
 .ask-hint { flex: 1 1 auto; min-width: 0; color: var(--text-2); text-align: right; }
 .ask-form .modal-actions { flex-wrap: wrap; margin-top: 4px; }
 
+/* 点选改界面（design-pick.js）：选中框不吃指针；操作条压在弹窗之上，因为弹窗里的东西也能选。
+   两者都用固定的深底浅字 / 双色描边，压在任何主题和壁纸上都看得清。--dock 是手机底栏占掉的高度。 */
+.design-frame {
+  position: fixed; z-index: 300; box-sizing: border-box; pointer-events: none;
+  border: 2px solid #6d8bff; border-radius: 6px; background: rgba(109, 139, 255, .14); box-shadow: 0 0 0 1px rgba(10, 12, 20, .55);
+}
+.design-frame[hidden], .design-bar[hidden] { display: none; }
+.design-bar {
+  position: fixed; z-index: 301; left: 50%; bottom: calc(var(--dock, 0px) + 12px); transform: translateX(-50%);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px;
+  box-sizing: border-box; width: max-content; max-width: min(720px, calc(100vw - 24px)); padding: 10px 12px 10px 16px;
+  border: 1px solid rgba(255, 255, 255, .16); border-radius: 14px; background: #171a23; color: #f2f3f6; box-shadow: 0 14px 36px rgba(0, 0, 0, .45);
+}
+.design-bar.is-top { top: calc(env(safe-area-inset-top) + 12px); bottom: auto; }
+.design-hint { flex: 1 1 auto; min-width: 0; max-width: 100%; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.design-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+html .design-bar .btn { min-height: 38px; border: 1px solid rgba(255, 255, 255, .2); background: transparent; color: #f2f3f6; box-shadow: none; }
+html .design-bar .btn:hover { background: rgba(255, 255, 255, .1); }
+html .design-bar .btn:focus-visible { outline: 2px solid #9db1ff; outline-offset: 2px; }
+html .design-bar #designNext { border-color: transparent; background: #4f63e8; color: #fff; }
+html.design-picking body, html.design-picking body * { cursor: crosshair; }
+html.design-picking .design-bar, html.design-picking .design-bar * { cursor: auto; }
+html.design-picking .design-bar button { cursor: pointer; }
+html.design-picking iframe { pointer-events: none; }
+.design-tip { margin: 0; color: var(--text-2); font-size: 12px; line-height: 1.6; }
+@media (max-width: 480px) { #designCancel { display: none; } }   /* 抽屉右上角已有 ✕，三颗按钮才放得进一行 */
+
 /* 首页搜索下拉里的笔记结果：和收藏行同一套骨架，只是右边的角标写「笔记」。 */
 .home-search-row.is-note .omni-sub { font-variant-numeric: normal; }
 .home-search-state { display: flex; align-items: center; gap: 10px; padding: 9px 12px; color: var(--text-3); font-size: 13px; }

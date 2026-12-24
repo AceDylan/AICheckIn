@@ -344,6 +344,7 @@
 | `HUB_TRUSTED_EMBED_ADMIN_SECRET` | 空 | 与 HaloWebUI 共享的密钥，≥ 32 字符，用来替已解锁的管理员签票免登录。部署时现场生成，**绝不入库**。空 = 框里自己登录 |
 | `HUB_PUBLIC_ORIGIN` | 空 | 本站对外的源，写进票据的签发方。通常不用配（取浏览器的 `Origin`） |
 | `HUB_CHAT_MODEL` | `gpt-chat` | 从本站**带着问题**跳过去时地址里指定的模型。只作用于那一条地址；光打开标签页不带，HaloWebUI 的默认模型不受影响。空 = 不指定 |
+| `HUB_DESIGN_MODEL` | `hermes-agent` | 「点选改界面」的需求交给哪个模型（要能派发 `/officlaude`）。只作用于这一种地址；对面只填进输入框，由人点发送。空 = 关掉这个功能 |
 | `HUB_VAULT_URL` | 空 | 笔记服务（WebObsidian）的完整源。空 = 笔记相关的三个接口全部 404，页面上也没有入口 |
 | `HUB_VAULT_API_KEY` | 空 | 笔记服务的 API key。只进请求头，**绝不入库、不下发前端、不进地址**。速记要 `write`，待办镜像要 `read + write`，搜要 `search` |
 | `HUB_VAULT_INBOX` | `收件箱` | 收件箱文件夹名。本站**只**往这个文件夹底下写；不合法的值会被忽略（= 功能关着） |

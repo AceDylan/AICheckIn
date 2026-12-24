@@ -99,6 +99,7 @@
         <button type="button" role="menuitem" data-more-view="gateway" hidden>网关</button>
         <button type="button" role="menuitem" data-more-view="checkin">签到中心</button>
         <button type="button" role="menuitem" data-more-view="settings">系统设置</button>
+        <button type="button" role="menuitem" id="designOpenMore" hidden>改界面</button>
       </div>
       <button class="install-btn" id="installBtn" type="button" hidden title="把 Bookmark Hub 装成独立应用窗口">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10m0 0 3.5-3.5M12 14l-3.5-3.5M5 17v2a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2"/></svg>
@@ -108,6 +109,9 @@
         <button class="lock-pill" id="lockPill" type="button" title="编辑权限状态">编辑状态</button>
         <button class="icon-btn nav-toggle" id="navToggle" type="button" title="收起侧栏" aria-label="收起侧栏">
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/><path class="nav-toggle-arrow" d="m16 9.5-2.5 2.5 2.5 2.5"/></svg>
+        </button>
+        <button class="icon-btn" id="designOpen" type="button" title="改界面：点选一个地方提需求" aria-label="改界面" hidden>
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M9 20H6a2 2 0 0 1-2-2v-3"/><path d="m12 12 8.5 3-3.7 1.8L15 20.5z"/></svg>
         </button>
         <button class="icon-btn theme-toggle" id="themeToggle" type="button" title="切换深色 / 浅色" aria-label="切换主题">
           <svg class="ic ic-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
@@ -720,7 +724,7 @@
        原样丢给模型往往不是想问的问题。确认之后才跳转（跳过去就自动发出）。 -->
   <div class="modal-mask" id="askModal">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="askTitle">
-      <div class="modal-head"><div><h3 id="askTitle">发送到 AI 聊天</h3><div class="modal-sub" id="askSub">改好再发。发送后会切到「AI 聊天」标签页并自动提问。</div></div></div>
+      <div class="modal-head"><div><h3 id="askTitle">发送到 AI 聊天</h3><div class="modal-sub" id="askSub">改好再发。会切到「AI 聊天」并填进输入框，在那边点发送。</div></div></div>
       <form class="ask-form" id="askForm" action="#" autocomplete="off" novalidate>
         <label class="sr-only" for="askText">要发送的内容</label>
         <textarea class="memo-text ask-text" id="askText" name="ask" maxlength="4000" rows="7" autocomplete="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" placeholder="想问点什么…"></textarea>
@@ -730,6 +734,36 @@
           <span style="flex:1"></span>
           <button type="button" class="btn ghost sm" id="askCancel">取消</button>
           <button type="submit" class="btn sm" id="askSend">发送到 AI 聊天</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 点选改界面（static/design-pick.js）：选中框 + 操作条 + 写需求的弹窗。 -->
+  <div class="design-frame" id="designFrame" aria-hidden="true" hidden></div>
+  <div class="design-bar" id="designBar" role="toolbar" aria-label="点选改界面" hidden>
+    <span class="design-hint" id="designHint" role="status"></span>
+    <span class="design-acts">
+      <button type="button" class="btn ghost sm" id="designUp" hidden>选大一层</button>
+      <button type="button" class="btn ghost sm" id="designPause">先操作页面</button>
+      <button type="button" class="btn ghost sm" id="designQuit">退出</button>
+      <button type="button" class="btn sm" id="designNext" hidden>写需求</button>
+    </span>
+  </div>
+  <div class="modal-mask" id="designModal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="designTitle">
+      <div class="modal-head"><div><h3 id="designTitle">改界面</h3><div class="modal-sub" id="designWhat"></div></div></div>
+      <form class="ask-form" id="designForm" action="#" autocomplete="off" novalidate>
+        <label class="sr-only" for="designText">想怎么改</label>
+        <textarea class="memo-text ask-text" id="designText" name="design" rows="4" autocomplete="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" placeholder="哪里不满意、想要什么样，例如：太挤了，今天的日期突出一点"></textarea>
+        <div class="ask-foot"><span class="ask-count" id="designCount"></span><span class="ask-hint" id="designNote" role="status"></span></div>
+        <p class="design-tip">会填进「AI 聊天」的输入框，看过再点发送才开始。先出方案图：给你 3 个效果图，选定后才改代码并发布。直接改：改完就发布。</p>
+        <div class="modal-actions">
+          <button type="button" class="btn ghost sm" id="designRepick">重新选</button>
+          <span style="flex:1"></span>
+          <button type="button" class="btn ghost sm" id="designCancel">取消</button>
+          <button type="button" class="btn ghost sm" id="designDirect">直接改并发布</button>
+          <button type="submit" class="btn sm" id="designPlan">先出方案图</button>
         </div>
       </form>
     </div>
@@ -2483,6 +2517,7 @@
       syncFleetTab(here);
       syncGatewayTab(here);
       syncNavMore();
+      syncDesign();
     }
     // 多了「监控」或「网关」手机底栏放不下：签到中心、系统设置（和网关）收进「更多」（没解锁时用不着，底栏本来就空）。
     // 网关在手机底栏上一律待在「更多」里（样式见 .tabs.has-more）：它是偶尔才进的管理页，不和收藏、聊天、笔记、监控抢位置。
@@ -2556,7 +2591,7 @@
       if (entry.pathname !== '/auth' || !path || !path.startsWith('/?') || !data.prompt) return false;
       return new URL(path, entry.origin).searchParams.get('q') === data.prompt;
     }
-    async function openChat(force, prompt = '', stillWanted = () => true) {
+    async function openChat(force, prompt = '', stillWanted = () => true, design = false) {
       if (!chatAvailable() || CHAT.busy || (CHAT.src && !force && !prompt)) return false;
       const back = prompt ? '' : CHAT.back;
       CHAT.back = '';
@@ -2569,7 +2604,7 @@
         try {
           const resp = await fetch('/api/chat/ticket', {
             method: 'POST', headers: adminHeaders(), signal: abort ? abort.signal : undefined,
-            body: JSON.stringify(prompt ? { prompt } : back ? { back } : {}),
+            body: JSON.stringify(design ? { prompt, design } : prompt ? { prompt } : back ? { back } : {}),
           });
           const data = await resp.json();
           if (!resp.ok || !data || !data.ok || typeof data.url !== 'string') throw new Error();
@@ -3510,7 +3545,7 @@
       $('askSend').hidden = destination === 'vault' || !chatAvailable();
       $('askVault').hidden = destination === 'chat' || !vaultAvailable();
       $('askSub').textContent = !$('askSend').hidden
-        ? '改好再发。发送后会切到「AI 聊天」标签页并自动提问。'
+        ? '改好再发。会切到「AI 聊天」并填进输入框，在那边点发送。'
         : `改好再存。会追加到笔记的「${vaultInbox()}」里。`;
       $('askModal').classList.add('show');
       renderAskCount();
@@ -3616,6 +3651,80 @@
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submitAsk(); }
     });
     $('askForm').addEventListener('submit', (e) => { e.preventDefault(); submitAsk(); });
+
+    // ===== 点选改界面 =====
+    // 选元素和拼文字在 static/design-pick.js（第一次用到才加载）；这里管入口显隐、写需求的弹窗和送去「AI 聊天」。
+    // 写到一半关掉弹窗、发送失败，字都留着；送出去了才清空。
+    const DESIGN = { picker: null, info: null, busy: false, loading: null };
+    function designAvailable() { return chatAvailable() && STATE.chat.design === true; }
+    function syncDesign() {
+      const show = designAvailable();
+      $('designOpen').hidden = $('designOpenMore').hidden = !show;
+      if (show) return;
+      if (DESIGN.picker) DESIGN.picker.stop();
+      $('designModal').classList.remove('show');
+    }
+    function loadDesign() {
+      if (window.HubDesign) return Promise.resolve();
+      if (!DESIGN.loading) DESIGN.loading = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = '/static/design-pick.js';
+        script.onload = resolve;
+        script.onerror = () => { DESIGN.loading = null; script.remove(); reject(new Error('load')); };
+        document.head.appendChild(script);
+      });
+      return DESIGN.loading;
+    }
+    async function startDesign() {
+      if (!designAvailable()) return;
+      try { await loadDesign(); } catch (_) { toast('没能加载「改界面」，检查网络后再试', 'err'); return; }
+      if (!designAvailable()) return;
+      if (!DESIGN.picker) DESIGN.picker = window.HubDesign.create({ view: currentViewName, onPick: openDesign, onStop() {} });
+      DESIGN.picker.start();
+    }
+    function renderDesignCount() {
+      const text = $('designText').value, room = DESIGN.info ? window.HubDesign.room(DESIGN.info, text) : 0;
+      $('designCount').textContent = room < 0 ? `超出约 ${-room} 字，请删短；细节可以到对话里补` : text ? `还能写约 ${room} 字` : '';
+      $('designPlan').disabled = $('designDirect').disabled = DESIGN.busy || room < 0;
+    }
+    function openDesign(info) {
+      DESIGN.info = info;
+      $('designWhat').textContent = info.where;
+      $('designNote').textContent = '';
+      $('designModal').classList.add('show');
+      renderDesignCount();
+      $('designText').focus();
+    }
+    async function sendDesign(mode) {
+      if (DESIGN.busy || !DESIGN.info || $('designPlan').disabled) return;
+      const want = $('designText').value.trim();
+      if (!want) { $('designNote').textContent = '先写想怎么改。'; $('designText').focus(); return; }
+      const info = DESIGN.info, active = () => DESIGN.info === info && $('designModal').classList.contains('show');
+      DESIGN.busy = $('designText').readOnly = true;
+      renderDesignCount();
+      $('designNote').textContent = '正在准备聊天…';
+      try {
+        if (await openChat(true, window.HubDesign.compose(info, want, mode), active, true)) {
+          $('designText').value = '';
+          $('designModal').classList.remove('show');
+          if (currentViewName() !== 'chat') switchView('chat');
+          toast('已填进输入框，看过再点发送', 'ok');
+        } else if (active()) $('designNote').textContent = '没能打开聊天。需求已保留，可以重试。';
+      } finally {
+        DESIGN.busy = $('designText').readOnly = false;
+        renderDesignCount();
+      }
+    }
+    $('designOpen').addEventListener('click', startDesign);
+    $('designOpenMore').addEventListener('click', () => { closeNavMore(); startDesign(); });
+    $('designText').addEventListener('input', () => { $('designNote').textContent = ''; renderDesignCount(); });
+    $('designText').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendDesign('plan'); }
+    });
+    $('designForm').addEventListener('submit', (e) => { e.preventDefault(); sendDesign('plan'); });
+    $('designDirect').addEventListener('click', () => sendDesign('direct'));
+    $('designCancel').addEventListener('click', () => $('designModal').classList.remove('show'));
+    $('designRepick').addEventListener('click', () => { $('designModal').classList.remove('show'); startDesign(); });
 
     // ===== 首页搜索：在笔记里搜 =====
     // 跨机一次调用约半秒，而后端只有几个工作线程：所以这里是「选中那一行、回车才搜」，
