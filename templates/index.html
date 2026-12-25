@@ -157,7 +157,7 @@
                   <button type="button" data-home-view="cards" title="卡片：显示描述、标签与全部监控字段" aria-label="卡片"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="6" rx="1.5"/><rect x="4" y="13.5" width="16" height="6" rx="1.5"/></svg><span>卡片</span></button>
                 </div>
                 <button type="button" class="btn ghost sm home-look-btn" id="homeLookBtn" title="壁纸、遮罩与导航（全部页面生效）" aria-label="外观"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="m4.5 17 4.8-4.6 3.4 3.2 2.6-2.4 4.2 3.8"/></svg><span>外观</span></button>
-                <button type="button" class="btn ghost sm" id="homeDeckBtn" title="首页组件：今日、待办、戒烟打卡——选择显示哪些、排什么顺序" aria-label="组件"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="9" rx="2"/><rect x="13" y="4" width="7" height="5" rx="2"/><rect x="13" y="11" width="7" height="9" rx="2"/><rect x="4" y="15" width="7" height="5" rx="2"/></svg><span>组件</span></button>
+                <button type="button" class="btn ghost sm" id="homeDeckBtn" title="首页组件：日历、今日、待办、戒烟、官方额度——选择显示哪些、排什么顺序" aria-label="组件"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="9" rx="2"/><rect x="13" y="4" width="7" height="5" rx="2"/><rect x="13" y="11" width="7" height="9" rx="2"/><rect x="4" y="15" width="7" height="5" rx="2"/></svg><span>组件</span></button>
                 <button type="button" class="btn ghost sm" id="homeAddLink" title="添加网址并展示到首页">＋ 添加</button>
                 <button type="button" class="btn ghost sm" id="homeEditBtn" title="整理首页：拖动图标调整顺序、移除图标、选择要展示的网址" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17z"/><path d="m14.5 7.5 3 3"/></svg><span>编辑</span></button>
               </div>
@@ -310,6 +310,20 @@
                         </form>
                         <div class="smoke-map" id="smokeMap" role="group" aria-label="戒烟打卡热力图：一格一天，颜色越深连续越久"></div>
                       </div>
+                    </div>
+                  </section>
+                  <section class="deck-card deck-quotas" id="deckQuotas" data-deck="quotas" aria-labelledby="deckQuotasTitle" hidden>
+                    <div class="deck-head">
+                      <h2 class="deck-title" id="deckQuotasTitle"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.75 16.25a8.25 8.25 0 1 1 14.5 0"/><path d="M12 13.5 15.75 9.25"/><circle cx="12" cy="13.5" r="1.25" fill="currentColor" stroke="none"/></svg>官方额度</h2>
+                      <span class="deck-meta" id="deckQuotasMeta" aria-live="polite"></span>
+                      <span class="deck-sum" data-deck-sum="quotas" hidden></span>
+                      <button type="button" class="deck-icon-btn quotas-refresh-btn" id="quotasRefresh" hidden title="手动刷新官方额度" aria-label="刷新官方额度"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66L20 8.5M20 4v4.5h-4.5"/></svg></button>
+                      <button type="button" class="deck-icon-btn" data-deck-menu="quotas" aria-haspopup="menu" aria-expanded="false" title="移动或移除这个组件" aria-label="官方额度：移动或移除"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
+                      <button type="button" class="deck-icon-btn deck-fold" data-deck-fold="quotas" aria-expanded="true" aria-controls="deckQuotasBody" title="收起官方额度"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+                    </div>
+                    <div class="deck-body" id="deckQuotasBody">
+                      <div class="deck-state" id="quotasState" hidden></div>
+                      <div class="quotas-box" id="quotasBox" hidden></div>
                     </div>
                   </section>
                 </div>
@@ -692,7 +706,7 @@
       </div>
       <div class="field"><label id="homeDeckLabel">首页组件</label>
         <div class="freq-row"><span class="note" id="homeDeckSummary" style="margin:0"></span><button type="button" class="btn ghost sm" id="openDeckModal">选择与排序…</button></div>
-        <div class="hint">今日（日期、农历、节日、天气、今年过去多少）、待办、戒烟打卡。宽屏排在图标右侧一列，手机上收成一行标签、点哪个展开哪个。</div>
+        <div class="hint">日历、今日（日期、农历、节日、天气、今年过去多少）、待办、戒烟打卡、官方额度（手动点击刷新）。宽屏排在图标右侧一列，手机上收成一行标签、点哪个展开哪个。</div>
       </div>
       <div class="field"><label id="homeFreqLabel">常用一行</label>
         <div class="freq-row"><div class="segmented" id="homeFreqSeg" role="radiogroup" aria-labelledby="homeFreqLabel"><button type="button" data-home-freq="on">显示</button><button type="button" data-home-freq="off">关闭</button></div><button type="button" class="btn ghost sm" id="homeFreqClear">清空记录</button></div>
@@ -717,7 +731,7 @@
       <div class="sr-only" id="deckLive" aria-live="polite"></div>
       <p class="sr-only" id="deckSortHint">按上下方向键调整顺序。</p>
       <ul class="deck-picker" id="deckPicker" aria-label="全部组件"></ul>
-      <div class="modal-actions"><button type="button" class="btn ghost sm" id="deckReset" title="回到「今日 + 待办 + 戒烟」">恢复默认</button><span style="flex:1"></span><button type="button" class="btn sm" id="deckModalClose">完成</button></div>
+      <div class="modal-actions"><button type="button" class="btn ghost sm" id="deckReset" title="回到「日历 + 今日 + 待办 + 戒烟 + 官方额度」">恢复默认</button><span style="flex:1"></span><button type="button" class="btn sm" id="deckModalClose">完成</button></div>
     </div>
   </div>
 
@@ -1123,6 +1137,8 @@
       weather: '<path d="M8 3.5v1.5M3.5 8H2M4.8 4.8l1 1M12.2 4.8l-1 1"/><path d="M10.9 9.4A3.5 3.5 0 1 0 5.2 11"/><path d="M8.5 20a3.5 3.5 0 0 1-.4-7A5 5 0 0 1 17.8 12 3.8 3.8 0 0 1 17.5 20z"/>',
       progress: '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 8.5 11.9L12 12z"/>',
       leaf: '<path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14z"/><path d="M5 19 13 11"/>',
+      gauge: '<path d="M4.75 16.25a8.25 8.25 0 1 1 14.5 0"/><path d="M12 13.5 15.75 9.25"/><circle cx="12" cy="13.5" r="1.25" fill="currentColor" stroke="none"/>',
+      refresh: '<path d="M20 12a8 8 0 1 1-2.34-5.66L20 8.5M20 4v4.5h-4.5"/>',
       widgets: '<rect x="4" y="4" width="7" height="9" rx="2"/><rect x="13" y="4" width="7" height="5" rx="2"/><rect x="13" y="11" width="7" height="9" rx="2"/><rect x="4" y="15" width="7" height="5" rx="2"/>',
       gear: '<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1A7.7 7.7 0 0 0 14.8 6L14.5 3h-5l-.3 3a7.7 7.7 0 0 0-1.7 1L5.1 6.1l-2 3.4 2 1.5a7 7 0 0 0 0 2l-2 1.5 2 3.4 2.4-1a7.7 7.7 0 0 0 1.7 1l.3 3h5l.3-3a7.7 7.7 0 0 0 1.7-1l2.4 1 2-3.4-2-1.5a7 7 0 0 0 .1-1z"/>',
       moon: '<path d="M19.5 14.2A7.8 7.8 0 0 1 9.8 4.5a7.8 7.8 0 1 0 9.7 9.7z"/>',
@@ -4861,13 +4877,14 @@
       { id: 'today', el: 'deckToday', name: '今日', icon: 'calendar', desc: '日期、农历、下一个节日，天气和今年过去多少并成一排小签' },
       { id: 'todo', el: 'homeTodo', name: '待办', icon: 'todo', desc: '接下来要做的事，可勾选、拖动排序' },
       { id: 'smoke', el: 'deckSmoke', name: '戒烟', icon: 'leaf', desc: '今天没抽烟就点一下；热力图记下每一天，显示已坚持几天' },
+      { id: 'quotas', el: 'deckQuotas', name: '官方额度', icon: 'gauge', desc: '点击刷新查看官方 Claude、offiagy 与 Hermes Codex 剩余额度，不自动请求' },
     ];
-    // 2026-12 起首页只留这四个：旧 Cookie 里的天气 / 时间进度并成「今日」（日历照旧保留），倒数日、便签等丢掉，
-    // 并把新加的戒烟打卡补在最后——升级后不用自己再去「组件」里挑。倒数日 / 便签 / 世界时钟的数据仍在 deck.json 里，只是不再显示。
+    // 2026-12 起首页精简并新增戒烟打卡与官方额度：旧 Cookie 里的天气 / 时间进度并成「今日」（日历照旧保留），倒数日、便签等丢掉，
+    // 并把戒烟打卡补在最后——升级后不用自己再去「组件」里挑。倒数日 / 便签 / 世界时钟的数据仍在 deck.json 里，只是不再显示。
     const DECK_RETIRED = new Map([['weather', 'today'], ['progress', 'today'], ['days', ''], ['memo', ''],
       ['expiry', ''], ['checkin', ''], ['balance', ''], ['clocks', '']]);
     const DECK_IDS = DECK_KINDS.map(k => k.id);
-    const DECK_DEFAULT = ['calendar', 'today', 'todo', 'smoke'];
+    const DECK_DEFAULT = ['calendar', 'today', 'todo', 'smoke', 'quotas'];
     const DECK = { today: 0, tabsHtml: '', menuFor: '', menuTop: 0 };
     function deckKind(id) { return DECK_KINDS.find(k => k.id === id); }
     // 读不到（没写过 / 被改成了别的格式）回 null，调用方据此回落到默认值；写过 none 则是一个空列表。
@@ -4926,6 +4943,7 @@
       if (order.includes('calendar')) renderCalendar();
       if (order.includes('today')) renderToday();
       if (order.includes('smoke')) renderSmoke();
+      if (order.includes('quotas')) renderQuotas();
       renderDeckTabs(order, open);
     }
     // 右侧一列里折起来的组件：标题行右边写上手机标签条上那句要紧的话（今日的日期与天气、戒烟已坚持几天），
@@ -4960,6 +4978,10 @@
         if (deckLocked() || STATE.deck_error) return '';
         const st = smokeStats(smokeDaySet(), DECK.today);
         return st.total ? `${st.streak} 天` : '';
+      }
+      if (id === 'quotas') {
+        if (deckLocked() || !QUOTAS.loaded) return '';
+        return quotasSummaryText();
       }
       return '';
     }
@@ -5629,8 +5651,14 @@
     }
 
     // 组件数据的读写都走这里：带上管理凭据，回包不是 JSON 时也给一个 { ok: false }。
-    async function deckApi(url, method, body, keepalive) {
-      const resp = await fetch(url, { method, headers: adminHeaders(), body: body === undefined ? undefined : JSON.stringify(body), keepalive: !!keepalive });
+    async function deckApi(url, method, body, keepalive, timeoutMs) {
+      const opts = { method, headers: adminHeaders(), body: body === undefined ? undefined : JSON.stringify(body), keepalive: !!keepalive };
+      if (timeoutMs && typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') opts.signal = AbortSignal.timeout(timeoutMs);
+      let resp;
+      try { resp = await fetch(url, opts); } catch (err) {
+        const timedOut = err && (err.name === 'TimeoutError' || err.name === 'AbortError');
+        return { ok: false, error: timedOut ? '请求超时，请稍后重试' : (err && err.message) || '网络错误' };
+      }
       let data;
       try { data = await resp.json(); } catch (_) { data = { ok: false, error: 'HTTP ' + resp.status }; }
       return data;
@@ -6023,6 +6051,207 @@
       to.tabIndex = 0;
       SMOKE.focus = Number(to.dataset.smokeDay);
       to.focus();
+    });
+
+    // ===== 首页组件：官方订阅额度（点击刷新，绝不自动查询）=====
+    // 与 HaloWebUI 左侧「官方额度」弹窗和 Hermes /ed 同源：由 Hub 服务端经已配好的 HaloWebUI 通道拉取。
+    // 不在页面加载、切回标签页、展开组件或时钟节拍时发起请求，只在用户主动点刷新时查询一次。
+    const QUOTAS = { loading: false, loaded: false, items: [], fetchedAt: 0, error: '', reqSeq: 0, sig: '' };
+    const QUOTA_ORDER = { officlaude: 0, offiagy: 1, 'openai-codex': 2 };
+    const QUOTA_REASON_HINTS = {
+      chat_off: '未配置 HaloWebUI 地址（HUB_CHAT_URL），暂时无法获取官方额度。',
+      secret_unset: '未配置 HUB_TRUSTED_EMBED_ADMIN_SECRET，无法通过 HaloWebUI 获取官方额度。',
+      no_password: '未设置管理密码，不会代为访问 HaloWebUI 官方额度。',
+      password_public: '当前管理密码曾公开过，请先更换 GYQD_ADMIN_PASSWORD 后再查询。',
+      password_short: '管理密码过短，为保证安全不会代为访问 HaloWebUI 官方额度。',
+    };
+    function quotaMeta(q) {
+      const runner = String((q && q.runner) || '').trim().toLowerCase() || 'officlaude';
+      if (runner === 'officlaude') return { runner, title: '官方 Claude', subtitle: 'officlaude', theme: 'amber' };
+      if (runner === 'offiagy') return { runner, title: 'offiagy', subtitle: 'AGY · Gemini 官方额度', theme: 'cyan' };
+      if (runner === 'openai-codex') return { runner, title: 'Hermes Codex', subtitle: 'openai-codex', theme: 'emerald' };
+      return { runner, title: (q && q.label) || runner, subtitle: runner, theme: 'slate' };
+    }
+    function orderOfficialQuotas(list) {
+      if (!Array.isArray(list)) return [];
+      return list.map((item, idx) => ({ item, idx, rank: QUOTA_ORDER[quotaMeta(item).runner] ?? 99 }))
+        .sort((a, b) => a.rank - b.rank || a.idx - b.idx)
+        .map(x => x.item);
+    }
+    function visibleQuotaWindows(q) {
+      const wins = Array.isArray(q && q.windows) ? q.windows : [];
+      if (quotaMeta(q).runner !== 'offiagy') return wins;
+      return wins.filter(w => !/claude|gpt/i.test(`${(w && w.key) || ''} ${(w && w.label) || ''}`) && w.key !== 'five_hour' && w.key !== 'seven_day');
+    }
+    function quotaMetrics(util) {
+      const v = typeof util === 'number' && isFinite(util) ? Math.max(0, Math.min(100, util)) : 0;
+      const usedPct = Math.round(v), remainingPct = Math.max(0, Math.min(100, 100 - usedPct));
+      const level = remainingPct <= 0 ? 'empty' : remainingPct <= 10 ? 'low' : remainingPct <= 25 ? 'caution' : 'healthy';
+      return { usedPct, remainingPct, level };
+    }
+    function quotaDate(input) {
+      if (input == null || input === '') return null;
+      const d = typeof input === 'number' ? (isFinite(input) && input > 0 ? new Date(input * 1000) : null) : new Date(input);
+      return d && !isNaN(d.getTime()) ? d : null;
+    }
+    function formatQuotaTime(input, withSeconds) {
+      const d = quotaDate(input);
+      if (!d) return '时间未知';
+      const now = new Date(), pad = n => String(n).padStart(2, '0');
+      const clock = `${pad(d.getHours())}:${pad(d.getMinutes())}` + (withSeconds ? `:${pad(d.getSeconds())}` : '');
+      const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+      return sameDay ? `今天 ${clock}` : `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${clock}`;
+    }
+    function formatQuotaCountdown(resetsAt) {
+      const d = quotaDate(resetsAt);
+      if (!d) return '';
+      const diff = d.getTime() - Date.now();
+      if (diff <= 0) return '即将重置';
+      if (diff < 60000) return '不到 1 分钟后';
+      if (diff < 3600000) {
+        const m = Math.max(1, Math.round(diff / 60000));
+        return m >= 60 ? '约 1 小时后' : `约 ${m} 分钟后`;
+      }
+      if (diff < 86400000) {
+        const tm = Math.round(diff / 60000), h = Math.floor(tm / 60), m = tm % 60;
+        if (h >= 24) return '约 1 天后';
+        return m ? `约 ${h} 小时 ${m} 分钟后` : `约 ${h} 小时后`;
+      }
+      const th = Math.round(diff / 3600000), days = Math.floor(th / 24), h = th % 24;
+      return h ? `约 ${days} 天 ${h} 小时后` : `约 ${days} 天后`;
+    }
+    function quotasSummaryText() {
+      const list = orderOfficialQuotas(QUOTAS.items);
+      if (!list.length) return '';
+      let minRem = 101, anyAvail = false;
+      for (const q of list) {
+        const wins = visibleQuotaWindows(q);
+        if (!q.available || !wins.length) continue;
+        anyAvail = true;
+        for (const w of wins) {
+          const rem = quotaMetrics(w.utilization).remainingPct;
+          if (rem < minRem) minRem = rem;
+        }
+      }
+      if (!anyAvail) return '查询异常';
+      if (minRem <= 0) return '有耗尽';
+      return minRem <= 100 ? `最低 ${minRem}%` : '';
+    }
+    function quotasCardHtml(q) {
+      const meta = quotaMeta(q), wins = visibleQuotaWindows(q), ok = !!(q.available && wins.length);
+      const badges = (q.plan ? `<span class="quota-pill is-plan">${escapeHtml(q.plan)}</span>` : '') +
+        (q.banked_resets > 0 ? `<span class="quota-pill is-banked">备用重置 ${Number(q.banked_resets)} 次</span>` : '');
+      const body = ok ? `<div class="quota-wins">${wins.map(w => {
+        const m = quotaMetrics(w.utilization), cd = formatQuotaCountdown(w.resets_at);
+        const tag = m.level === 'empty' ? '<span class="quota-alert-tag is-empty">已用完</span>'
+          : m.level === 'low' ? '<span class="quota-alert-tag is-low">额度紧张</span>' : '';
+        const resetText = w.resets_at ? `重置 ${formatQuotaTime(w.resets_at)}${cd ? `（${cd}）` : ''}` : '重置时间未知';
+        const barStyle = `width:${m.remainingPct}%` + (m.remainingPct > 0 && m.remainingPct < 4 ? ';min-width:4px' : '');
+        return `<div class="quota-win is-${m.level}" data-quota-win="${escapeHtml(w.key || '')}">
+          <div class="quota-win-top"><span class="quota-win-name">${escapeHtml(w.label || w.key || '')}${tag}</span><span class="quota-win-pct is-${m.level} is-theme-${meta.theme}">剩余 ${m.remainingPct}%</span></div>
+          <div class="quota-bar" aria-hidden="true"><i class="is-${m.level} is-theme-${meta.theme}" style="${barStyle}"></i></div>
+          <div class="quota-win-sub"><span>${escapeHtml(resetText)}</span><span>已用 ${m.usedPct}%</span></div>
+        </div>`;
+      }).join('')}</div>`
+        : `<div class="quota-unavail">${escapeHtml(q.notice || '暂时无法获取该账号的实时额度')}</div>`;
+      return `<div class="quota-item is-theme-${meta.theme}" data-quota-runner="${escapeHtml(meta.runner)}">
+        <div class="quota-item-head">
+          <div class="quota-item-id"><span class="quota-dot is-theme-${meta.theme}" aria-hidden="true"></span><b class="quota-item-title">${escapeHtml(meta.title)}</b>${badges}</div>
+          <span class="quota-item-time">${escapeHtml(formatQuotaTime(q.checked_at, true))}</span>
+        </div>
+        ${body}
+      </div>`;
+    }
+    function renderQuotas() {
+      const locked = deckLocked();
+      if (locked && (QUOTAS.loaded || QUOTAS.items.length || QUOTAS.error)) {
+        Object.assign(QUOTAS, { loading: false, loaded: false, items: [], fetchedAt: 0, error: '', reqSeq: QUOTAS.reqSeq + 1 });
+      }
+      const ready = !locked && STATE.quotas_ready !== false;
+      const reason = String(STATE.quotas_reason || '');
+      const sig = JSON.stringify([locked, ready, reason, QUOTAS.loading, QUOTAS.loaded, QUOTAS.fetchedAt, QUOTAS.error, QUOTAS.items]);
+      if (sig === QUOTAS.sig) return;
+      QUOTAS.sig = sig;
+      const stateEl = $('quotasState'), boxEl = $('quotasBox'), metaEl = $('deckQuotasMeta'), btnEl = $('quotasRefresh');
+      if (locked) {
+        stateEl.hidden = false; stateEl.innerHTML = deckLockedHtml('官方额度');
+        boxEl.hidden = true; btnEl.hidden = true; metaEl.textContent = '';
+        return;
+      }
+      if (!ready) {
+        stateEl.hidden = false; stateEl.innerHTML = escapeHtml(QUOTA_REASON_HINTS[reason] || 'HaloWebUI 官方额度通道未就绪，请检查部署配置。');
+        boxEl.hidden = true; btnEl.hidden = true; metaEl.textContent = '未配置';
+        return;
+      }
+      stateEl.hidden = true; stateEl.innerHTML = '';
+      boxEl.hidden = false;
+      btnEl.hidden = false;
+      btnEl.disabled = QUOTAS.loading;
+      btnEl.classList.toggle('is-spinning', QUOTAS.loading);
+      btnEl.title = QUOTAS.loading ? '正在查询官方额度…' : '手动刷新官方额度';
+      if (QUOTAS.loading && !QUOTAS.loaded) metaEl.textContent = '查询中…';
+      else if (QUOTAS.loading) metaEl.textContent = '刷新中…';
+      else if (QUOTAS.error && !QUOTAS.loaded) metaEl.textContent = '查询失败';
+      else if (QUOTAS.loaded && QUOTAS.fetchedAt) {
+        const d = quotaDate(QUOTAS.fetchedAt), pad = n => String(n).padStart(2, '0');
+        metaEl.textContent = d ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : '已查询';
+      } else metaEl.textContent = '点击刷新';
+
+      if (QUOTAS.loading && !QUOTAS.loaded) {
+        boxEl.innerHTML = `<div class="quotas-loading" role="status" aria-live="polite">
+          <div class="quotas-loading-title">正在查询官方订阅额度…</div>
+          <div class="quotas-loading-sub">并行探测官方 Claude、offiagy 与 Hermes Codex，offiagy 约需 10–15 秒</div>
+        </div>`;
+        return;
+      }
+      if (!QUOTAS.loaded && QUOTAS.error) {
+        boxEl.innerHTML = `<div class="quotas-empty is-err" role="alert">
+          <div class="quotas-empty-title">暂时无法读取官方额度</div>
+          <div class="quotas-empty-sub">${escapeHtml(QUOTAS.error)}</div>
+          <button type="button" class="btn sm" data-quotas-refresh>${icon('refresh')}<span>重试</span></button>
+        </div>`;
+        return;
+      }
+      if (!QUOTAS.loaded) {
+        boxEl.innerHTML = `<div class="quotas-empty">
+          <div class="quotas-empty-sub">点击下方按钮获取官方 Claude、offiagy 与 Hermes Codex 实时额度，不会自动查询。</div>
+          <button type="button" class="btn sm quotas-fetch-btn" data-quotas-refresh>${icon('refresh')}<span>刷新额度</span></button>
+        </div>`;
+        return;
+      }
+      const errBar = QUOTAS.error ? `<div class="quotas-err-bar" role="alert"><span>${escapeHtml(QUOTAS.error)}</span><button type="button" class="deck-link" data-quotas-refresh${QUOTAS.loading ? ' disabled' : ''}>重试</button></div>` : '';
+      const ordered = orderOfficialQuotas(QUOTAS.items);
+      const listHtml = ordered.length
+        ? `<div class="quotas-list">${ordered.map(quotasCardHtml).join('')}</div>`
+        : `<div class="quotas-empty"><div class="quotas-empty-sub">暂无可展示的官方订阅额度，请确认 Hermes 已登录官方账号。</div><button type="button" class="btn sm" data-quotas-refresh${QUOTAS.loading ? ' disabled' : ''}>${icon('refresh')}<span>重新查询</span></button></div>`;
+      const foot = `<div class="quotas-foot"><span>只读查询 · 不消耗额度</span><span>查询于 ${escapeHtml(formatQuotaTime(QUOTAS.fetchedAt, true))}</span></div>`;
+      boxEl.innerHTML = errBar + listHtml + foot;
+    }
+    async function loadQuotas() {
+      if (QUOTAS.loading || deckLocked() || STATE.quotas_ready === false) return;
+      const seq = ++QUOTAS.reqSeq;
+      QUOTAS.loading = true;
+      QUOTAS.error = '';
+      QUOTAS.sig = '';
+      renderQuotas();
+      const data = await deckApi('/api/deck/quotas?fresh=1', 'GET', undefined, false, 40000);
+      if (seq !== QUOTAS.reqSeq) return;
+      QUOTAS.loading = false;
+      if (data && data.ok && Array.isArray(data.quotas)) {
+        QUOTAS.items = data.quotas;
+        QUOTAS.fetchedAt = Number(data.fetched_at) || (Date.now() / 1000);
+        QUOTAS.loaded = true;
+        QUOTAS.error = '';
+      } else {
+        QUOTAS.error = (data && data.error) || '读取官方额度失败，请稍后重试';
+      }
+      QUOTAS.sig = '';
+      renderQuotas();
+      renderDeckTabs(deckOrder(), deckOpenId());
+    }
+    $('quotasRefresh').addEventListener('click', () => { loadQuotas(); });
+    $('quotasBox').addEventListener('click', (e) => {
+      if (e.target.closest('[data-quotas-refresh]')) loadQuotas();
     });
 
     // ===== 首页待办 =====

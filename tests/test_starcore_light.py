@@ -247,6 +247,7 @@ class FlaskContractTest(StoreIsolationMixin, unittest.TestCase):
                 /api/configs/<int:idx>/secret
                 /api/configs/export
                 /api/deck
+                /api/deck/quotas
                 /api/deck/weather
                 /api/deck/weather/places
                 /api/diagnostics
@@ -344,7 +345,7 @@ class FlaskContractTest(StoreIsolationMixin, unittest.TestCase):
         self.assertEqual(set(response.get_json()), set("""
             admin_required admin_unlocked bookmarks chat configs configs_hidden deck deck_error deck_locked
             gateway_embed holidays link_groups locked monitor_embed ok private proxy_configured proxy_url
-            refresh route_card schedule scheduler_running todos todos_error todos_locked vault vault_embed wallpaper
+            quotas_ready quotas_reason refresh route_card schedule scheduler_running todos todos_error todos_locked vault vault_embed wallpaper
         """.split()))
         self.assertCountEqual(app_module.SYNC_PREF_NAMES, """
             bh_theme bh_open bh_engine bh_wallpaper bh_wp_dim bh_home_nav bh_home_view bh_scifi bh_home_freq

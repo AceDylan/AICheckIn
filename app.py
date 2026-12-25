@@ -3867,7 +3867,7 @@ def api_configs():
             "holidays": {"plans": {}},
             # 未解锁：连「有没有 AI 聊天 / 笔记服务、它们在哪」都不说。
             "chat": None, "vault": None, "vault_embed": None, "monitor_embed": None, "gateway_embed": None,
-            "route_card": False,
+            "route_card": False, "quotas_ready": False, "quotas_reason": "",
         })
     schedule = store.get("schedule") or {}
     refresh = store.get("refresh") or {}
@@ -3966,6 +3966,9 @@ def api_configs():
         "gateway_embed": public_gateway_embed() if gateway_embed_enabled() and unlocked else None,
         # 监控页顶上的 home-vps 线路卡：有没有配上报密钥（快照本身另走 GET /api/route-status）。
         "route_card": route_report_enabled() and unlocked,
+        # 首页「官方额度」组件：复用 HaloWebUI 免登录通道，仅在管理员已解锁且通道就绪时可用。
+        "quotas_ready": (not chat_sso_blocker()) if unlocked else False,
+        "quotas_reason": chat_sso_blocker() if unlocked else "",
     }))
 
 
@@ -6971,6 +6974,278 @@ def api_deck_weather_places():
         _weather_place_cache.clear()
     _weather_place_cache[q] = (now, places)
     return jsonify({"ok": True, "places": places})
+
+
+# =========================
+# 首页组件：官方订阅额度（复用 HaloWebUI 免登录通道，按需手动刷新）
+# =========================
+#
+# 与 HaloWebUI 左侧「官方额度」弹窗和 Hermes /ed 同源：不新增密钥、不直连 Hermes 网关，
+# 也不在加载首页时自动轮询——只在管理员手动点击刷新时，由 Hub 后端向已配好的 HaloWebUI
+# 换取短期管理员会话令牌（仅存进程内存，不落盘、不下发前端），再调用 GET /api/v1/hermes/quotas。
+QUOTAS_SESSION_TIMEOUT = 8
+QUOTAS_FETCH_TIMEOUT = 35
+QUOTAS_TOKEN_MARGIN = 60
+QUOTAS_RESPONSE_MAX = 256 * 1024
+_QUOTAS_RUNNER_RE = re.compile(r"^[a-z0-9._-]{1,40}$")
+_quotas_token_lock = threading.Lock()
+_quotas_token_cache = {"token": "", "expires_at": 0.0, "url": ""}
+
+_QUOTAS_BLOCKER_HINTS = {
+    "chat_off": "尚未配置 HUB_CHAT_URL，无法连接 HaloWebUI 获取官方额度。",
+    "secret_unset": "未配置 HUB_TRUSTED_EMBED_ADMIN_SECRET，无法通过 HaloWebUI 获取官方额度。",
+    "no_password": "本站未设置管理密码，为保证安全不会代为访问 HaloWebUI 官方额度。",
+    "password_public": "当前管理密码曾出现在公开仓库历史中，请先更换 GYQD_ADMIN_PASSWORD 后再使用。",
+    "password_short": "本站管理密码少于 {0} 位，为保证安全不会代为访问 HaloWebUI 官方额度。".format(MIN_ADMIN_PASSWORD_LEN),
+}
+
+
+class QuotasError(RuntimeError):
+    def __init__(self, message, status=502, reason=""):
+        super().__init__(message)
+        self.status = status
+        self.reason = reason
+
+
+def _clear_quotas_token_cache(expected_token=None):
+    with _quotas_token_lock:
+        if expected_token is None or _quotas_token_cache["token"] == expected_token:
+            _quotas_token_cache.update(token="", expires_at=0.0, url="")
+
+
+def _quotas_http_request(url, method="GET", headers=None, body=None, timeout=10):
+    req = urllib.request.Request(url, data=body, method=method, headers=headers or {})
+    try:
+        with urllib.request.build_opener().open(req, timeout=timeout) as resp:
+            status, raw = resp.status, resp.read(QUOTAS_RESPONSE_MAX)
+    except urllib.error.HTTPError as exc:
+        status, raw = exc.code, exc.read(QUOTAS_RESPONSE_MAX)
+    except (TimeoutError, urllib.error.URLError, OSError) as exc:
+        reason = getattr(exc, "reason", exc)
+        if isinstance(reason, TimeoutError) or "timed out" in str(reason).lower():
+            raise QuotasError("请求 HaloWebUI 超时，请稍后重试", status=504, reason="timeout") from None
+        raise QuotasError("连不上 HaloWebUI，请稍后重试", status=502, reason="unreachable") from None
+    try:
+        payload = json.loads(raw.decode("utf-8", "replace")) if raw else None
+    except ValueError:
+        payload = None
+    return status, payload
+
+
+def _extract_peer_detail(payload):
+    if not isinstance(payload, dict):
+        return ""
+    detail = payload.get("detail")
+    if isinstance(detail, str):
+        return _squash_text(detail, 160)
+    if isinstance(detail, dict):
+        for key in ("message", "error", "reason"):
+            val = detail.get(key)
+            if isinstance(val, str) and val.strip():
+                return _squash_text(val, 160)
+    err = payload.get("error")
+    if isinstance(err, str):
+        return _squash_text(err, 160)
+    return ""
+
+
+def _acquire_quotas_token(issuer, force_new=False):
+    now = time.time()
+    if not force_new:
+        with _quotas_token_lock:
+            if (
+                _quotas_token_cache["token"]
+                and _quotas_token_cache["url"] == CHAT_URL
+                and _quotas_token_cache["expires_at"] - now > QUOTAS_TOKEN_MARGIN
+            ):
+                return _quotas_token_cache["token"]
+
+    ticket = issue_chat_ticket(CHAT_PURPOSE_ENTER, issuer, CHAT_URL)
+    body = json.dumps({"ticket": ticket}).encode("utf-8")
+    status, payload = _quotas_http_request(
+        CHAT_URL + "/api/v1/hub/session",
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "Origin": CHAT_URL,
+        },
+        body=body,
+        timeout=QUOTAS_SESSION_TIMEOUT,
+    )
+    if status == 200 and isinstance(payload, dict):
+        token = payload.get("token")
+        if isinstance(token, str) and token.strip():
+            raw_exp = payload.get("expires_at")
+            if isinstance(raw_exp, (int, float)) and not isinstance(raw_exp, bool) and math.isfinite(raw_exp) and raw_exp > now:
+                expires_at = float(raw_exp)
+            else:
+                expires_at = now + 600.0
+            token = token.strip()
+            with _quotas_token_lock:
+                _quotas_token_cache.update(token=token, expires_at=expires_at, url=CHAT_URL)
+            return token
+        raise QuotasError("HaloWebUI 会话响应缺少令牌", status=502, reason="bad_session")
+    if status == 404:
+        raise QuotasError("HaloWebUI 未启用 Hub 免登录通道（检查 HUB_URL 与密钥）", status=502, reason="peer_not_configured")
+    if status == 401:
+        detail = payload.get("detail") if isinstance(payload, dict) and isinstance(payload.get("detail"), dict) else {}
+        reason = re.sub(r"[^a-z_]", "", str(detail.get("reason") or "").lower())[:32] or "rejected"
+        if reason == "signature":
+            reason = "secret_mismatch"
+        msg = _CHAT_SSO_HINTS.get(reason) or "HaloWebUI 拒绝了 Hub 免登录票据（{0}）".format(reason)
+        raise QuotasError(msg, status=502, reason=reason)
+    if status == 403:
+        raise QuotasError("HaloWebUI 未找到可用于额度查询的管理员账号", status=502, reason="no_session_user")
+    if status == 429:
+        raise QuotasError("请求过于频繁，请稍后再试", status=429, reason="throttled")
+    raise QuotasError("向 HaloWebUI 建立会话失败（HTTP {0}）".format(status), status=502, reason="session_http")
+
+
+def _clean_official_quotas(payload):
+    if not isinstance(payload, dict):
+        raise QuotasError("HaloWebUI 额度响应格式异常", status=502, reason="bad_payload")
+    raw_quotas = payload.get("quotas")
+    if not isinstance(raw_quotas, list):
+        raise QuotasError("HaloWebUI 额度响应缺少列表", status=502, reason="bad_payload")
+
+    now = time.time()
+    raw_fetched = payload.get("fetched_at")
+    if isinstance(raw_fetched, (int, float)) and not isinstance(raw_fetched, bool) and math.isfinite(raw_fetched) and raw_fetched > 0:
+        fetched_at = float(raw_fetched)
+    else:
+        fetched_at = now
+
+    raw_ttl = payload.get("cache_ttl_seconds")
+    if isinstance(raw_ttl, int) and not isinstance(raw_ttl, bool) and 0 <= raw_ttl <= 3600:
+        cache_ttl = raw_ttl
+    else:
+        cache_ttl = 60
+
+    cleaned = []
+    for item in raw_quotas[:8]:
+        if not isinstance(item, dict):
+            continue
+        runner = str(item.get("runner") or "").strip().lower()
+        if not _QUOTAS_RUNNER_RE.match(runner):
+            continue
+        label = _squash_text(item.get("label"), 60) or runner
+        raw_checked = item.get("checked_at")
+        if isinstance(raw_checked, (int, float)) and not isinstance(raw_checked, bool) and math.isfinite(raw_checked) and raw_checked > 0:
+            checked_at = float(raw_checked)
+        else:
+            checked_at = fetched_at
+
+        windows = []
+        raw_windows = item.get("windows")
+        if isinstance(raw_windows, list):
+            for win in raw_windows[:12]:
+                if not isinstance(win, dict):
+                    continue
+                wkey = _squash_text(win.get("key"), 64)
+                wlabel = _squash_text(win.get("label"), 64) or wkey
+                util = win.get("utilization")
+                if not wkey or isinstance(util, bool) or not isinstance(util, (int, float)) or not math.isfinite(util):
+                    continue
+                clamped = max(0.0, min(100.0, float(util)))
+                resets_raw = win.get("resets_at")
+                resets_at = _squash_text(resets_raw, 64) if isinstance(resets_raw, str) and resets_raw.strip() else None
+                windows.append({
+                    "key": wkey,
+                    "label": wlabel,
+                    "utilization": round(clamped, 2),
+                    "resets_at": resets_at,
+                })
+
+        entry = {
+            "runner": runner,
+            "label": label,
+            "available": item.get("available") is True and bool(windows),
+            "checked_at": checked_at,
+            "windows": windows,
+        }
+        plan = _squash_text(item.get("plan"), 40)
+        if plan:
+            entry["plan"] = plan
+        notice = _squash_text(item.get("notice"), 200)
+        if notice:
+            entry["notice"] = notice
+        banked = item.get("banked_resets")
+        if isinstance(banked, int) and not isinstance(banked, bool) and banked > 0:
+            entry["banked_resets"] = min(banked, 999)
+        cleaned.append(entry)
+
+    return {
+        "quotas": cleaned,
+        "fetched_at": fetched_at,
+        "cache_ttl_seconds": cache_ttl,
+    }
+
+
+def _fetch_official_quotas(issuer, fresh=True):
+    url = CHAT_URL + "/api/v1/hermes/quotas" + ("?fresh=true" if fresh else "")
+    for attempt in range(2):
+        token = _acquire_quotas_token(issuer, force_new=(attempt > 0))
+        status, payload = _quotas_http_request(
+            url,
+            method="GET",
+            headers={
+                "Authorization": "Bearer " + token,
+                "Accept": "application/json",
+            },
+            timeout=QUOTAS_FETCH_TIMEOUT,
+        )
+        if status == 401 and attempt == 0:
+            _clear_quotas_token_cache(expected_token=token)
+            continue
+        if status == 200:
+            return _clean_official_quotas(payload)
+        if status in (401, 403):
+            _clear_quotas_token_cache(expected_token=token)
+            raise QuotasError("HaloWebUI 拒绝了官方额度查询（需要管理员权限）", status=502, reason="unauthorized")
+        if status in (404, 501):
+            detail = _extract_peer_detail(payload)
+            raise QuotasError(detail or "HaloWebUI 或 Hermes 尚未启用官方额度接口", status=502, reason="unsupported")
+        detail = _extract_peer_detail(payload)
+        raise QuotasError(detail or "读取官方额度失败（HTTP {0}）".format(status), status=502, reason="upstream_error")
+    raise QuotasError("读取官方额度失败，请稍后重试", status=502, reason="unauthorized")
+
+
+@app.get("/api/deck/quotas")
+def api_deck_quotas():
+    """手动刷新官方订阅额度（officlaude / offiagy / Hermes Codex）。只给已解锁管理员。"""
+    guard = _guard_admin()
+    if guard:
+        return guard
+    blocker = chat_sso_blocker()
+    if blocker:
+        resp = jsonify({
+            "ok": False,
+            "reason": blocker,
+            "error": _QUOTAS_BLOCKER_HINTS.get(blocker, "未配置 HaloWebUI 官方额度通道"),
+        })
+        resp.headers["Cache-Control"] = "no-store"
+        return resp, 503
+    issuer = request_public_origin()
+    if not issuer:
+        resp = jsonify({"ok": False, "reason": "origin", "error": "无法识别本站对外地址，请配置 HUB_PUBLIC_ORIGIN"})
+        resp.headers["Cache-Control"] = "no-store"
+        return resp, 400
+    fresh = request.args.get("fresh", "1").strip().lower() not in ("0", "false", "no")
+    try:
+        result = _fetch_official_quotas(issuer, fresh=fresh)
+    except QuotasError as exc:
+        resp = jsonify({"ok": False, "reason": exc.reason, "error": str(exc)})
+        resp.headers["Cache-Control"] = "no-store"
+        return resp, exc.status
+    resp = jsonify({
+        "ok": True,
+        "quotas": result["quotas"],
+        "fetched_at": result["fetched_at"],
+        "cache_ttl_seconds": result["cache_ttl_seconds"],
+    })
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 # =========================

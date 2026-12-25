@@ -45,7 +45,7 @@ def desktop(b):
         api("/api/deck/smoke", "PUT", {"date": shanghai_today(day), "done": True})
 
     ctx, page = new_page(b, {"width": 1440, "height": 900})
-    check("desktop: default cards are calendar + today + todo + smoke in a side column", visible_cards(page) == ["calendar", "today", "todo", "smoke"], visible_cards(page))
+    check("desktop: default cards are calendar + today + todo + smoke + quotas in a side column", visible_cards(page) == ["calendar", "today", "todo", "smoke", "quotas"], visible_cards(page))
     geo = page.evaluate("""() => { const d = document.getElementById('homeDeck').getBoundingClientRect(), m = document.querySelector('.home-main').getBoundingClientRect();
         return { deckLeft: d.left, mainRight: m.right, tabs: getComputedStyle(document.getElementById('deckTabs')).display, pos: getComputedStyle(document.getElementById('homeDeck')).position }; }""")
     check("desktop: deck sits to the right of the icons, sticky, tab strip hidden", geo["deckLeft"] >= geo["mainRight"] and geo["tabs"] == "none" and geo["pos"] == "sticky", geo)
@@ -113,20 +113,20 @@ def desktop(b):
     check("smoke: focus stays in the heatmap after re-render", page.evaluate("() => !!document.activeElement.closest('#smokeMap')"))
     page.evaluate("() => { document.activeElement.blur(); }")
 
-    # 组件弹窗：四种；移除 / 加回、排序
+    # 组件弹窗：五种；移除 / 加回、排序
     page.click("#homeToolsToggle")
     page.click("#homeDeckBtn")
-    check("manager: modal lists the four kinds", page.locator("#deckPicker .deck-pick").count() == 4)
+    check("manager: modal lists the five kinds", page.locator("#deckPicker .deck-pick").count() == 5)
     page.locator('[data-deck-pick="smoke"] [data-deck-move="-1"]').click()
-    check("manager: arrow button moves a card up", visible_cards(page) == ["calendar", "today", "smoke", "todo"], visible_cards(page))
+    check("manager: arrow button moves a card up", visible_cards(page) == ["calendar", "today", "smoke", "todo", "quotas"], visible_cards(page))
     page.locator('[data-deck-pick="today"] .switch').click()
-    check("manager: switching off removes the card", visible_cards(page) == ["calendar", "smoke", "todo"], visible_cards(page))
+    check("manager: switching off removes the card", visible_cards(page) == ["calendar", "smoke", "todo", "quotas"], visible_cards(page))
     page.locator('[data-deck-pick="today"] .switch').click()
-    check("manager: switching on adds it at the end", visible_cards(page) == ["calendar", "smoke", "todo", "today"], visible_cards(page))
+    check("manager: switching on adds it at the end", visible_cards(page) == ["calendar", "smoke", "todo", "quotas", "today"], visible_cards(page))
     cookie = page.evaluate("() => document.cookie")
-    check("manager: order persisted in the cookie", "bh_home_deck=calendar.smoke.todo.today" in cookie, cookie)
+    check("manager: order persisted in the cookie", "bh_home_deck=calendar.smoke.todo.quotas.today" in cookie, cookie)
     page.click("#deckReset")
-    check("manager: reset brings back calendar + today + todo + smoke", visible_cards(page) == ["calendar", "today", "todo", "smoke"], visible_cards(page))
+    check("manager: reset brings back calendar + today + todo + smoke + quotas", visible_cards(page) == ["calendar", "today", "todo", "smoke", "quotas"], visible_cards(page))
     page.click("#deckModalClose")
 
     # 卡片菜单 + 收起
@@ -138,7 +138,7 @@ def desktop(b):
     check("fold: folded smoke card still shows the streak", folded["body"] and folded["sum"] == "5 天", folded)
     page.locator('#deckSmoke [data-deck-fold]').click()
     page.fill("#homeSearch", "git")
-    check("search: typing in the home search leaves the deck alone", visible_cards(page) == ["calendar", "today", "todo", "smoke"])
+    check("search: typing in the home search leaves the deck alone", visible_cards(page) == ["calendar", "today", "todo", "smoke", "quotas"])
     page.fill("#homeSearch", "")
     check("desktop: no console errors", page.errors == [], page.errors)
     ctx.close()
@@ -167,7 +167,7 @@ def phone(b):
     reset()
     for vw, vh, name in ((390, 844, "phone"), (771, 835, "fold")):
         ctx, page = new_page(b, {"width": vw, "height": vh}, mobile=True)
-        check(name + ": only the tab strip shows by default", visible_cards(page) == [] and page.locator("#deckTabs .deck-tab").count() == 5)
+        check(name + ": only the tab strip shows by default", visible_cards(page) == [] and page.locator("#deckTabs .deck-tab").count() == 6)
         check(name + ": no horizontal overflow", page.evaluate("() => document.documentElement.scrollWidth") <= vw)
         page.locator('[data-deck-tab="smoke"]').tap()
         check(name + ": tapping a tab opens that card only", visible_cards(page) == ["smoke"])

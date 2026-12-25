@@ -14,8 +14,8 @@ from tests.test_script_boot import NODE, STUB, RESPONSES, _inline_script
 from app import app  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-KINDS = ["calendar", "today", "todo", "smoke"]
-CARD_IDS = {"calendar": "deckCalendar", "today": "deckToday", "todo": "homeTodo", "smoke": "deckSmoke"}
+KINDS = ["calendar", "today", "todo", "smoke", "quotas"]
+CARD_IDS = {"calendar": "deckCalendar", "today": "deckToday", "todo": "homeTodo", "smoke": "deckSmoke", "quotas": "deckQuotas"}
 
 
 def deck_section(script):
@@ -51,7 +51,7 @@ class DeckMarkupTest(StoreIsolationMixin, unittest.TestCase):
     def test_script_and_markup_agree_on_the_kinds(self):
         kinds = re.findall(r"\{ id: '(\w+)', el: '(\w+)', name: '", deck_section(self.script))
         self.assertEqual(dict(kinds), CARD_IDS)
-        self.assertIn("const DECK_DEFAULT = ['calendar', 'today', 'todo', 'smoke'];", self.script)
+        self.assertIn("const DECK_DEFAULT = ['calendar', 'today', 'todo', 'smoke', 'quotas'];", self.script)
 
     def test_inputs_live_in_their_own_forms_and_are_ignored_by_password_managers(self):
         """页面上有管理密码框：不在自己表单里的文本框会被当成「用户名」，手机上一点就弹已存密码。"""
@@ -227,10 +227,10 @@ class DeckScriptCase(unittest.TestCase):
 
 
 class DeckLayoutScriptTest(DeckScriptCase):
-    def test_defaults_are_calendar_today_todo_and_smoke(self):
+    def test_defaults_are_calendar_today_todo_smoke_and_quotas(self):
         self.run_js("""
-            assert.deepEqual(deckOrder(), ['calendar', 'today', 'todo', 'smoke']);
-            assert.deepEqual(shown(), ['calendar', 'today', 'todo', 'smoke']);
+            assert.deepEqual(deckOrder(), ['calendar', 'today', 'todo', 'smoke', 'quotas']);
+            assert.deepEqual(shown(), ['calendar', 'today', 'todo', 'smoke', 'quotas']);
             assert.equal($('homeDeck').hidden, false);
             assert.ok($('homeBody').classList.contains('has-deck'));
             assert.deepEqual(deckFolds(), []);
@@ -244,7 +244,7 @@ class DeckLayoutScriptTest(DeckScriptCase):
             assert.deepEqual(deckFolds(), ['smoke']);
             assert.equal(deckOpenId(), '');                                  // 展开的那张已经不在首页上：作废
             document.cookie = 'bh_home_deck=<img src=x>'; renderDeck();      // 整个格式不对：当没写过，回落到默认
-            assert.deepEqual(deckOrder(), ['calendar', 'today', 'todo', 'smoke']);
+            assert.deepEqual(deckOrder(), ['calendar', 'today', 'todo', 'smoke', 'quotas']);
             document.cookie = 'bh_home_deck=none'; renderDeck();             // 明确的「一个都不要」
             assert.deepEqual(deckOrder(), []);
             assert.equal($('homeDeck').hidden, true);
@@ -349,7 +349,7 @@ class DeckLayoutScriptTest(DeckScriptCase):
             renderDeckPicker();
             const html = $('deckPicker').innerHTML;
             const order = Array.from(html.matchAll(/data-deck-pick="(\\w+)"/g)).map(m => m[1]);
-            assert.deepEqual(order, ['smoke', 'today', 'calendar', 'todo']);
+            assert.deepEqual(order, ['smoke', 'today', 'calendar', 'todo', 'quotas']);
             assert.equal((html.match(/ is-on"/g) || []).length, 2);
             assert.equal((html.match(/data-deck-grip/g) || []).length, 2);       // 只有已添加的能排序
             assert.equal((html.match(/data-deck-toggle checked/g) || []).length, 2);
