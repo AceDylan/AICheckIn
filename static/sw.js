@@ -68,7 +68,7 @@
 // v111：外壳新增「改界面」（点选元素提需求，脚本 design-pick.js）。
 // v115：home-vps 线路卡防请求卡死（8 秒超时）、拉取期间显示「正在同步…」且支持点击时间手动刷新。
 // v116：home-vps 线路卡新增外链按钮，可点击新标签页打开 Zashboard 监控页。
-const CACHE_VERSION = 'bh-shell-v116';
+const CACHE_VERSION = 'bh-shell-v117';
 const SHELL = [
   '/',
   '/static/app-v3.css',

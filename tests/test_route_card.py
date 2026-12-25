@@ -322,7 +322,7 @@ __SCRIPT__
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 setTimeout(async () => {
   const out = {};
-  const snap = (label) => { out[label] = { hidden: el('routeCard').hidden, age: el('routeAge').textContent, state: el('routeCard').dataset.state || '', syncing: el('routeCard').dataset.syncing || '' }; };
+  const snap = (label) => { out[label] = { hidden: el('routeCard').hidden, age: el('routeAge').textContent, state: el('routeCard').dataset.state || '', syncing: el('routeCard').dataset.syncing || '', sync: el('routeCard').dataset.sync || '' }; };
   const minutes = async (n) => { clock += n * 60000; routeTick(); await sleep(5); };
   switchView('fleet'); await sleep(5); snap('fresh');
   out.dashOpen = { hidden: el('routeDash').hidden, href: el('routeDash').href || '' };
@@ -343,6 +343,17 @@ setTimeout(async () => {
   el('routeAge').click(); await sleep(5);
   out.clickTriggered = fetchCount === beforeClick + 1;
   snap('after click refresh');
+  // 再点一次：路由器还没报新的一份
+  el('routeAge').click(); await sleep(5); snap('click without news');
+  await minutes(0); snap('note survives an automatic refresh');
+  ROUTE.note = ''; await minutes(0); snap('automatic refresh stays quiet');
+  // 自动刷新在途时点了一下：不叠加请求，由在途那次回答
+  mode = 'hang'; routeTick(); const inFlight = fetchCount; el('routeAge').click();
+  out.clickJoined = fetchCount === inFlight;
+  received += 60; const answer = pendingResolve; mode = 'ok';
+  answer(await globalThis.fetch('/api/route-status')); await sleep(5); snap('click joined in flight');
+  mode = 'down'; el('routeAge').click(); await sleep(5); snap('click failed');
+  mode = 'ok'; await minutes(0); snap('recovered');
   mode = 'down'; await minutes(4); snap('offline 5 min');
   await minutes(2); snap('offline 7 min');
   mode = '502'; await minutes(1); snap('gateway error 8 min');
@@ -360,7 +371,7 @@ setTimeout(async () => {
 
 @unittest.skipIf(NODE is None, "未安装 node，跳过线路卡计时验证")
 class RouteCardAgeTest(unittest.TestCase):
-    """整页脚本在 node 里跑：取数失败 / 断网时卡片不清空、年龄按本机时间往前走、过了 6 分钟明说「数据已过期」。"""
+    """整页脚本在 node 里跑：取数失败 / 断网时卡片不清空、明说同步失败和显示的是几点的数据、年龄按本机时间往前走，过了 6 分钟标黄。"""
 
     @classmethod
     def setUpClass(cls):
@@ -387,7 +398,7 @@ class RouteCardAgeTest(unittest.TestCase):
         self.assertEqual(self.out["errors"], [])
 
     def test_a_fresh_report_shows_its_sync_time(self):
-        self.assertEqual(self.out["fresh"], {"hidden": False, "age": "同步 13:52 · 1 分钟前", "state": "ok", "syncing": ""})
+        self.assertEqual(self.out["fresh"], {"hidden": False, "age": "同步 13:52 · 1 分钟前", "state": "ok", "syncing": "", "sync": ""})
         self.assertEqual(self.out["dashOpen"], {"hidden": False, "href": "http://192.168.6.1:9090/ui/zashboard/"})
 
     def test_syncing_avoids_stale_flash_and_timeout_unlocks_busy(self):
@@ -399,16 +410,30 @@ class RouteCardAgeTest(unittest.TestCase):
         self.assertIn("57 分钟前", self.out["after timeout abort"]["age"])
         self.assertFalse(self.out["busyAfterAbort"])
         self.assertTrue(self.out["clickTriggered"])
-        self.assertEqual(self.out["after click refresh"], {"hidden": False, "age": "同步 13:52 · 1 分钟前", "state": "ok", "syncing": ""})
+        self.assertEqual(self.out["after click refresh"], {"hidden": False, "age": "已更新到 13:52", "state": "ok", "syncing": "", "sync": ""})
+
+    def test_a_click_says_whether_there_was_news(self):
+        self.assertEqual(self.out["click without news"]["age"], "暂无新数据，等路由器上报")
+        self.assertEqual(self.out["note survives an automatic refresh"]["age"], "暂无新数据，等路由器上报")
+        self.assertEqual(self.out["automatic refresh stays quiet"]["age"], "同步 13:52 · 1 分钟前")
+        self.assertTrue(self.out["clickJoined"])
+        self.assertEqual(self.out["click joined in flight"]["age"], "已更新到 13:52")
+
+    def test_a_failed_sync_is_said_until_the_next_success(self):
+        self.assertEqual(self.out["click failed"], {"hidden": False, "age": "同步失败，显示的是 13:52 的数据（1 分钟前）",
+                                                    "state": "ok", "syncing": "", "sync": "failed"})
+        self.assertEqual(self.out["recovered"]["sync"], "")
+        self.assertEqual(self.out["recovered"]["age"], "同步 13:52 · 1 分钟前")
 
     def test_offline_the_card_stays_and_the_age_keeps_moving(self):
-        self.assertEqual(self.out["offline 5 min"], {"hidden": False, "age": "同步 13:52 · 5 分钟前", "state": "ok", "syncing": ""})
+        self.assertEqual(self.out["offline 5 min"], {"hidden": False, "age": "同步失败，显示的是 13:52 的数据（5 分钟前）", "state": "ok",
+                                                     "syncing": "", "sync": "failed"})
 
     def test_past_the_threshold_it_says_the_data_is_stale(self):
         self.assertEqual(self.out["offline 7 min"],
-                         {"hidden": False, "age": "数据已过期 · 最后同步 13:52（7 分钟前）", "state": "stale", "syncing": ""})
+                         {"hidden": False, "age": "同步失败，显示的是 13:52 的数据（7 分钟前）", "state": "stale", "syncing": "", "sync": "failed"})
         self.assertEqual(self.out["gateway error 8 min"],
-                         {"hidden": False, "age": "数据已过期 · 最后同步 13:52（8 分钟前）", "state": "stale", "syncing": ""})
+                         {"hidden": False, "age": "同步失败，显示的是 13:52 的数据（8 分钟前）", "state": "stale", "syncing": "", "sync": "failed"})
 
     def test_a_new_report_clears_the_stale_flag(self):
         self.assertEqual(self.out["back online"]["state"], "ok")

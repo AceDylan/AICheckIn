@@ -3381,11 +3381,17 @@
       if (age > ROUTE_STALE_S) return { stale: true, text: `数据已过期 · 最后同步 ${at || '时间未知'}（${routeAgo(age)}）` };
       return { stale: false, text: at ? (age < 60 ? `同步 ${at}` : `同步 ${at} · ${routeAgo(age)}`) : '' };
     }
+    // 这次没取到（断网、超时、本站 5xx）：说清显示的是哪一刻的数据。和「数据已过期」（取得到，但路由器没再上报）分开。
+    function routeFailText(report, age) {
+      return `同步失败，显示的是 ${routeHm(report.at) || '上次'} 的数据（${routeAgo(age)}）`;
+    }
     // 线路卡：渲染与轮询（上面是纯函数，测试直接拿去跑）
     // 不另开定时器：每分钟跟着首页时钟（tickHeroClock）问一次，只在监控页开着、页面可见时才真的去取。
     // last：最近一次成功拿到的响应（取数失败、断网时卡片照旧显示它）；got：拿到它时本机的 Date.now()。
     const ROUTE_FETCH_TIMEOUT_MS = 8000;
-    const ROUTE = { busy: false, open: false, last: null, got: 0, ctrl: null };
+    // failed：最近一次取数没成功，一直提示到下次成功；asked：这次是点出来的，结果要说一声；note：那句话，过几秒换回同步时间。
+    const ROUTE_NOTE_MS = 4000;
+    const ROUTE = { busy: false, open: false, last: null, got: 0, ctrl: null, failed: false, asked: false, note: '', noteTimer: null };
     function routeCardAvailable() { return !!STATE.route_card && fleetEmbedAvailable(); }
     function syncRouteDash(rawUrl) {
       const link = $('routeDash');
@@ -3402,7 +3408,10 @@
       if (ROUTE.ctrl) { ROUTE.ctrl.abort(); ROUTE.ctrl = null; }
       ROUTE.busy = false;
       ROUTE.last = null;
+      ROUTE.failed = ROUTE.asked = false;
+      setRouteNote('');
       delete $('routeCard').dataset.syncing;
+      delete $('routeCard').dataset.sync;
       $('routeDash').removeAttribute('href');
       $('routeDash').hidden = true;
       $('routeCard').hidden = true;
@@ -3495,12 +3504,33 @@
       const age = routeAgeText(data.report, routeAgeAt(data, ROUTE.got, Date.now())), chips = routeChips(data.report);
       card.dataset.state = age.stale ? 'stale' : chips.some(chip => chip.tone === 'bad') ? 'bad'
         : chips.some(chip => chip.tone === 'warn') ? 'warn' : 'ok';
-      $('routeAge').textContent = age.text;
+      if (ROUTE.failed) card.dataset.sync = 'failed'; else delete card.dataset.sync;
+      $('routeAge').textContent = ROUTE.failed ? routeFailText(data.report, routeAgeAt(data, ROUTE.got, Date.now())) : ROUTE.note || age.text;
     }
-    function loadRouteCard() {
+    function setRouteNote(text) {
+      clearTimeout(ROUTE.noteTimer);
+      ROUTE.note = text;
+      ROUTE.noteTimer = text ? setTimeout(() => { ROUTE.note = ''; if (!ROUTE.busy) paintRouteAge(); }, ROUTE_NOTE_MS) : null;
+    }
+    // 取数成功：点出来的那次说清有没有拿到新的一份（按本站收到快照的时刻比），自动刷新不说话。
+    function routeSynced(data, before) {
+      if (ROUTE.asked && data.report) {
+        setRouteNote(data.received_at === before ? '暂无新数据，等路由器上报' : `已更新到 ${routeHm(data.report.at)}`);
+      }
+      ROUTE.failed = ROUTE.asked = false;
+      renderRouteCard(data);
+    }
+    function routeSyncFailed() {
+      ROUTE.failed = true; ROUTE.asked = false;
+      setRouteNote('');
+      paintRouteAge();
+    }
+    function loadRouteCard(asked) {
       if (!routeCardAvailable()) { clearRouteCard(); return; }
+      if (asked) ROUTE.asked = true;   // 正好撞上自动刷新在途：不叠加请求，由那次来回答
       if (ROUTE.busy) return;
       ROUTE.busy = true;
+      const before = ROUTE.last && ROUTE.last.received_at;
       const card = $('routeCard');
       // 切回监控页或手动点击同步时，在途先显示「正在同步…」，避免先闪出旧缓存的「数据已过期」。
       if (ROUTE.last && ROUTE.last.report && !card.hidden) {
@@ -3515,12 +3545,12 @@
       fetch('/api/route-status', opts)
         .then(resp => {
           if (ROUTE.ctrl !== ctrl) return;
-          if (resp.ok) return resp.json().then(data => { if (ROUTE.ctrl === ctrl) renderRouteCard(data); });
+          if (resp.ok) return resp.json().then(data => { if (ROUTE.ctrl === ctrl) routeSynced(data, before); });
           // 没解锁 / 没配上报（锁定、会话过期、部署改了）：清卡。别的失败（网关 5xx……）留着上一份，年龄接着走。
           if (resp.status === 401 || resp.status === 403 || resp.status === 404) clearRouteCard();
-          else paintRouteAge();
+          else routeSyncFailed();
         })
-        .catch(() => { if (ROUTE.ctrl === ctrl) paintRouteAge(); })   // 断网或超时：保留上一次的内容，年龄照样往前走，下一轮再试
+        .catch(() => { if (ROUTE.ctrl === ctrl) routeSyncFailed(); })   // 断网或超时：保留上一次的内容，年龄照样往前走，下一轮再试
         .finally(() => {
           if (timer) clearTimeout(timer);
           if (ROUTE.ctrl === ctrl) {
@@ -3531,7 +3561,7 @@
           }
         });
     }
-    $('routeAge').addEventListener('click', () => loadRouteCard());
+    $('routeAge').addEventListener('click', () => loadRouteCard(true));
     $('routeMore').addEventListener('click', () => {
       ROUTE.open = !ROUTE.open;
       $('routeMore').setAttribute('aria-expanded', String(ROUTE.open));

@@ -2615,6 +2615,8 @@ html.wall-on .route-card {
 .route-age::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--rc-ok); box-shadow: 0 0 6px var(--rc-ok); animation: route-pulse 2.4s ease-in-out infinite; }
 .route-card[data-state="stale"] .route-age { color: var(--rc-warn); }
 .route-card[data-state="stale"] .route-age::before { background: var(--rc-warn); box-shadow: none; animation: none; }
+.route-card[data-sync="failed"] .route-age { color: var(--rc-bad); white-space: normal; text-align: right; line-height: 1.35; }
+.route-card[data-sync="failed"] .route-age::before { flex: none; background: var(--rc-bad); box-shadow: none; animation: none; }
 .route-card[data-syncing="1"] .route-age { color: var(--text-2); cursor: progress; }
 .route-card[data-syncing="1"] .route-age::before { background: var(--rc-ok); box-shadow: 0 0 6px var(--rc-ok); animation: route-pulse .9s ease-in-out infinite; }
 @keyframes route-pulse { 50% { opacity: .35; } }
@@ -2681,9 +2683,15 @@ html[data-theme="light"]:not(.wall-on) .route-region { border-color: var(--borde
   .route-core { width: 40px; height: 40px; }
   .route-core b { font-size: 11px; }
   .route-policy { font-size: 14px; white-space: normal; }
-  .route-card:not([data-state="stale"]) .route-age { display: none; }   /* 手机上只在断了时才占位置 */
+  .route-card:not([data-state="stale"]):not([data-sync="failed"]) .route-age { display: none; }   /* 手机上只在断了、没取到时才占位置 */
   .route-side { flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
   .route-link, .route-more { padding: 0 10px; }
+  /* 断了 / 没取到的那句话比较长：单独占一行，别把策略标题挤成一列字 */
+  .route-card:is([data-state="stale"], [data-sync="failed"]) .route-bar { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "core title link more" "age age age age" "chips chips chips chips"; column-gap: 8px; }
+  .route-card:is([data-state="stale"], [data-sync="failed"]) .route-side { display: contents; }
+  .route-card:is([data-state="stale"], [data-sync="failed"]) .route-age { grid-area: age; justify-self: start; margin: -4px 0; text-align: left; }
+  .route-card:is([data-state="stale"], [data-sync="failed"]) .route-link { grid-area: link; }
+  .route-card:is([data-state="stale"], [data-sync="failed"]) .route-more { grid-area: more; }
   .route-chips { display: grid; grid-template-columns: 1fr 1fr; }
   .route-chip { min-width: 0; }
   .route-chip-ms { margin-left: auto; }
