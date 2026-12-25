@@ -126,6 +126,8 @@ class RouteCardMarkupTest(unittest.TestCase):
     def test_card_has_the_hud_parts(self):
         for part in ('id="routeArcs"', 'id="routeCoreNum"', 'id="routeChips"', 'HOME-VPS · ROUTE'):
             self.assertIn(part, self.html)
+        self.assertIn('<button type="button" class="route-age" id="routeAge"', self.html)
+        self.assertIn("ROUTE_FETCH_TIMEOUT_MS", self.html)
         # 照计划的地区只进胶囊，说明行只留「有情况」的
         self.assertIn("routeLines(report).filter(line => line.tone)", self.html)
 
@@ -277,16 +279,28 @@ VIEWS.push('fleet');
 const fv = el('view-fleet');
 fv.id = 'view-fleet';
 fv.classList.toggle = function (cls, on) { if (cls === 'active' && on) activeView = 'fleet'; origToggle.call(this, cls, on); };
+const ageClickListeners = [];
+el('routeAge').addEventListener = (type, fn) => { if (type === 'click') ageClickListeners.push(fn); };
+el('routeAge').click = () => ageClickListeners.forEach((fn) => fn({ preventDefault() {} }));
 for (const id of ['routeArcs', 'routeChips', 'routeLines', 'routeDetail']) el(id).replaceChildren = () => {};
 el('routeDetail').append = () => {};
 const origCreate = document.createElement;
 document.createElement = (tag) => { const e = origCreate(tag); e.append = () => {}; return e; };
 document.createElementNS = () => { const e = makeEl(''); e.append = () => {}; return e; };
-let clock = 1764600000000, mode = 'ok', received = 1000;
+let clock = 1764600000000, mode = 'ok', received = 1000, fetchCount = 0, pendingResolve = null;
 Date.now = () => clock;
 const realFetch = globalThis.fetch;
 globalThis.fetch = function (url, opts) {
   if (String(url) !== '/api/route-status') return realFetch(url, opts);
+  fetchCount++;
+  if (mode === 'hang') {
+    return new Promise((resolve, reject) => {
+      pendingResolve = resolve;
+      if (opts && opts.signal) {
+        opts.signal.addEventListener('abort', () => reject(new Error('aborted')));
+      }
+    });
+  }
   if (mode === 'down') return Promise.reject(new TypeError('Failed to fetch'));
   if (mode !== 'ok') return Promise.resolve({ ok: false, status: Number(mode), json: () => Promise.resolve({ ok: false }) });
   const now = received + 60;
@@ -296,9 +310,26 @@ __SCRIPT__
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 setTimeout(async () => {
   const out = {};
-  const snap = (label) => { out[label] = { hidden: el('routeCard').hidden, age: el('routeAge').textContent, state: el('routeCard').dataset.state || '' }; };
+  const snap = (label) => { out[label] = { hidden: el('routeCard').hidden, age: el('routeAge').textContent, state: el('routeCard').dataset.state || '', syncing: el('routeCard').dataset.syncing || '' }; };
   const minutes = async (n) => { clock += n * 60000; routeTick(); await sleep(5); };
   switchView('fleet'); await sleep(5); snap('fresh');
+  // 久置 56 分钟后切回监控页：请求在途先显示「正在同步…」，不先闪出「数据已过期」
+  mode = 'hang'; clock += 56 * 60000; routeTick();
+  snap('syncing while old');
+  const beforeHangAbort = fetchCount;
+  // 在途重复触发不叠加请求
+  routeTick();
+  out.deduped = fetchCount === beforeHangAbort;
+  // 模拟超时中止后释放 busy 锁，允许恢复拉取
+  ROUTE.ctrl.abort(); await sleep(5);
+  snap('after timeout abort');
+  out.busyAfterAbort = ROUTE.busy;
+  mode = 'ok'; received += 56 * 60;
+  // 点击时间按钮可手动触发同步
+  const beforeClick = fetchCount;
+  el('routeAge').click(); await sleep(5);
+  out.clickTriggered = fetchCount === beforeClick + 1;
+  snap('after click refresh');
   mode = 'down'; await minutes(4); snap('offline 5 min');
   await minutes(2); snap('offline 7 min');
   mode = '502'; await minutes(1); snap('gateway error 8 min');
@@ -342,16 +373,27 @@ class RouteCardAgeTest(unittest.TestCase):
         self.assertEqual(self.out["errors"], [])
 
     def test_a_fresh_report_shows_its_sync_time(self):
-        self.assertEqual(self.out["fresh"], {"hidden": False, "age": "同步 13:52 · 1 分钟前", "state": "ok"})
+        self.assertEqual(self.out["fresh"], {"hidden": False, "age": "同步 13:52 · 1 分钟前", "state": "ok", "syncing": ""})
+
+    def test_syncing_avoids_stale_flash_and_timeout_unlocks_busy(self):
+        self.assertEqual(self.out["syncing while old"]["age"], "正在同步…")
+        self.assertEqual(self.out["syncing while old"]["syncing"], "1")
+        self.assertEqual(self.out["syncing while old"]["state"], "ok")
+        self.assertTrue(self.out["deduped"])
+        self.assertEqual(self.out["after timeout abort"]["state"], "stale")
+        self.assertIn("57 分钟前", self.out["after timeout abort"]["age"])
+        self.assertFalse(self.out["busyAfterAbort"])
+        self.assertTrue(self.out["clickTriggered"])
+        self.assertEqual(self.out["after click refresh"], {"hidden": False, "age": "同步 13:52 · 1 分钟前", "state": "ok", "syncing": ""})
 
     def test_offline_the_card_stays_and_the_age_keeps_moving(self):
-        self.assertEqual(self.out["offline 5 min"], {"hidden": False, "age": "同步 13:52 · 5 分钟前", "state": "ok"})
+        self.assertEqual(self.out["offline 5 min"], {"hidden": False, "age": "同步 13:52 · 5 分钟前", "state": "ok", "syncing": ""})
 
     def test_past_the_threshold_it_says_the_data_is_stale(self):
         self.assertEqual(self.out["offline 7 min"],
-                         {"hidden": False, "age": "数据已过期 · 最后同步 13:52（7 分钟前）", "state": "stale"})
+                         {"hidden": False, "age": "数据已过期 · 最后同步 13:52（7 分钟前）", "state": "stale", "syncing": ""})
         self.assertEqual(self.out["gateway error 8 min"],
-                         {"hidden": False, "age": "数据已过期 · 最后同步 13:52（8 分钟前）", "state": "stale"})
+                         {"hidden": False, "age": "数据已过期 · 最后同步 13:52（8 分钟前）", "state": "stale", "syncing": ""})
 
     def test_a_new_report_clears_the_stale_flag(self):
         self.assertEqual(self.out["back online"]["state"], "ok")

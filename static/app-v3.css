@@ -2604,10 +2604,19 @@ html.wall-on .route-card {
 .route-chip-old { margin-left: 2px; padding: 2px 6px; border-radius: 999px; background: color-mix(in srgb, var(--rc-warn) 18%, transparent); color: var(--rc-warn); font: 600 10.5px/1.2 var(--mono); font-style: normal; }
 
 .route-side { grid-area: side; display: flex; align-items: center; gap: 10px; justify-self: end; }
-.route-age { display: inline-flex; align-items: center; gap: 6px; color: var(--text-3); font: 11px/1 var(--mono); letter-spacing: .04em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.route-age {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; margin: -4px -8px;
+  border: 0; border-radius: 999px; background: transparent;
+  color: var(--text-3); font: 11px/1 var(--mono); letter-spacing: .04em; white-space: nowrap;
+  font-variant-numeric: tabular-nums; cursor: pointer;
+  transition: background-color .16s, color .16s;
+}
+.route-age:hover, .route-age:focus-visible { background: rgb(94 231 255 / .08); color: var(--text-2); outline: none; }
 .route-age::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--rc-ok); box-shadow: 0 0 6px var(--rc-ok); animation: route-pulse 2.4s ease-in-out infinite; }
 .route-card[data-state="stale"] .route-age { color: var(--rc-warn); }
 .route-card[data-state="stale"] .route-age::before { background: var(--rc-warn); box-shadow: none; animation: none; }
+.route-card[data-syncing="1"] .route-age { color: var(--text-2); cursor: progress; }
+.route-card[data-syncing="1"] .route-age::before { background: var(--rc-ok); box-shadow: 0 0 6px var(--rc-ok); animation: route-pulse .9s ease-in-out infinite; }
 @keyframes route-pulse { 50% { opacity: .35; } }
 .route-more {
   min-height: 28px; padding: 0 12px; border: 1px solid var(--rc-line); border-radius: 999px;
@@ -4204,6 +4213,8 @@ html[data-theme="light"]:not(.wall-on) .route-card {
 }
 html[data-theme="light"]:not(.wall-on) .route-eyebrow { color: var(--sc-accent); text-shadow: none; }
 html[data-theme="light"]:not(.wall-on) .route-arc { filter: none; }
+html[data-theme="light"]:not(.wall-on) .route-age:hover,
+html[data-theme="light"]:not(.wall-on) .route-age:focus-visible { background: var(--accent-soft); color: var(--sc-text); }
 html[data-theme="light"]:not(.wall-on) .route-more { background: var(--surface-2); border-color: var(--sc-border); color: var(--sc-text); }
 html[data-theme="light"]:not(.wall-on) .route-more:hover,
 html[data-theme="light"]:not(.wall-on) .route-more:focus-visible,
