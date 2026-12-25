@@ -233,6 +233,38 @@ class QuotasFrontendScriptTest(DeckScriptCase):
             assert.equal(_fetchLog.filter(r => r.url.includes('/api/deck/quotas')).length, 0);
         """, wide=False)
 
+    def test_countdown_advances_without_fetching_and_fraction_is_not_empty(self):
+        self._run_quotas_js("""
+            let now = Date.now();
+            Date.now = () => now;
+            const win = { key: 'five_hour', utilization: 99.6, resets_at: new Date(now + 120000).toISOString() };
+            _quotaMock = async () => ({ ok: true, fetched_at: now / 1000,
+              quotas: [{runner:'officlaude', available:true, windows:[win]}] });
+            await loadQuotas();
+            const html = () => $('quotasBox').innerHTML;
+            assert.ok(html().includes('约 2 分钟后'));
+            assert.ok(html().includes('剩余 &lt;1%'));
+            assert.ok(!html().includes('已用完'));
+            assert.equal(deckSummary('quotas'), '最低 <1%');
+            now += 60000;
+            deckTick();
+            assert.ok(html().includes('约 1 分钟后'));
+            now += 600000;
+            tickHeroClock();
+            assert.ok(html().includes('已到重置时间，请刷新'));
+            assert.equal(_fetchLog.filter(r => r.url.includes('/api/deck/quotas')).length, 1);
+            win.utilization = 100;
+            await loadQuotas();
+            assert.equal(deckSummary('quotas'), '有耗尽');
+            assert.ok(html().includes('已用完'));
+        """)
+
+    def test_backend_does_not_round_to_exhausted(self):
+        payload = {"quotas": [{"runner": "officlaude", "available": True,
+                               "windows": [{"key": "five_hour", "utilization": 99.999}]}]}
+        cleaned = app_module._clean_official_quotas(payload)
+        self.assertLess(cleaned["quotas"][0]["windows"][0]["utilization"], 100)
+
     def test_manual_refresh_renders_ordered_accounts_filters_offiagy_and_updates_summary(self):
         sample = json.dumps(SAMPLE_UPSTREAM)
         self._run_quotas_js(f"""

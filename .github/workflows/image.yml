@@ -1,0 +1,34 @@
+name: Hub image
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - run: pip install -r requirements.txt
+      - run: python -m unittest tests.test_deck_quotas tests.test_home_deck_ui tests.test_route_card tests.test_script_boot
+      - name: Build from tracked sources and export the tested revision
+        run: |
+          git archive HEAD | docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "aicheckin:$GITHUB_SHA" -
+          docker save "aicheckin:$GITHUB_SHA" | gzip -1 > hub.tar.gz
+          sha256sum hub.tar.gz > hub.sha256
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hub-${{ github.sha }}
+          path: |
+            hub.tar.gz
+            hub.sha256
+          compression-level: 0
+          retention-days: 7

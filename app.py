@@ -7153,7 +7153,7 @@ def _clean_official_quotas(payload):
                 windows.append({
                     "key": wkey,
                     "label": wlabel,
-                    "utilization": round(clamped, 2),
+                    "utilization": clamped,  # Keep sub-percent headroom until display.
                     "resets_at": resets_at,
                 })
 

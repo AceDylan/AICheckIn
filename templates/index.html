@@ -5648,6 +5648,8 @@
       if (todayNum() !== DECK.today) { renderDeck(); return; }
       if (STATE.private && STATE.locked) return;
       if (deckOrder().includes('today')) { maybeLoadWeather(); renderToday(); }
+      // Recalculate relative times locally. Only the refresh button queries the upstream.
+      if (QUOTAS.loaded && deckOrder().includes('quotas')) renderQuotas();
     }
 
     // 组件数据的读写都走这里：带上管理凭据，回包不是 JSON 时也给一个 { ok: false }。
@@ -6085,9 +6087,13 @@
     }
     function quotaMetrics(util) {
       const v = typeof util === 'number' && isFinite(util) ? Math.max(0, Math.min(100, util)) : 0;
-      const usedPct = Math.round(v), remainingPct = Math.max(0, Math.min(100, 100 - usedPct));
+      const remainingPct = 100 - v;
+      const usedPct = v > 99 && v < 100 ? '>99' : Math.round(v);
       const level = remainingPct <= 0 ? 'empty' : remainingPct <= 10 ? 'low' : remainingPct <= 25 ? 'caution' : 'healthy';
       return { usedPct, remainingPct, level };
+    }
+    function quotaRemainingLabel(pct) {
+      return pct > 0 && pct < 1 ? '<1%' : Math.round(pct) + '%';
     }
     function quotaDate(input) {
       if (input == null || input === '') return null;
@@ -6106,7 +6112,7 @@
       const d = quotaDate(resetsAt);
       if (!d) return '';
       const diff = d.getTime() - Date.now();
-      if (diff <= 0) return '即将重置';
+      if (diff <= 0) return '已到重置时间，请刷新';
       if (diff < 60000) return '不到 1 分钟后';
       if (diff < 3600000) {
         const m = Math.max(1, Math.round(diff / 60000));
@@ -6135,7 +6141,7 @@
       }
       if (!anyAvail) return '查询异常';
       if (minRem <= 0) return '有耗尽';
-      return minRem <= 100 ? `最低 ${minRem}%` : '';
+      return minRem <= 100 ? `最低 ${quotaRemainingLabel(minRem)}` : '';
     }
     function quotasCardHtml(q) {
       const meta = quotaMeta(q), wins = visibleQuotaWindows(q), ok = !!(q.available && wins.length);
@@ -6148,9 +6154,9 @@
         const resetText = w.resets_at ? `重置 ${formatQuotaTime(w.resets_at)}${cd ? `（${cd}）` : ''}` : '重置时间未知';
         const barStyle = `width:${m.remainingPct}%` + (m.remainingPct > 0 && m.remainingPct < 4 ? ';min-width:4px' : '');
         return `<div class="quota-win is-${m.level}" data-quota-win="${escapeHtml(w.key || '')}">
-          <div class="quota-win-top"><span class="quota-win-name">${escapeHtml(w.label || w.key || '')}${tag}</span><span class="quota-win-pct is-${m.level} is-theme-${meta.theme}">剩余 ${m.remainingPct}%</span></div>
+          <div class="quota-win-top"><span class="quota-win-name">${escapeHtml(w.label || w.key || '')}${tag}</span><span class="quota-win-pct is-${m.level} is-theme-${meta.theme}">剩余 ${escapeHtml(quotaRemainingLabel(m.remainingPct))}</span></div>
           <div class="quota-bar" aria-hidden="true"><i class="is-${m.level} is-theme-${meta.theme}" style="${barStyle}"></i></div>
-          <div class="quota-win-sub"><span>${escapeHtml(resetText)}</span><span>已用 ${m.usedPct}%</span></div>
+          <div class="quota-win-sub"><span>${escapeHtml(resetText)}</span><span>已用 ${escapeHtml(String(m.usedPct))}%</span></div>
         </div>`;
       }).join('')}</div>`
         : `<div class="quota-unavail">${escapeHtml(q.notice || '暂时无法获取该账号的实时额度')}</div>`;
@@ -6169,7 +6175,8 @@
       }
       const ready = !locked && STATE.quotas_ready !== false;
       const reason = String(STATE.quotas_reason || '');
-      const sig = JSON.stringify([locked, ready, reason, QUOTAS.loading, QUOTAS.loaded, QUOTAS.fetchedAt, QUOTAS.error, QUOTAS.items]);
+      const minute = QUOTAS.loaded ? Math.floor(Date.now() / 60000) : 0;
+      const sig = JSON.stringify([locked, ready, reason, minute, QUOTAS.loading, QUOTAS.loaded, QUOTAS.fetchedAt, QUOTAS.error, QUOTAS.items]);
       if (sig === QUOTAS.sig) return;
       QUOTAS.sig = sig;
       const stateEl = $('quotasState'), boxEl = $('quotasBox'), metaEl = $('deckQuotasMeta'), btnEl = $('quotasRefresh');

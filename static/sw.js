@@ -69,7 +69,8 @@
 // v115：home-vps 线路卡防请求卡死（8 秒超时）、拉取期间显示「正在同步…」且支持点击时间手动刷新。
 // v116：home-vps 线路卡新增外链按钮，可点击新标签页打开 Zashboard 监控页。
 // v118：首页组件新增「官方额度」（复用 HaloWebUI 通道，点击手动刷新，不自动请求）。
-const CACHE_VERSION = 'bh-shell-v118';
+// v119：官方额度按本地时钟更新倒计时，保留不足 1% 的余量。
+const CACHE_VERSION = 'bh-shell-v119';
 const SHELL = [
   '/',
   '/static/app-v3.css',
