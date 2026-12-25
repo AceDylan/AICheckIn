@@ -2618,14 +2618,18 @@ html.wall-on .route-card {
 .route-card[data-syncing="1"] .route-age { color: var(--text-2); cursor: progress; }
 .route-card[data-syncing="1"] .route-age::before { background: var(--rc-ok); box-shadow: 0 0 6px var(--rc-ok); animation: route-pulse .9s ease-in-out infinite; }
 @keyframes route-pulse { 50% { opacity: .35; } }
+.route-link,
 .route-more {
+  display: inline-flex; align-items: center; gap: 4px;
   min-height: 28px; padding: 0 12px; border: 1px solid var(--rc-line); border-radius: 999px;
-  background: rgb(94 231 255 / .05); color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer;
+  background: rgb(94 231 255 / .05); color: var(--text-2); font: inherit; font-size: 12px;
+  text-decoration: none; white-space: nowrap; cursor: pointer;
   transition: background-color .16s, color .16s, border-color .16s;
 }
+.route-link:hover, .route-link:focus-visible,
 .route-more:hover, .route-more:focus-visible, .route-more[aria-expanded="true"] { border-color: color-mix(in srgb, var(--rc-ok) 50%, transparent); background: rgb(94 231 255 / .12); color: var(--text); }
-.route-more[hidden] { display: none; }
-@media (hover: none) and (pointer: coarse) { .route-more { min-height: 36px; padding: 0 14px; } }
+.route-link[hidden], .route-more[hidden] { display: none; }
+@media (hover: none) and (pointer: coarse) { .route-link, .route-more { min-height: 36px; padding: 0 14px; } }
 
 /* 有情况时的说明：左边一道色条，琥珀 = 新连接在走备用，紫 = 旧连接还在别的线路上 */
 .route-lines { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
@@ -2678,7 +2682,8 @@ html[data-theme="light"]:not(.wall-on) .route-region { border-color: var(--borde
   .route-core b { font-size: 11px; }
   .route-policy { font-size: 14px; white-space: normal; }
   .route-card:not([data-state="stale"]) .route-age { display: none; }   /* 手机上只在断了时才占位置 */
-  .route-side { flex-wrap: wrap; justify-content: flex-end; }
+  .route-side { flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+  .route-link, .route-more { padding: 0 10px; }
   .route-chips { display: grid; grid-template-columns: 1fr 1fr; }
   .route-chip { min-width: 0; }
   .route-chip-ms { margin-left: auto; }
@@ -4215,7 +4220,10 @@ html[data-theme="light"]:not(.wall-on) .route-eyebrow { color: var(--sc-accent);
 html[data-theme="light"]:not(.wall-on) .route-arc { filter: none; }
 html[data-theme="light"]:not(.wall-on) .route-age:hover,
 html[data-theme="light"]:not(.wall-on) .route-age:focus-visible { background: var(--accent-soft); color: var(--sc-text); }
+html[data-theme="light"]:not(.wall-on) .route-link,
 html[data-theme="light"]:not(.wall-on) .route-more { background: var(--surface-2); border-color: var(--sc-border); color: var(--sc-text); }
+html[data-theme="light"]:not(.wall-on) .route-link:hover,
+html[data-theme="light"]:not(.wall-on) .route-link:focus-visible,
 html[data-theme="light"]:not(.wall-on) .route-more:hover,
 html[data-theme="light"]:not(.wall-on) .route-more:focus-visible,
 html[data-theme="light"]:not(.wall-on) .route-more[aria-expanded="true"] {

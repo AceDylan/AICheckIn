@@ -54,6 +54,8 @@ services:
       HUB_GATEWAY_EMBED_SECRET: "${HUB_GATEWAY_EMBED_SECRET:-}"
       # 监控页的 home-vps 线路卡（可选）：家里路由器上报快照用的密钥，值放 .env；留空 = 没有这张卡。
       HUB_ROUTE_REPORT_SECRET: "${HUB_ROUTE_REPORT_SECRET:-}"
+      # 线路卡右上角外链按钮（可选）：点击新标签页打开 Zashboard 等代理监控页，留空 = 不显示按钮。
+      HUB_ROUTE_DASHBOARD_URL: "${HUB_ROUTE_DASHBOARD_URL:-}"
       # 戒烟打卡外部联动密钥（可选，≥32 字符）：Hermes / TG / QQ 只读写 smoke，留空 = 接口 404。
       HUB_SMOKE_TOKEN: "${HUB_SMOKE_TOKEN:-}"
     volumes:

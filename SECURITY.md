@@ -356,6 +356,7 @@
 | `HUB_GATEWAY_URL` | 空 | 「网关」标签页：自研 LLM 网关（llm-gateway）的完整源，框里打开它的 `/admin/`。空 = 没有这个标签页，`/gateway/open` 回 404 |
 | `HUB_GATEWAY_EMBED_SECRET` | 空 | 「网关」标签页：与网关共享的免登录密钥，少于 32 个字符一律不签票（标签页照样在，框里说明原因）。不要与其它几把共用 |
 | `HUB_ROUTE_REPORT_SECRET` | 空 | 监控页的 home-vps 线路卡：家里路由器上报快照用的 Bearer 密钥（路由器 `/root/HUB_REPORT_TOKEN.txt` 同一个值），少于 32 个字符视为没配。只能写入一份白名单字段的状态快照，不能改任何东西。空 = 没有这张卡，`/api/route-status` 两个方法都 404 |
+| `HUB_ROUTE_DASHBOARD_URL` | 空 | 线路卡右上角「Zashboard」外链地址（不含凭据的 `http(s)` 地址，仅解锁后下发，点击新标签页打开）。空 = 不显示该按钮 |
 
 | `HUB_SMOKE_TOKEN` | 空 | 戒烟打卡外部联动专用 Bearer 密钥，至少 32 字符。只授权读取和修改戒烟打卡数据，不是管理员密钥；留空或过短时外部接口不可用。只放在部署环境中，不入库。 |
 

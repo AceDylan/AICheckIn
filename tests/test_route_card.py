@@ -44,10 +44,11 @@ def report(**extra):
 class RouteReportApiTest(StoreIsolationMixin, unittest.TestCase):
     def setUp(self):
         super().setUp()
-        names = ("ROUTE_REPORT_SECRET", "ADMIN_PASSWORD", "PRIVATE_MODE", "MONITOR_URL", "MONITOR_EMBED_SECRET")
+        names = ("ROUTE_REPORT_SECRET", "ROUTE_DASHBOARD_URL", "ADMIN_PASSWORD", "PRIVATE_MODE", "MONITOR_URL", "MONITOR_EMBED_SECRET")
         saved = {k: getattr(app_module, k) for k in names}
         self.addCleanup(lambda: [setattr(app_module, k, v) for k, v in saved.items()])
         app_module.ROUTE_REPORT_SECRET = SECRET
+        app_module.ROUTE_DASHBOARD_URL = "http://192.168.6.1:9090/ui/zashboard/"
         app_module.ADMIN_PASSWORD = PASSWORD
         app_module.PRIVATE_MODE = True
         app_module.MONITOR_URL = MONITOR
@@ -112,7 +113,17 @@ class RouteReportApiTest(StoreIsolationMixin, unittest.TestCase):
         self.assertEqual(self.client.get("/api/route-status").status_code, 404)
 
     def test_locked_configs_never_mention_the_card(self):
-        self.assertFalse(self.client.get("/api/configs").get_json()["route_card"])
+        cfg = self.client.get("/api/configs").get_json()
+        self.assertFalse(cfg["route_card"])
+        self.assertEqual(self.client.get("/api/route-status").status_code, 403)
+
+    def test_dashboard_url_is_sanitized_and_only_exposed_when_unlocked(self):
+        self.unlock()
+        self.assertEqual(self.client.get("/api/route-status").get_json()["dashboard_url"],
+                         "http://192.168.6.1:9090/ui/zashboard/")
+        self.assertEqual(app_module._clean_route_dashboard_url("https://dash.example/ui/"), "https://dash.example/ui/")
+        for bad in ("javascript:alert(1)", "http://user:pass@192.168.6.1:9090/ui/", "ftp://192.168.6.1/", "http://192.168.6.1:9090/ui/\nx"):
+            self.assertEqual(app_module._clean_route_dashboard_url(bad), "", bad)
 
 
 class RouteCardMarkupTest(unittest.TestCase):
@@ -127,6 +138,7 @@ class RouteCardMarkupTest(unittest.TestCase):
         for part in ('id="routeArcs"', 'id="routeCoreNum"', 'id="routeChips"', 'HOME-VPS · ROUTE'):
             self.assertIn(part, self.html)
         self.assertIn('<button type="button" class="route-age" id="routeAge"', self.html)
+        self.assertIn('<a class="route-link" id="routeDash" target="_blank" rel="noopener noreferrer"', self.html)
         self.assertIn("ROUTE_FETCH_TIMEOUT_MS", self.html)
         # 照计划的地区只进胶囊，说明行只留「有情况」的
         self.assertIn("routeLines(report).filter(line => line.tone)", self.html)
@@ -304,7 +316,7 @@ globalThis.fetch = function (url, opts) {
   if (mode === 'down') return Promise.reject(new TypeError('Failed to fetch'));
   if (mode !== 'ok') return Promise.resolve({ ok: false, status: Number(mode), json: () => Promise.resolve({ ok: false }) });
   const now = received + 60;
-  return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, report: __REPORT__, received_at: received, now }) });
+  return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, report: __REPORT__, received_at: received, now, dashboard_url: 'http://192.168.6.1:9090/ui/zashboard/' }) });
 };
 __SCRIPT__
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -313,6 +325,7 @@ setTimeout(async () => {
   const snap = (label) => { out[label] = { hidden: el('routeCard').hidden, age: el('routeAge').textContent, state: el('routeCard').dataset.state || '', syncing: el('routeCard').dataset.syncing || '' }; };
   const minutes = async (n) => { clock += n * 60000; routeTick(); await sleep(5); };
   switchView('fleet'); await sleep(5); snap('fresh');
+  out.dashOpen = { hidden: el('routeDash').hidden, href: el('routeDash').href || '' };
   // 久置 56 分钟后切回监控页：请求在途先显示「正在同步…」，不先闪出「数据已过期」
   mode = 'hang'; clock += 56 * 60000; routeTick();
   snap('syncing while old');
@@ -337,6 +350,7 @@ setTimeout(async () => {
   mode = '403'; await minutes(1); snap('session expired');
   mode = 'ok'; await minutes(1); snap('unlocked again');
   closeFleet(true); snap('locked');
+  out.dashLocked = { hidden: el('routeDash').hidden, href: el('routeDash').href || '' };
   out.forgot = ROUTE.last === null;
   out.errors = __CALLS.errors;
   console.log(JSON.stringify(out));
@@ -374,6 +388,7 @@ class RouteCardAgeTest(unittest.TestCase):
 
     def test_a_fresh_report_shows_its_sync_time(self):
         self.assertEqual(self.out["fresh"], {"hidden": False, "age": "同步 13:52 · 1 分钟前", "state": "ok", "syncing": ""})
+        self.assertEqual(self.out["dashOpen"], {"hidden": False, "href": "http://192.168.6.1:9090/ui/zashboard/"})
 
     def test_syncing_avoids_stale_flash_and_timeout_unlocks_busy(self):
         self.assertEqual(self.out["syncing while old"]["age"], "正在同步…")
@@ -403,6 +418,7 @@ class RouteCardAgeTest(unittest.TestCase):
         self.assertTrue(self.out["session expired"]["hidden"])
         self.assertFalse(self.out["unlocked again"]["hidden"])
         self.assertTrue(self.out["locked"]["hidden"])
+        self.assertTrue(self.out["dashLocked"]["hidden"])
         self.assertTrue(self.out["forgot"])
 
 

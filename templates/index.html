@@ -375,6 +375,7 @@
               <ul class="route-chips" id="routeChips" aria-label="各地区新连接"></ul>
               <div class="route-side">
                 <button type="button" class="route-age" id="routeAge" title="点击立即同步" aria-label="同步线路状态"></button>
+                <a class="route-link" id="routeDash" target="_blank" rel="noopener noreferrer" title="新标签页打开 Zashboard 监控页" hidden>Zashboard<span aria-hidden="true">↗</span></a>
                 <button type="button" class="route-more" id="routeMore" aria-expanded="false" aria-controls="routeDetail" hidden>明细</button>
               </div>
             </div>
@@ -3386,11 +3387,24 @@
     const ROUTE_FETCH_TIMEOUT_MS = 8000;
     const ROUTE = { busy: false, open: false, last: null, got: 0, ctrl: null };
     function routeCardAvailable() { return !!STATE.route_card && fleetEmbedAvailable(); }
+    function syncRouteDash(rawUrl) {
+      const link = $('routeDash');
+      const url = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+      if (routeCardAvailable() && /^https?:\/\//i.test(url)) {
+        link.href = url;
+        link.hidden = false;
+      } else {
+        link.removeAttribute('href');
+        link.hidden = true;
+      }
+    }
     function clearRouteCard() {
       if (ROUTE.ctrl) { ROUTE.ctrl.abort(); ROUTE.ctrl = null; }
       ROUTE.busy = false;
       ROUTE.last = null;
       delete $('routeCard').dataset.syncing;
+      $('routeDash').removeAttribute('href');
+      $('routeDash').hidden = true;
       $('routeCard').hidden = true;
       $('routeLines').textContent = '';
       $('routeChips').textContent = '';
@@ -3419,6 +3433,7 @@
       const card = $('routeCard');
       if (!data || !data.ok || !routeCardAvailable()) { clearRouteCard(); return; }
       card.hidden = false;
+      syncRouteDash(data.dashboard_url);
       const report = data.report;
       const more = $('routeMore'), detail = $('routeDetail'), list = $('routeLines');
       if (!report) {

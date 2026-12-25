@@ -8018,6 +8018,23 @@ _ROUTE_HHMM = re.compile(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]")
 _ROUTE_CTRL = re.compile(r"[\x00-\x1f\x7f]")
 _route_lock = threading.Lock()
 
+
+def _clean_route_dashboard_url(raw):
+    text = str(raw or "").strip()
+    if not text:
+        return ""
+    if len(text) > 500 or _ROUTE_CTRL.search(text):
+        return ""
+    parsed = urlparse(text)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username or parsed.password:
+        return ""
+    return text
+
+
+ROUTE_DASHBOARD_URL = _clean_route_dashboard_url(os.environ.get("HUB_ROUTE_DASHBOARD_URL", ""))
+if os.environ.get("HUB_ROUTE_DASHBOARD_URL", "").strip() and not ROUTE_DASHBOARD_URL:
+    sys.stderr.write("[gyqd-web] 警告：HUB_ROUTE_DASHBOARD_URL 须为不含凭据的 http(s) 地址，已忽略\n")
+
 if ROUTE_REPORT_SECRET and len(ROUTE_REPORT_SECRET) < CHAT_SECRET_MIN_LEN:
     sys.stderr.write("[gyqd-web] 警告：HUB_ROUTE_REPORT_SECRET 少于 {0} 个字符，已忽略，监控页不显示线路卡\n"
                      .format(CHAT_SECRET_MIN_LEN))
@@ -8172,7 +8189,7 @@ def api_route_status():
         return jsonify({"ok": False, "error": "接口不存在"}), 404
     stored = read_route_status() or {}
     return jsonify({"ok": True, "report": stored.get("report"), "received_at": stored.get("received_at"),
-                    "now": int(time.time())})
+                    "now": int(time.time()), "dashboard_url": ROUTE_DASHBOARD_URL})
 
 
 @app.get("/vault/open")
