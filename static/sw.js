@@ -72,7 +72,8 @@
 // v119：官方额度按本地时钟更新倒计时，保留不足 1% 的余量。
 // v120：浅色星核升级为 Starcore Light v2（瓷白 + 蓝宝石 + 香槟金细线）：时钟换成白瓷表盘，白昼底图重画（壁纸资源版本 4）。
 // v121：Starcore Light v3：时钟换成蓝宝石盘面，分组图标收成墨灰，告警不再铺色，下一个节日改深蓝卡。
-const CACHE_VERSION = 'bh-shell-v121';
+// v122：Starcore Light v4：分组页 / 看板 / 签到中心 / 设置的页头换成蓝宝石条，输入框聚焦改内描边加柔光，看板告警卡改短色标。
+const CACHE_VERSION = 'bh-shell-v122';
 const SHELL = [
   '/',
   '/static/app-v3.css',

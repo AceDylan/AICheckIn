@@ -100,6 +100,20 @@ class StarcoreStyleTest(unittest.TestCase):
             self.assertIn(ink, block)
             self.assertGreaterEqual(contrast(ink, "#2B51A6"), 4.5, ink)   # 盘面最亮处
 
+    def test_s4_sapphire_page_header(self):
+        # 二级页的蓝宝石页头只属于白昼壁纸；白字落在渐变加高光后的最亮处仍要看得清。
+        start = CSS.index("Starcore Light v4：逐页收口")
+        block = strip_comments("/*" + CSS[start:])
+        for selector in re.findall(r"[^{}]*\.view-header[^{}]*(?=\{)", block):
+            for part in selector_list(selector.split("@media (max-width: 1100px)")[-1].strip()):
+                self.assertTrue(part.startswith('html.hub-scifi.wall-day[data-theme="light"]:not(.wall-on) '), part)
+        self.assertNotIn("animation", block)
+        self.assertNotIn("backdrop-filter", block)
+        for ink in ("#FFFFFF", "#D5DFF3", "#F3E3C3"):
+            # 左端起点 #24489F（高光够不到）；高光中心在 88%，按比那里更浅的 #1F3F8F 叠 .3 的 #7F9CD8 算。
+            for face in ("#24489F", "#3C5BA5"):
+                self.assertGreaterEqual(contrast(ink, face), 4.5, (ink, face))
+
     def test_s5_dark_palettes_unchanged(self):
         # a63f951 的三个完整块，摘要同时守住未列出的声明。
         for source, start, declarations, digest in (

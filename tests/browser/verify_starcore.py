@@ -189,7 +189,11 @@ def focus(browser):
             tab_to("#homeList .tile-link")
             page.keyboard.press("Control+k")
             page.wait_for_selector("#omniInput:focus")
-            tab_to("#omniInput", ".omni-head")
+            # 命令面板的焦点标记是输入行下沿一条 2px 蓝宝石线（整圈描边会把面板顶部框成一个盒子）。
+            page.keyboard.press("Shift+Tab")
+            page.locator("#omniInput").focus()
+            line = page.locator(".omni-head").evaluate("e => getComputedStyle(e).boxShadow")
+            check(f"B5 {size[0]} ⌘K 输入行下沿有 2px 蓝宝石线", line == f"{SAPPHIRE} 0px -2px 0px 0px inset", line)
             page.keyboard.press("Escape")
             page.locator("#homeToolsToggle").click()
             tab_to("#homeAddLink")
