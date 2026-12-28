@@ -177,10 +177,15 @@ def focus(browser):
                 page.keyboard.press("Shift+Tab")
                 page.keyboard.press("Tab")
                 ring = outline(page.locator(frame) if frame else target)
-                check(f"B5 {size[0]} Tab 到 {selector} 有 2px 蓝宝石焦点",
-                      target.evaluate("e => e.matches(':focus-visible')") and ring == ["2px", "solid", SAPPHIRE], ring)
+                # 首页搜索框一打开就有焦点：细一档的 1px 实线，外面再加一圈 5px 柔光；其余控件都是 2px。
+                width = "1px" if frame == ".home-search-bar" else "2px"
+                check(f"B5 {size[0]} Tab 到 {selector} 有 {width} 蓝宝石焦点",
+                      target.evaluate("e => e.matches(':focus-visible')") and ring == [width, "solid", SAPPHIRE], ring)
 
             tab_to("#homeSearch", ".home-search-bar")
+            page.wait_for_timeout(400)   # 阴影有过渡，等它走完再量
+            halo = page.locator(".home-search-bar").evaluate("e => getComputedStyle(e).boxShadow")
+            check(f"B5 {size[0]} 搜索框聚焦时有 5px 柔光环", "0px 0px 0px 5px" in halo, halo)
             tab_to("#homeList .tile-link")
             page.keyboard.press("Control+k")
             page.wait_for_selector("#omniInput:focus")

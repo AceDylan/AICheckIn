@@ -4389,3 +4389,40 @@ html.hub-scifi[data-theme="light"]:not(.wall-on) .hub-floor { display: none !imp
   html.hub-scifi.wall-day[data-theme="light"]:not(.wall-on) .hub-reactor__hud.is-br { left: 165%; top: 84%; }
   html.hub-scifi.wall-day[data-theme="light"]:not(.wall-on) .hub-reactor__hud::before { border-color: var(--sc-gold); opacity: .8; }
 }
+
+/* ---------- Starcore Light v3：蓝宝石表盘（外壳 v121） ----------
+   整页保持安静的白，只留一个视觉重心：白昼首页的时钟换成深蓝宝石盘面（银白表圈、香槟金刻度、白字）。
+   其余一律收：分组图标用墨灰、告警不铺色只留图标和字、搜索框聚焦是一圈柔光、下一个节日是同一块蓝宝石的小回声。
+   盘面用 CSS 画（静态、不逐帧重绘），表圈、轨道、秒针弧仍由 halo-motion.js 的 drawDial 画在它外缘。 */
+@media (width > 760px) and (height > 720px) and (hover: hover) and (pointer: fine) and (prefers-contrast: no-preference) {
+  html.hub-scifi.wall-day[data-theme="light"]:not(.wall-on) .hub-reactor::before {
+    content: ""; position: absolute; left: 50%; top: 50%; width: calc(var(--clock-size) * 2.98); aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%);
+    background:
+      radial-gradient(90% 60% at 50% 4%, rgb(255 255 255 / .2), transparent 62%),
+      conic-gradient(from 18deg, rgb(255 255 255 / .13), transparent 9%, rgb(255 255 255 / .08) 17%, transparent 27%, rgb(255 255 255 / .12) 38%, transparent 49%, rgb(255 255 255 / .1) 59%, transparent 68%, rgb(255 255 255 / .07) 78%, transparent 88%, rgb(255 255 255 / .13)),
+      radial-gradient(circle, #2B51A6 0%, #1F3F8F 34%, #142C69 70%, #0B1A42 100%);
+    box-shadow: inset 0 0 0 1px rgb(180 197 232 / .22), inset 0 -10px 26px rgb(5 12 34 / .4), inset 0 3px 10px rgb(5 12 34 / .45);
+  }
+  html.hub-scifi.wall-day[data-theme="light"]:not(.wall-on) .hero-clock { background-image: linear-gradient(180deg, #FFFFFF 30%, #D5DFF3 100%); font-weight: 400; }
+  html.hub-scifi.wall-day[data-theme="light"]:not(.wall-on) .hero-meta { color: #C3D0EA; }
+  html.hub-scifi.wall-day[data-theme="light"]:not(.wall-on) .hero-meta #heroGreeting { color: #F3E3C3; font-weight: 500; }
+}
+/* 分组标签：没选中的一律墨灰，选中的那个才上色 */
+html[data-theme="light"]:not(.wall-on) #libChips .chip:not(.active) :is(.ic, svg) { color: var(--sc-muted); }
+html.hub-scifi[data-theme="light"]:not(.wall-on) #libChips .chip.active { border-color: transparent; background: var(--sc-accent); color: #fff; box-shadow: 0 1px 2px rgb(19 29 51 / .16), 0 8px 18px -10px rgb(31 63 143 / .6), inset 0 1px 0 rgb(255 255 255 / .16); }
+html.hub-scifi[data-theme="light"]:not(.wall-on) #libChips .chip.active * { color: inherit; }
+/* 搜索框：聚焦时细边 + 柔光环，不再是 2px 硬描边（对比度仍由 1px 蓝宝石实线保证） */
+html.hub-scifi[data-theme="light"]:not(.wall-on) .home-search-bar:focus-within, html[data-theme="light"]:not(.wall-on) .home-search-bar:focus-within { outline: 1px solid var(--sc-focus); outline-offset: -1px; box-shadow: 0 0 0 5px rgb(31 63 143 / .09), 0 1px 2px rgb(19 29 51 / .05), 0 22px 44px -20px rgb(31 63 143 / .34); }
+/* 卡片：白板上沿一线高光 + 近、中、远三层柔影，边线更淡 */
+html[data-theme="light"]:not(.wall-on) :is(.bookmark-card, .deck-card, .panel, .widget-link, .route-card, .bm-rows, .link-grid) { border-color: rgb(19 29 51 / .075); box-shadow: 0 1px 1px rgb(19 29 51 / .03), 0 4px 10px -4px rgb(19 29 51 / .05), 0 22px 44px -28px rgb(19 29 51 / .2); }
+html[data-theme="light"]:not(.wall-on) :is(.deck-card, .panel) { border-radius: 20px; }
+/* 告警：白底、红字、图标，不铺红底不描红边 */
+html[data-theme="light"]:not(.wall-on) .home-widget:is(.is-error, .is-warning) .widget-link { border-color: rgb(19 29 51 / .075); }
+html[data-theme="light"]:not(.wall-on) .widget-value.is-error { font-size: 15px; font-weight: 600; }
+html[data-theme="light"]:not(.wall-on) .home-widget.is-error .widget-sub { color: var(--sc-muted); }
+html[data-theme="light"]:not(.wall-on) .alert-chip:is(.is-error, .is-expired, .is-soon):not(.active) { border-color: var(--sc-border); background: var(--sc-surface); box-shadow: 0 1px 2px rgb(19 29 51 / .05); }
+/* 日历：下一个节日用表盘的同一块蓝宝石 */
+html[data-theme="light"]:not(.wall-on) .cal-next-main { padding: 16px 18px; background: radial-gradient(120% 130% at 88% 0%, rgb(127 156 216 / .34), transparent 58%), linear-gradient(135deg, #1F3F8F, #10245A); color: #fff; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1), inset 0 1px 0 rgb(255 255 255 / .18), 0 14px 26px -18px rgb(16 36 90 / .8); }
+html[data-theme="light"]:not(.wall-on) .cal-next-main:hover { background: radial-gradient(120% 130% at 88% 0%, rgb(127 156 216 / .42), transparent 58%), linear-gradient(135deg, #24489F, #142C69); }
+html[data-theme="light"]:not(.wall-on) .cal-next-main :is(.cal-next-label, .cal-next-sub, .cal-next-count) { color: #C3D0EA; }
+html[data-theme="light"]:not(.wall-on) .cal-next-main .cal-next-count b { color: #F3E3C3; font-size: 36px; font-weight: 400; letter-spacing: -.04em; }

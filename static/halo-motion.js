@@ -258,7 +258,7 @@
   // 只在电脑上画：星核跟着时钟走、却画在固定的画布上，触屏的原生滚动在合成线程里跑，画布每帧都慢半拍，
   // 手机上滚动时整团光拖在时钟后面一顿一顿地抖。
   const clockEl = document.getElementById('heroClock');
-  // 两套画法：深空 = drawReactor，往黑底上加光（lighter），中间是暗核；白昼 = drawDial，往瓷白底上落细线，中间是一只白瓷表盘。
+  // 两套画法：深空 = drawReactor，往黑底上加光（lighter），中间是暗核；白昼 = drawDial，往瓷白底上落细线，中间是一只蓝宝石表盘。
   // 圆心、半径、倾角和呼吸节奏相同，时钟数字都落在盘心，两边都读得清。
   const CORE_NIGHT = {
     blend: 'lighter', gain: 1, trail: 1, disk: ['#e6fbff', '#7fe3ff', '#a78bfa', '#f472d0'],
@@ -387,6 +387,7 @@
     sctx.restore();
   };
   // 白昼星核：层叠的白瓷表盘 + 完整的细轨道 + 几颗缓行的小行星 + 沿盘缘走的秒针弧。
+  const RIM = 1.035;   // 秒针轨在盘面外缘、刻度内侧
   const drawDial = (now, energy, pal) => {
     const at = reactorAnchor(true);
     if (!at) return;
@@ -394,7 +395,7 @@
     const ink = (rgb, a) => `rgba(${rgb},${Math.min(1, a)})`;
     const circle = (k) => { sctx.beginPath(); sctx.arc(0, 0, r * k, 0, 6.2832); };
     sctx.save(); sctx.translate(at.x, at.y); sctx.lineCap = 'round';
-    // 盘后的天光：很淡的一团，只为把白盘从底图上托出来。
+    // 盘后的天光：很淡的一团，只为把表盘从底图上托出来。
     let g = sctx.createRadialGradient(0, 0, r * .9, 0, 0, r * 3.6);
     g.addColorStop(0, ink(pal.soft, .13 * lift)); g.addColorStop(.4, ink(pal.soft, .045)); g.addColorStop(1, ink(pal.soft, 0));
     sctx.fillStyle = g; sctx.fillRect(-r * 3.6, -r * 3.6, r * 7.2, r * 7.2);
@@ -424,20 +425,15 @@
     g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#eaeef6');
     sctx.fillStyle = g; circle(1.24); sctx.fill();
     sctx.lineWidth = 1; sctx.strokeStyle = ink(pal.line, .2); circle(1.24); sctx.stroke();
-    // 盘面：比表座高一层，边缘一圈香槟金、一圈蓝宝石。
-    sctx.shadowColor = 'rgba(19,29,51,.14)'; sctx.shadowBlur = r * .16; sctx.shadowOffsetY = r * .05;
-    g = sctx.createRadialGradient(0, -r * .35, 0, 0, 0, r);
-    g.addColorStop(0, '#ffffff'); g.addColorStop(.72, '#ffffff'); g.addColorStop(1, '#f3f6fb');
-    sctx.fillStyle = g; circle(1); sctx.fill();
-    sctx.shadowColor = 'transparent'; sctx.shadowBlur = 0; sctx.shadowOffsetY = 0;
-    sctx.lineWidth = 1; sctx.strokeStyle = ink(pal.gold, .7); circle(1.035); sctx.stroke();
-    sctx.strokeStyle = ink(pal.line, .26); circle(1); sctx.stroke();
+    // 盘面（深蓝宝石）是静态的，由 app-v3.css 的 .hub-reactor::before 画；这里只画它外缘那道香槟金轨。
+    sctx.shadowBlur = 0; sctx.shadowOffsetY = 0;
+    sctx.lineWidth = 1; sctx.strokeStyle = ink(pal.gold, .7); circle(RIM); sctx.stroke();
     // 秒针弧：从 12 点起沿盘缘走满一分钟，针尖一粒香槟金。
     if (!still) {
       const d = new Date(), sec = (d.getSeconds() + d.getMilliseconds() / 1000) / 60, end = sec * 6.2832 - 1.5708;
       sctx.lineWidth = 2.2; sctx.strokeStyle = ink(pal.line, .9);
-      sctx.beginPath(); sctx.arc(0, 0, r, -1.5708, end); sctx.stroke();
-      const x = Math.cos(end) * r, y = Math.sin(end) * r;
+      sctx.beginPath(); sctx.arc(0, 0, r * RIM, -1.5708, end); sctx.stroke();
+      const x = Math.cos(end) * r * RIM, y = Math.sin(end) * r * RIM;
       sctx.fillStyle = '#ffffff'; sctx.beginPath(); sctx.arc(x, y, 4.4, 0, 6.2832); sctx.fill();
       sctx.fillStyle = ink(pal.gold, 1); sctx.beginPath(); sctx.arc(x, y, 2.8, 0, 6.2832); sctx.fill();
     }

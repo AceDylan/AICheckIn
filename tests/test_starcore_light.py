@@ -86,6 +86,20 @@ class StarcoreStyleTest(unittest.TestCase):
         self.assertGreater(inner, 1.05)
         self.assertLess(outer, 1.24)
 
+    def test_s4_dial_face_carries_the_white_text(self):
+        # 白字只在盘面真的画出来时才用：两者在同一个媒体条件里，且盘面不盖住画布画的秒针轨（盘半径 1.035 倍）。
+        marker = CSS.index("Starcore Light v3：蓝宝石表盘")
+        start = CSS.index("@media", marker)
+        block = CSS[start:CSS.index("\n}\n", start)]
+        self.assertIn("(prefers-contrast: no-preference)", block)
+        self.assertIn(".hub-reactor::before", block)
+        self.assertIn(".hero-clock { background-image: linear-gradient(180deg, #FFFFFF", block)
+        face = float(re.search(r"width: calc\(var\(--clock-size\) \* ([\d.]+)\)", block)[1])
+        self.assertLessEqual(face, 2 * float(re.search(r"const DIAL_R = ([\d.]+);", MOTION)[1]))
+        for ink in ("#D5DFF3", "#C3D0EA", "#F3E3C3"):
+            self.assertIn(ink, block)
+            self.assertGreaterEqual(contrast(ink, "#2B51A6"), 4.5, ink)   # 盘面最亮处
+
     def test_s5_dark_palettes_unchanged(self):
         # a63f951 的三个完整块，摘要同时守住未列出的声明。
         for source, start, declarations, digest in (
