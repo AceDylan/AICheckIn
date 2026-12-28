@@ -157,6 +157,12 @@ class RouteCardMarkupTest(unittest.TestCase):
         self.assertIn("routeTick();   //", self.html)
         self.assertIn("if (signOut) clearRouteCard();", self.html)
 
+    def test_phone_title_stays_on_one_line(self):
+        rule = self.css[self.css.index("@media (max-width: 599px) {\n  .route-card { margin"):]
+        rule = rule[:rule.index("\n}\n")]
+        self.assertNotIn("white-space: normal", rule)
+        self.assertIn(".route-link { width: 36px;", rule)   # 只留箭头，全名仍在文字里给读屏
+
     def test_card_never_squeezes_the_frame_away(self):
         rule = self.css[self.css.index(".route-card {"):]
         rule = rule[:rule.index("}")]

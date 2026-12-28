@@ -2749,10 +2749,15 @@ html[data-theme="light"]:not(.wall-on) .route-region { border-color: var(--borde
   .route-card { margin: 8px 8px 0; padding: 10px 12px; border-radius: 14px; }
   .route-core { width: 40px; height: 40px; }
   .route-core b { font-size: 11px; }
-  .route-policy { font-size: 14px; white-space: normal; }
+  /* 标题一行放完：分隔收窄，Zashboard 只留箭头（读屏仍念全名），英文眉题不折行 */
+  .route-bar { gap: 8px 10px; }
+  .route-policy { overflow: hidden; font-size: 14px; text-overflow: ellipsis; }
+  .route-eyebrow { overflow: hidden; letter-spacing: .1em; text-overflow: ellipsis; white-space: nowrap; }
   .route-card:not([data-state="stale"]):not([data-sync="failed"]) .route-age { display: none; }   /* 手机上只在断了、没取到时才占位置 */
-  .route-side { flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+  .route-side { justify-content: flex-end; gap: 6px; }
   .route-link, .route-more { padding: 0 10px; }
+  .route-link { width: 36px; justify-content: center; padding: 0; gap: 0; font-size: 0; }
+  .route-link span { font-size: 15px; }
   /* 断了 / 没取到的那句话比较长：单独占一行，别把策略标题挤成一列字 */
   .route-card:is([data-state="stale"], [data-sync="failed"]) .route-bar { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "core title link more" "age age age age" "chips chips chips chips"; column-gap: 8px; }
   .route-card:is([data-state="stale"], [data-sync="failed"]) .route-side { display: contents; }
@@ -2760,7 +2765,7 @@ html[data-theme="light"]:not(.wall-on) .route-region { border-color: var(--borde
   .route-card:is([data-state="stale"], [data-sync="failed"]) .route-link { grid-area: link; }
   .route-card:is([data-state="stale"], [data-sync="failed"]) .route-more { grid-area: more; }
   .route-chips { display: grid; grid-template-columns: 1fr 1fr; }
-  .route-chip { min-width: 0; }
+  .route-chip { min-width: 0; min-height: 26px; }
   .route-chip-ms { margin-left: auto; }
 }
 /* 无限循环的动效：减弱动态、手机宽度、触屏（折叠屏内屏也宽过 768）一律停掉，别让外层侧栏跟着重绘 */
