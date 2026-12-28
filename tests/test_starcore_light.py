@@ -1,4 +1,4 @@
-"""Starcore Light v1 的设计令牌、脚本行为和 Flask 兼容性快照。"""
+"""Starcore Light v2 的设计令牌、脚本行为和 Flask 兼容性快照。"""
 import hashlib
 import re
 import unittest
@@ -42,8 +42,8 @@ class StarcoreStyleTest(unittest.TestCase):
 
     def test_s1_light_tokens(self):
         expected = {
-            "bg": "#f5f7fc", "surface": "#ffffff", "text": "#18233a", "muted": "#52627a",
-            "border": "#dce4f0", "accent": "#4338ca", "focus": "#4338ca",
+            "bg": "#f5f6f9", "surface": "#ffffff", "text": "#131d33", "muted": "#525e76",
+            "border": "#dfe4ed", "accent": "#1f3f8f", "focus": "#1f3f8f", "gold": "#b8924f",
             "radius-card": "16px", "radius-control": "10px",
         }
         expected.update({f"space-{n}": f"{4*n}px" for n in (1, 2, 3, 4, 6, 8)})
@@ -68,11 +68,23 @@ class StarcoreStyleTest(unittest.TestCase):
         self.assertGreaterEqual(contrast(self.tokens["sc-focus"], self.tokens["sc-surface"]), 3)
 
     def test_s4_retire_old_blue_and_arcs(self):
-        old = r"#(?:2f5be0|305ae1)\b|\b47\s+91\s+224\b|\b53\s*,\s*96\s*,\s*231\b"
-        self.assertEqual(re.findall(old, strip_comments(CSS), re.I), [])
-        day = re.search(r"const CORE_DAY\s*=\s*\{([^}]*)\}", MOTION)[1]
-        self.assertNotIn("#2f5be0", day.lower())
-        self.assertRegex(day, r"\bnoArc\s*:\s*true\b")
+        # 退役的离子蓝，和 v1 的靛紫色阶（4338ca / 6366f1 / 818cf8 / a5b4fc）。
+        old = (r"#(?:2f5be0|305ae1|4338ca|3730a3|6366f1|818cf8|a5b4fc)\b|\b47\s+91\s+224\b|\b53\s*,\s*96\s*,\s*231\b"
+               r"|\b67[\s,]+56[\s,]+202\b|\b99[\s,]+102[\s,]+241\b|\b129[\s,]+140[\s,]+248\b")
+        for source in (CSS, MOTION):
+            self.assertEqual(re.findall(old, strip_comments(source), re.I), [])
+        # 浅色画表盘（drawDial）：不放电弧、不撒随机粒子。
+        self.assertIn("if (light) drawDial(now, energy, CORE_DAY); else drawReactor(now, energy, CORE_NIGHT);", MOTION)
+        dial = MOTION[MOTION.index("const drawDial"):MOTION.index("const drawStars")]
+        self.assertNotIn("Math.random", dial)
+
+    def test_s4_dial_geometry_matches_css(self):
+        # 刻度环（r 172–187 / 200）要落在画布画的表座里：盘面 1 倍、表座 1.24 倍盘半径。
+        dial = float(re.search(r"const DIAL_R = ([\d.]+);", MOTION)[1])
+        width = float(re.search(r"\.hub-reactor \{ width: calc\(var\(--clock-size\) \* ([\d.]+)\); \}", CSS)[1])
+        inner, outer = (width / 400 * r / dial for r in (172, 187))
+        self.assertGreater(inner, 1.05)
+        self.assertLess(outer, 1.24)
 
     def test_s5_dark_palettes_unchanged(self):
         # a63f951 的三个完整块，摘要同时守住未列出的声明。
@@ -117,9 +129,9 @@ class StarcoreStyleTest(unittest.TestCase):
 
     def test_s11_browser_chrome_and_shell(self):
         meta = re.search(r'<meta name="theme-color"[^>]*prefers-color-scheme:\s*light[^>]*>', HTML)[0]
-        self.assertIn('content="#f5f7fc"', meta.lower())
+        self.assertIn('content="#f5f6f9"', meta.lower())
         theme = re.search(r"const THEME_BG\s*=\s*\{([^}]*)\}", HTML)[1]
-        self.assertRegex(theme.lower(), r"light:\s*['\"]#f5f7fc['\"]")
+        self.assertRegex(theme.lower(), r"light:\s*['\"]#f5f6f9['\"]")
         sw = (ROOT / "static/sw.js").read_text(encoding="utf-8")
         self.assertGreaterEqual(int(re.search(r"""CACHE_VERSION\s*=\s*['"]bh-shell-v(\d+)""", sw)[1]), 108)
 

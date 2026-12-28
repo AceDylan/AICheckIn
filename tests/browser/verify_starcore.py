@@ -7,7 +7,7 @@ from verify_ux import seed_configs
 DESKTOP = (1440, 900)
 PHONE = (390, 844)
 TALL = (2560, 1440)
-INDIGO = "rgb(67, 56, 202)"
+SAPPHIRE = "rgb(31, 63, 143)"
 
 
 @contextmanager
@@ -32,26 +32,31 @@ def geometry(page):
         const el = document.getElementById('heroClock'), text = el.textContent;
         el.textContent = '08:08';
         const clock = el.getBoundingClientRect(), root = document.documentElement;
+        // 盘心到时钟、问候、日期各角的最远距离。
+        const cx = clock.left + clock.width / 2, cy = clock.top + clock.height / 2;
+        const far = r => Math.hypot(Math.max(cx - r.left, r.right - cx), Math.max(cy - r.top, r.bottom - cy));
+        const dialFit = Math.max(clock.width / 2, far(rect('#heroGreeting')), far(rect('.hero-date')));
         el.textContent = text;
-        return {day: root.classList.contains('wall-day'), overflow: root.scrollWidth - root.clientWidth,
+        return {dialFit, day: root.classList.contains('wall-day'), overflow: root.scrollWidth - root.clientWidth,
                 clock: clock.top, search: rect('#homeSearchBox').top, tile: rect('#homeList .home-tile').top,
                 chips: rect('#libChips').bottom, tools: rect('#homeToolsToggle').top, clockWidth: clock.width, clockHeight: clock.height};
     }""")
     check(f"B1 {width} 白昼星核无横向溢出", metrics["day"] and metrics["overflow"] <= 0, metrics)
     if width == DESKTOP[0]:
-        check("B1 桌面搜索框 ≤ 260px，首个图标 ≤ 460px",
-              0 < metrics["search"] <= 260 and 0 < metrics["tile"] <= 460, metrics)
+        check("B1 桌面搜索框 ≤ 305px，首个图标 ≤ 510px",
+              0 < metrics["search"] <= 305 and 0 < metrics["tile"] <= 510, metrics)
     elif width == TALL[0]:
         # 高窗口：内容整体下移到视觉中心（不再挤在顶端），「⋯」仍在分组条正下方。
         height = page.viewport_size["height"]
         check("B1 高窗口搜索框落在 35%–45% 高度，「⋯」不跟着下移",
               height * .35 <= metrics["search"] <= height * .45 and metrics["tools"] - metrics["chips"] < 30, metrics)
     if width in (DESKTOP[0], TALL[0]):
-        # 画布没有 DOM 边界。按 reactorAnchor 的半径核对圆环与分组条、搜索框之间的净空。
-        radius = max(metrics["clockHeight"] * 1.3, metrics["clockWidth"] * .64)
+        # 画布没有 DOM 边界。按 drawDial 的表座半径（盘面 1.5 倍字高，表座再 1.24 倍）核对它与分组条、搜索框之间的净空。
+        radius = metrics["clockHeight"] * 1.5 * 1.24
+        check(f"B1 {width} 08:08 与上下两行字都装在盘面里", metrics["dialFit"] <= metrics["clockHeight"] * 1.5 * .94, metrics)
         center = metrics["clock"] + metrics["clockHeight"] / 2
         gaps = [center - radius - metrics["chips"], metrics["search"] - center - radius]
-        check(f"B1 {width} 08:08 星核圆完整位于分组条和搜索之间", min(gaps) >= 0, gaps)
+        check(f"B1 {width} 表盘完整位于分组条和搜索之间", min(gaps) >= 0, gaps)
     elif width == PHONE[0]:
         check("B1 手机时钟、搜索框、首个图标没有下移",
               all(0 < metrics[key] <= limit + 2 for key, limit in (("clock", 78), ("search", 123), ("tile", 341))), metrics)
@@ -172,8 +177,8 @@ def focus(browser):
                 page.keyboard.press("Shift+Tab")
                 page.keyboard.press("Tab")
                 ring = outline(page.locator(frame) if frame else target)
-                check(f"B5 {size[0]} Tab 到 {selector} 有 2px 靛蓝焦点",
-                      target.evaluate("e => e.matches(':focus-visible')") and ring == ["2px", "solid", INDIGO], ring)
+                check(f"B5 {size[0]} Tab 到 {selector} 有 2px 蓝宝石焦点",
+                      target.evaluate("e => e.matches(':focus-visible')") and ring == ["2px", "solid", SAPPHIRE], ring)
 
             tab_to("#homeSearch", ".home-search-bar")
             tab_to("#homeList .tile-link")
@@ -208,9 +213,9 @@ def isolation(browser):
             colors = page.evaluate("""() => ['#linkSave', '#linkModal .modal'].map(sel =>
                 getComputedStyle(document.querySelector(sel)).backgroundColor)""")
             ring = outline(page.locator("#linkSave"))
-            check(label + " 主按钮和弹窗使用深色场景色", INDIGO not in colors and colors[1] == "rgb(21, 23, 29)", colors)
-            check(label + " 键盘焦点未套用靛蓝", page.locator("#linkSave:focus-visible").count() == 1
-                  and ring[:2] == ["2px", "solid"] and ring[2] != INDIGO, ring)
+            check(label + " 主按钮和弹窗使用深色场景色", SAPPHIRE not in colors and colors[1] == "rgb(21, 23, 29)", colors)
+            check(label + " 键盘焦点未套用蓝宝石", page.locator("#linkSave:focus-visible").count() == 1
+                  and ring[:2] == ["2px", "solid"] and ring[2] != SAPPHIRE, ring)
             page.keyboard.press("Escape")
             seed_configs(page.context)
             with open(os.path.join(DATA, "history.json"), "w", encoding="utf-8") as fh:

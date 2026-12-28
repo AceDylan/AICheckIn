@@ -258,8 +258,8 @@
   // 只在电脑上画：星核跟着时钟走、却画在固定的画布上，触屏的原生滚动在合成线程里跑，画布每帧都慢半拍，
   // 手机上滚动时整团光拖在时钟后面一顿一顿地抖。
   const clockEl = document.getElementById('heroClock');
-  // 两套画法：深空 = 往黑底上加光（lighter），中间是暗核；白昼（浅色主题）= 往亮底上着墨色（source-over），中间是一颗珍珠白的核——
-  // 时钟的深色渐变字压在白核上、浅色渐变字压在暗核上，两边都读得清。形状、节奏、粒子完全一样，只换颜色。
+  // 两套画法：深空 = drawReactor，往黑底上加光（lighter），中间是暗核；白昼 = drawDial，往瓷白底上落细线，中间是一只白瓷表盘。
+  // 圆心、半径、倾角和呼吸节奏相同，时钟数字都落在盘心，两边都读得清。
   const CORE_NIGHT = {
     blend: 'lighter', gain: 1, trail: 1, disk: ['#e6fbff', '#7fe3ff', '#a78bfa', '#f472d0'],
     glow: ['rgba(167,139,250,.34)', 'rgba(94,231,255,.11)', 'rgba(94,231,255,0)'], beam: ['rgba(94,231,255,0)', 'rgba(214,248,255,.95)'],
@@ -267,15 +267,14 @@
     core: ['rgba(2,3,10,.95)', 'rgba(3,4,14,.92)', 'rgba(3,4,14,0)'], coreStop: .85,
     ring: '#dff8ff', ringGlow: '#5ee7ff', wave: ['#9fe9ff', '#c4b0ff'], burst: '#e0fbff', arc: '#e6f9ff',
   };
-  // 白昼只用一个色系（Starcore Light v1 靛蓝）、线更细更淡，粒子拖成顺着轨道弯的细弧（curve = 每条弧分几段），不放电弧：
-  // 亮底上短而直的彩色线段读起来是划痕，不是光。
+  // 白昼：蓝宝石细线 + 一点香槟金，像一只精密表盘。亮底上不画射线、碎弧和电弧——短而杂的彩色线读起来是划痕，不是光。
   const CORE_DAY = {
-    blend: 'source-over', gain: .46, trail: 4.2, curve: 5, width: 1, noArc: true,
-    disk: ['#4338ca', '#6366f1', '#818cf8', '#a5b4fc'],
-    glow: ['rgba(99,102,241,.18)', 'rgba(129,140,248,.07)', 'rgba(129,140,248,0)'], beam: ['rgba(99,102,241,0)', 'rgba(99,102,241,.46)'],
-    ray: '#6366f1', rayAlpha: .09, lens: ['#4338ca', '#6366f1', '#818cf8'], lensGlow: '#a5b4fc',
-    core: ['rgba(255,255,255,1)', 'rgba(255,255,255,.98)', 'rgba(245,247,252,0)'], coreStop: .86,
-    ring: '#4338ca', ringGlow: '#a5b4fc', wave: ['#6366f1', '#818cf8'], burst: '#4338ca', arc: '#6366f1',
+    line: '31,63,143', soft: '63,107,201', gold: '184,146,79',
+    // 轨道：a = 长半轴（盘半径的倍数）、o = 线的浓度；body = 轨道上的小行星（大小、相位、角速度、是否香槟金）。
+    orbits: [
+      { a: 1.62, o: .30, body: [2.2, .6, .20, false] }, { a: 2.18, o: .24, body: [3.2, 3.5, .13, true] },
+      { a: 2.86, o: .17, body: [2.4, 5.4, .09, false] }, { a: 3.72, o: .12, body: [3.6, 2.5, .06, false] },
+    ],
   };
   const flow = Array.from({ length: 220 }, () => {
     const e = 1.22 + Math.random() ** 1.4 * 2.3;
@@ -289,12 +288,13 @@
     const x = Math.cos(a) * e * r, y = (Math.sin(a) * e * DISK_FLAT + lift) * r;
     return [x * TC - y * TS, x * TS + y * TC];
   };
-  const reactorAnchor = () => {
+  const DIAL_R = 1.5;   // 白昼盘面半径 = 时钟字高的倍数。只跟字号走：「1:11」和「08:08」宽度不同，盘不能跟着忽大忽小；要和 app-v3.css 的 --dial-* 一致
+  const reactorAnchor = (dial) => {
     if (root.dataset.wallpaper !== 'starcore' || !clockEl || phone()) return null;
     const b = clockEl.getBoundingClientRect();
     if (!b.width || b.bottom < -b.height * 3 || b.top > sh) return null;
     // 暗核要装得下整排数字和下面那行问候。
-    return { x: b.left + b.width / 2, y: b.top + b.height / 2, r: Math.max(b.height * 1.3, b.width * .64) };
+    return { x: b.left + b.width / 2, y: b.top + b.height / 2, r: dial ? b.height * DIAL_R : Math.max(b.height * 1.3, b.width * .64) };
   };
   const drawReactor = (now, energy, pal) => {
     const at = reactorAnchor();
@@ -315,16 +315,15 @@
     sctx.fillStyle = g; sctx.globalAlpha = (.4 + .25 * breathe) * lift; sctx.fillRect(-beam, -.8, beam * 2, 1.6);
     sctx.globalAlpha *= .3; sctx.fillRect(-beam * .75, -6, beam * 1.5, 12);
     const disk = (front) => {
-      sctx.lineWidth = pal.width || 1.6;
+      sctx.lineWidth = 1.6;
       for (const p of flow) {
         if (!front) p.a += dt * (.5 + energy * 2.4) / p.e ** 1.5;
         if ((Math.sin(p.a) > 0) !== front) continue;
-        const span = p.len * pal.trail / p.e, [x0, y0] = onDisk(r, p.e, p.a - span, p.lift), [x1, y1] = onDisk(r, p.e, p.a, p.lift);
+        const span = p.len / p.e, [x0, y0] = onDisk(r, p.e, p.a - span, p.lift), [x1, y1] = onDisk(r, p.e, p.a, p.lift);
         let alpha = (.16 + .66 * (1 - .7 * Math.cos(p.a)) / 1.7) * (1 - .5 * (p.e - 1.22) / 2.3);
         if (front) alpha *= Math.min(1, Math.max(.1, (Math.abs(x1) - r * .5) / r));
-        sctx.globalAlpha = Math.min(1, alpha * lift * pal.gain); sctx.strokeStyle = pal.disk[p.tint];
+        sctx.globalAlpha = Math.min(1, alpha * lift); sctx.strokeStyle = pal.disk[p.tint];
         sctx.beginPath(); sctx.moveTo(x0, y0);
-        for (let i = 1; i < (pal.curve || 1); i++) { const [mx, my] = onDisk(r, p.e, p.a - span * (1 - i / pal.curve), p.lift); sctx.lineTo(mx, my); }
         sctx.lineTo(x1, y1); sctx.stroke();
       }
     };
@@ -366,7 +365,7 @@
       sctx.shadowColor = pal.ringGlow; sctx.shadowBlur = 20;
       sctx.beginPath(); sctx.arc(0, 0, r * (1 + (1 - energy) * 2.4), 0, 6.2832); sctx.stroke(); sctx.shadowBlur = 0;
     }
-    if (!still && !pal.noArc) {
+    if (!still) {
       if (now > nextArc) {
         // 从暗核边缘沿径向打到盘上：起点取终点方向上的光子环，整条电弧都在暗核外面，不会划过时钟数字。
         const a = Math.random() * 6.2832, e = 1.6 + Math.random() * 1.2, pts = [];
@@ -387,6 +386,67 @@
     }
     sctx.restore();
   };
+  // 白昼星核：层叠的白瓷表盘 + 完整的细轨道 + 几颗缓行的小行星 + 沿盘缘走的秒针弧。
+  const drawDial = (now, energy, pal) => {
+    const at = reactorAnchor(true);
+    if (!at) return;
+    const { r } = at, t = now / 1000, still = stillScene(), lift = 1 + energy * .8;
+    const ink = (rgb, a) => `rgba(${rgb},${Math.min(1, a)})`;
+    const circle = (k) => { sctx.beginPath(); sctx.arc(0, 0, r * k, 0, 6.2832); };
+    sctx.save(); sctx.translate(at.x, at.y); sctx.lineCap = 'round';
+    // 盘后的天光：很淡的一团，只为把白盘从底图上托出来。
+    let g = sctx.createRadialGradient(0, 0, r * .9, 0, 0, r * 3.6);
+    g.addColorStop(0, ink(pal.soft, .13 * lift)); g.addColorStop(.4, ink(pal.soft, .045)); g.addColorStop(1, ink(pal.soft, 0));
+    sctx.fillStyle = g; sctx.fillRect(-r * 3.6, -r * 3.6, r * 7.2, r * 7.2);
+    // 轨道两端亮、正中淡：离盘越近越收，盘面和下面的搜索框都不会被线穿过。
+    for (const { a, o, body: [size, phase, speed, gold] } of pal.orbits) {
+      g = sctx.createLinearGradient(-r * a, 0, r * a, 0);
+      [[0, 1], [.24, .75], [.5, .12], [.76, .75], [1, 1]].forEach(([k, v]) => g.addColorStop(k, ink(pal.line, o * v * lift)));
+      sctx.strokeStyle = g; sctx.lineWidth = 1;
+      sctx.beginPath(); sctx.ellipse(0, 0, r * a, r * a * DISK_FLAT, DISK_TILT, 0, 6.2832); sctx.stroke();
+      const where = phase + (still ? 0 : t * speed * (1 + energy)), rgb = gold ? pal.gold : pal.line;
+      const side = Math.min(1, Math.abs(Math.cos(where)) * 1.6);   // 转到盘前 / 盘后时淡出
+      sctx.lineWidth = 1.6;
+      for (let i = 0; i < 14; i++) {                               // 顺着轨道的尾迹，越远越淡
+        sctx.strokeStyle = ink(rgb, .62 * side * (1 - i / 14) ** 2);
+        sctx.beginPath(); sctx.ellipse(0, 0, r * a, r * a * DISK_FLAT, DISK_TILT, where - (i + 1) * .035, where - i * .035); sctx.stroke();
+      }
+      const [x, y] = onDisk(r, a, where);
+      g = sctx.createRadialGradient(x - size * .35, y - size * .4, 0, x, y, size);
+      g.addColorStop(0, ink('255,255,255', side)); g.addColorStop(.45, ink(rgb, .75 * side)); g.addColorStop(1, ink(rgb, side));
+      sctx.fillStyle = g; sctx.beginPath(); sctx.arc(x, y, size, 0, 6.2832); sctx.fill();
+    }
+    // 外圈表座：刻度（.hub-reactor__ticks）落在这一圈上。
+    sctx.shadowColor = 'rgba(19,29,51,.16)'; sctx.shadowBlur = r * .5; sctx.shadowOffsetY = r * .16;
+    sctx.fillStyle = '#f7f9fc'; circle(1.24); sctx.fill();
+    sctx.shadowColor = 'transparent';
+    g = sctx.createLinearGradient(0, -r * 1.24, 0, r * 1.24);
+    g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#eaeef6');
+    sctx.fillStyle = g; circle(1.24); sctx.fill();
+    sctx.lineWidth = 1; sctx.strokeStyle = ink(pal.line, .2); circle(1.24); sctx.stroke();
+    // 盘面：比表座高一层，边缘一圈香槟金、一圈蓝宝石。
+    sctx.shadowColor = 'rgba(19,29,51,.14)'; sctx.shadowBlur = r * .16; sctx.shadowOffsetY = r * .05;
+    g = sctx.createRadialGradient(0, -r * .35, 0, 0, 0, r);
+    g.addColorStop(0, '#ffffff'); g.addColorStop(.72, '#ffffff'); g.addColorStop(1, '#f3f6fb');
+    sctx.fillStyle = g; circle(1); sctx.fill();
+    sctx.shadowColor = 'transparent'; sctx.shadowBlur = 0; sctx.shadowOffsetY = 0;
+    sctx.lineWidth = 1; sctx.strokeStyle = ink(pal.gold, .7); circle(1.035); sctx.stroke();
+    sctx.strokeStyle = ink(pal.line, .26); circle(1); sctx.stroke();
+    // 秒针弧：从 12 点起沿盘缘走满一分钟，针尖一粒香槟金。
+    if (!still) {
+      const d = new Date(), sec = (d.getSeconds() + d.getMilliseconds() / 1000) / 60, end = sec * 6.2832 - 1.5708;
+      sctx.lineWidth = 2.2; sctx.strokeStyle = ink(pal.line, .9);
+      sctx.beginPath(); sctx.arc(0, 0, r, -1.5708, end); sctx.stroke();
+      const x = Math.cos(end) * r, y = Math.sin(end) * r;
+      sctx.fillStyle = '#ffffff'; sctx.beginPath(); sctx.arc(x, y, 4.4, 0, 6.2832); sctx.fill();
+      sctx.fillStyle = ink(pal.gold, 1); sctx.beginPath(); sctx.arc(x, y, 2.8, 0, 6.2832); sctx.fill();
+    }
+    if (energy > .05) {   // 跃迁：一圈细线从盘缘荡开
+      sctx.lineWidth = 1.5; sctx.strokeStyle = ink(pal.soft, energy * .5);
+      circle(1.24 + (1 - energy) * 2.2); sctx.stroke();
+    }
+    sctx.restore();
+  };
   const drawStars = (now, dt) => {
     const warping = !stillScene() && now < warpUntil;
     const progress = warping ? Math.max(0, (now - warpStart) / (warpUntil - warpStart)) : 0;
@@ -404,7 +464,7 @@
       const near = 1 - s.z, tw = warping ? 1 : .7 + .3 * Math.sin(now / 620 + s.ph);
       const alpha = Math.min(1, (.15 + near * .95) * tw), size = .35 + near * near * (phone() ? 1.6 : 2.1);
       sctx.globalAlpha = light ? alpha * .2 * fade : alpha;
-      const color = light ? '#6366f1' : s.tint;
+      const color = light ? '#3f6bc9' : s.tint;
       if (energy > .04) {
         sctx.strokeStyle = color; sctx.lineWidth = size; sctx.beginPath();
         const tail = s.z + .18 * energy;
@@ -417,7 +477,7 @@
       } else { sctx.fillStyle = color; sctx.beginPath(); sctx.arc(x, y, size, 0, 6.2832); sctx.fill(); }
     }
     sctx.globalAlpha = 1;
-    drawReactor(now, energy, light ? CORE_DAY : CORE_NIGHT);
+    if (light) drawDial(now, energy, CORE_DAY); else drawReactor(now, energy, CORE_NIGHT);
     sctx.globalAlpha = 1;
     if (!light && energy > .05) {   // 跃迁峰值：中心一团冷光，封顶 .2，不做全屏闪白
       const q = Math.min(sw, sh) * .45, g = sctx.createRadialGradient(cx, cy, 0, cx, cy, q);
@@ -432,7 +492,7 @@
         else {
           const x = meteor.x - p * 260, y = meteor.y + p * 120;
           const trail = sctx.createLinearGradient(x + 110, y - 50, x, y);
-          trail.addColorStop(0, light ? 'rgba(99,102,241,0)' : 'rgba(94,231,255,0)'); trail.addColorStop(1, light ? '#6366f1' : '#b9f4ff');
+          trail.addColorStop(0, light ? 'rgba(63,107,201,0)' : 'rgba(94,231,255,0)'); trail.addColorStop(1, light ? '#3f6bc9' : '#b9f4ff');
           sctx.globalAlpha = Math.sin(p * Math.PI) * .7; sctx.strokeStyle = trail; sctx.lineWidth = 1.2;
           sctx.beginPath(); sctx.moveTo(x + 110, y - 50); sctx.lineTo(x, y); sctx.stroke(); sctx.globalAlpha = 1;
         }

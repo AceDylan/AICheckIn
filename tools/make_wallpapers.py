@@ -495,32 +495,33 @@ def starcore(size, seed=107):
 
 
 def starcore_day(size, seed=107):
-    """星核（白昼版）：浅色主题下的同一幕，画成「瓷白」——整张是近白的冷瓷色，只在上方正中（星核的舞台）和右上角
-    晕开一层很淡的蓝、一点紫，往下全部收干净，留给卡片和文字。
+    """星核（白昼版）：层叠的白瓷。几张极大的圆盘从画面上方压下来，一张托着一张，盘缘落一道很软的影子、
+    收一线高光——像从表盘边上看出去的穹顶。整张近白、几乎不带颜色，层次只靠明暗。
 
-    浅色界面的层次靠白卡片和阴影，底图带颜色就会把整页染脏，所以这里彩度压得很低、不画星点和云丝：
-    染色最深处仍在 #dbe6fc 以上，墨色正文压上去远超 4.5:1。构图和深空版对齐（辉光、右上冷光在原位）。"""
+    浅色界面的层次靠白卡片和阴影，底图带颜色就会把整页染脏，所以只有影子略偏蓝：
+    最深处仍在 #dde4f1 以上，墨色正文压上去远超 4.5:1。圆心在画面外，和时钟的位置无关，任何屏幕比例都不会错位。"""
     w, h = size
     portrait = h > w
-    cu, cv = (.5, .09) if portrait else (.525, .12)
-    neb_a, neb_b = _fbm_layers(seed, 2, 3), _fbm_layers(seed + 50, 2, 3)
+    cx, cy = w * .5, h * (-.30 if portrait else -.86)
+    # (盘缘半径，以画面高度为单位；影子深浅)，从最底下那张画起：越往下影子越淡，托住卡片的地方几乎看不见。
+    rims = [(1.02, 26), (.76, 40), (.54, 54)] if portrait else [(1.74, 40), (1.38, 52), (1.10, 62)]
+    img = _field(size, lambda u, v, aspect: (246 - 2 * v, 248 - 2 * v, 251 - 1.5 * v))
 
-    def shader(u, v, aspect):
-        dx, dy = (u - cu) * aspect, v - cv
-        crown = math.exp(-((dx / (.5 if portrait else .78)) ** 2 + (dy / .36) ** 2))
-        heart = math.exp(-((dx / .24) ** 2 + (dy / .17) ** 2))
-        violet_corner = _blob(u, v, aspect, 1.02, -.02, .7, .5)
-        blue_corner = _blob(u, v, aspect, 0, 0, .7, .5)
-        fa, fb = _fbm(neb_a, u, v), _fbm(neb_b, u, v)                # 只有两层大尺度起伏，看不出云的边
-        blue = (.55 + .9 * fa) * (crown * .8 + blue_corner * .42)
-        violet = (.3 + .9 * fb) * (crown * .3 + violet_corner * .6)
-        base = (247 - 2 * v, 249 - 1.5 * v, 253 - v)
-        lift = 9 * heart                                             # 星核正后方最亮
-        return (min(255, base[0] - 25 * blue - 8 * violet + lift),
-                min(255, base[1] - 14 * blue - 11 * violet + lift * .8),
-                min(255, base[2] - 1 * blue - 2 * violet + lift * .3))
+    def disc(r, dx=0, dy=0):
+        mask = Image.new("L", (w * 2, h * 2), 0)                     # 两倍画再缩，盘缘才利落
+        ImageDraw.Draw(mask).ellipse([(cx + dx - r) * 2, (cy + dy - r) * 2, (cx + dx + r) * 2, (cy + dy + r) * 2], fill=255)
+        return mask.resize(size, Image.LANCZOS)
 
-    return _grain(_field(size, shader), .012, seed)
+    for i, (radius, depth) in enumerate(rims):
+        r, lift = radius * h, i / float(len(rims))
+        for blur, drop, share in ((.045, .022, .62), (.010, .004, .38)):   # 一层远影、一层贴边的近影；光从左上来
+            shadow = disc(r, h * drop * .5, h * drop).filter(ImageFilter.GaussianBlur(h * blur))
+            img.paste(Image.new("RGB", size, (150, 166, 200)), (0, 0), shadow.point(lambda k, m=depth * share: int(k * m / 255)))
+        plate = disc(r)
+        img.paste(_field(size, lambda u, v, aspect, t=lift: (247 + 3 * t - 1.5 * v, 248.6 + 2.6 * t - 1.3 * v, 251 + 1.8 * t - v)), (0, 0), plate)
+        rim = ImageChops.subtract(plate, disc(r - max(1, h / 720)))   # 盘缘内侧一线高光
+        img.paste(Image.new("RGB", size, (255, 255, 255)), (0, 0), rim.point(lambda k: int(k * .9)))
+    return _grain(img, .012, seed)
 
 
 # 有白昼版的壁纸：浅色主题下换成它，整个工作区随之是浅色场景。文件名多一段 -day，manifest 里多一个 day（主色占位）。
@@ -558,11 +559,11 @@ def _save(img, path, quality, budget):
 
 
 def _save_day(wid, painter, out):
-    """白昼版三个尺寸；返回主色（页面加载图片前的占位色）。"""
+    """白昼版三个尺寸；返回主色（页面加载图片前的占位色）。画面几乎全是极缓的浅色渐变，质量低了会看出色带，所以给到 95。"""
     desktop, mobile = painter(DESKTOP), painter(MOBILE)
-    _save(desktop, out / (wid + "-day.webp"), 82, 320 * 1024)
-    _save(mobile, out / (wid + "-day-m.webp"), 80, 200 * 1024)
-    _save(desktop.resize(THUMB, Image.LANCZOS), out / (wid + "-day-thumb.webp"), 78, 12 * 1024)
+    _save(desktop, out / (wid + "-day.webp"), 95, 320 * 1024)
+    _save(mobile, out / (wid + "-day-m.webp"), 95, 200 * 1024)
+    _save(desktop.resize(THUMB, Image.LANCZOS), out / (wid + "-day-thumb.webp"), 90, 12 * 1024)
     return stats(desktop)["color"]
 
 

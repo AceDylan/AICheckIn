@@ -70,7 +70,8 @@
 // v116：home-vps 线路卡新增外链按钮，可点击新标签页打开 Zashboard 监控页。
 // v118：首页组件新增「官方额度」（复用 HaloWebUI 通道，点击手动刷新，不自动请求）。
 // v119：官方额度按本地时钟更新倒计时，保留不足 1% 的余量。
-const CACHE_VERSION = 'bh-shell-v119';
+// v120：浅色星核升级为 Starcore Light v2（瓷白 + 蓝宝石 + 香槟金细线）：时钟换成白瓷表盘，白昼底图重画（壁纸资源版本 4）。
+const CACHE_VERSION = 'bh-shell-v120';
 const SHELL = [
   '/',
   '/static/app-v3.css',
