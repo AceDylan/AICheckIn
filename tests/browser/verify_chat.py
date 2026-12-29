@@ -244,6 +244,42 @@ def admin_mobile(b, halo):
     ctx.close()
 
 
+def auto_reload(b, halo):
+    """部署后本页自己刷新、框会跟着重开：聊天说「我在忙」就等，说「空闲」才刷，刷完回到原来的对话。"""
+    ctx = new_context(b, 1280, 800, unlocked=True)
+    page = ready(ctx.new_page())
+    loads = []
+    page.on("framenavigated", lambda f: loads.append(1) if f == page.main_frame else None)
+    page.click('.tab[data-view="chat"]')
+    chat_frame(page)
+    framed = framed_page(page, halo)
+    framed.evaluate("""() => { window.idle = false; window.heard = [];
+        addEventListener('message', (e) => { if (!e.data || e.data.source !== 'hub') return; heard.push(e.data.type);
+            if (e.data.type === 'idle') parent.postMessage({ source: 'halowebui', type: 'idle', id: e.data.id, idle: window.idle }, '*'); });
+        parent.postMessage({ source: 'halowebui', type: 'ready' }, '*');
+        parent.postMessage({ source: 'halowebui', type: 'place', path: '/c/abc-1' }, '*'); }""")
+    relay_done(page)
+    page.clock.install()
+    page.route(BASE + "/", lambda r: r.fulfill(status=200, headers={"ETag": '"' + "1" * 32 + '"'}) if r.request.method == "HEAD" else r.continue_())
+    loads.clear()
+    page.evaluate("() => { document.dispatchEvent(new Event('visibilitychange')); }")
+    for _ in range(14):
+        page.clock.run_for(5000)
+        page.wait_for_timeout(40)
+    note = page.evaluate("() => [...document.querySelectorAll('.toast')].map(t => t.innerText).join(' | ')")
+    check("聊天说在忙：本页不刷新，等了一分钟提示一次", not loads and "空闲时会自动刷新" in note and "idle" in framed.evaluate("() => heard"), (loads, note))
+    framed.evaluate("() => { window.idle = true; }")
+    for _ in range(3):
+        page.clock.run_for(5000)
+        page.wait_for_timeout(100)
+    page.wait_for_function("() => typeof STATE_LOADED !== 'undefined' && STATE_LOADED")
+    src = chat_frame(page).get_attribute("src")
+    check("聊天说空闲：刷新一次，还在聊天页", len(loads) == 1 and active_view(page) == "view-chat", (len(loads), active_view(page)))
+    check("刷新后聊天框回到原来的对话", "redirect=%2Fc%2Fabc-1" in src, src.split("#")[0])
+    page.close()
+    ctx.close()
+
+
 def headers(halo):
     import urllib.request
     resp = urllib.request.urlopen(BASE + "/", timeout=5)
@@ -296,7 +332,7 @@ def main():
     headers(halo)
     with sync_playwright() as p:
         b = launch(p)
-        for fn in (locked_visitor, admin_desktop, admin_mobile, no_secret):
+        for fn in (locked_visitor, admin_desktop, admin_mobile, auto_reload, no_secret):
             print("==", fn.__name__, flush=True)
             try:
                 fn(b, halo)
