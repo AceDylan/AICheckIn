@@ -141,9 +141,10 @@ class RegistrationTest(unittest.TestCase):
         for host in ("'localhost'", "'127.0.0.1'", "'[::1]'"):
             self.assertIn(host, self.html)
 
-    def test_page_offers_a_refresh_when_the_shell_changed(self):
+    def test_page_checks_for_a_new_build_when_the_shell_changed(self):
+        # 不再只弹提示：马上核对版本，空闲就自己换上（规则见 tests/test_auto_reload.py）。
         self.assertIn("e.data.type !== 'bh-shell-updated'", self.html)
-        self.assertIn("toastAction('Bookmark Hub 有新版本', '刷新', () => location.reload()", self.html)
+        self.assertIn("UPDATER.check(true);", self.html)
 
     def test_install_prompt_is_opt_in_and_remembered(self):
         self.assertIn("beforeinstallprompt", self.html)

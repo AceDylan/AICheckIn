@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="color-scheme" content="dark light">
+  <meta name="bh-build" content="__BH_BUILD__">
   <title>Bookmark Hub · AI 服务工作台</title>
   <!-- 内联 SVG favicon：墨色圆角方块 + 纸色书签，和侧栏品牌标、PWA 图标一致；# 需编码为 %23。 -->
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%232b2f37'/><stop offset='1' stop-color='%23101218'/></linearGradient></defs><rect width='32' height='32' rx='9' fill='url(%23g)'/><path d='M11 8.5h10a1.5 1.5 0 0 1 1.5 1.5v14l-6.5-3.8L9.5 24V10A1.5 1.5 0 0 1 11 8.5z' fill='none' stroke='%23f2f3f6' stroke-width='2.2' stroke-linejoin='round'/></svg>">
@@ -1265,6 +1266,26 @@
       BEACON.asks.delete(data.id); clearTimeout(ask.timer);
       const b = frame.getBoundingClientRect();
       ask.resolve(beaconLanding(b, data, innerWidth, innerHeight));
+    }
+    // 本页部署后要自己刷新（见「部署后自动换新版」），框会跟着一起重开：先问框里的应用空不空闲。
+    // 不回话的（登录页、旧版本、还没加载完）按已知的信号判断：聊天有回复在跑、笔记有没存上的修改、光标正在框里，都算在用。
+    const FRAME_IDLE = { seq: 0, asks: new Map(), waitMs: 1200 };
+    function frameIdle(name) {
+      const [frame, origin] = frameTarget(name);
+      if (!frame) return Promise.resolve(true);
+      const id = ++FRAME_IDLE.seq;
+      return new Promise(resolve => {
+        const done = (idle) => { clearTimeout(timer); FRAME_IDLE.asks.delete(id); resolve(idle); };
+        const silent = () => done(!(name === 'chat' && CHAT_ACTIVITY.state === 'running') && !(name === 'vault' && vaultDraftAtRisk())
+          && (document.hidden || document.activeElement !== frame));
+        const timer = setTimeout(silent, FRAME_IDLE.waitMs);
+        FRAME_IDLE.asks.set(id, { frame, done });
+        try { frame.contentWindow.postMessage({ source: 'hub', type: 'idle', id }, origin); } catch (_) { silent(); }
+      });
+    }
+    function onFrameIdle(frame, data) {
+      const ask = FRAME_IDLE.asks.get(data.id);
+      if (ask && ask.frame === frame) ask.done(data.idle === true);
     }
     // 框里报来的光圈换成本页坐标。只采信框里真正看得见的那颗：圆心在框自己的范围内、换到本页后也在视口里；
     // 报到框外 / 屏幕外（光圈滚出去了、被藏起来了）一律不算，接力落到舞台中央，不会忽而飞到某个角上。
@@ -2567,9 +2588,10 @@
     // 第一次点开才加载，之后切到别的标签页也不卸载——聊到一半去翻个收藏再回来，对话还在。
     // back：下一次开框登录后落到哪个对话（见 reenterChat）；sso：当前这张框是不是本站替它登录的；
     // reenteredAt：上一次应框里的请求重新登录的时间。
+    // back：下一次开框落在哪个对话；place：框里此刻停在哪个对话（它自己报的，换页就更新）。
     // ready：框里的 HaloWebUI 说过「好了」（或等不到、按兜底算好了），加载层已撤；spoke：这张框说过话（新版 HaloWebUI），
     // 说过话就耐心等它的 ready，没说过话的按 load 后 CHAT_SILENT_MS（签了票则 CHAT_WAIT_MS）兜底。
-    const CHAT = { src: '', busy: false, epoch: 0, back: '', sso: false, reenteredAt: 0, ready: false, spoke: false, fallback: 0 };
+    const CHAT = { src: '', busy: false, epoch: 0, back: '', place: '', sso: false, reenteredAt: 0, ready: false, spoke: false, fallback: 0 };
     const CHAT_SILENT_MS = 3000, CHAT_WAIT_MS = 12000;
     function freshChatEntry(url) {
       // 绕过曾被浏览器缓存的旧 HTML（其中的哈希脚本在 HaloWebUI 更新后已不存在）。
@@ -2593,6 +2615,7 @@
       const frame = chatFrame();
       if (frame) frame.remove();
       CHAT.src = '';
+      CHAT.place = '';
       CHAT.ready = false;
       clearTimeout(CHAT.fallback);
       // 框没了，它报过的状态也就作废（锁定 / 会话过期 / 重新登录）。
@@ -2742,7 +2765,9 @@
       // 只是换个标签页、打开自己库里的一篇，最坏也就是开错一篇；路径照样过 cleanNotePath。
       if (data.type === 'open-note') { openVaultNote(data.path); return; }
       if (data.type === 'reauth') { reenterChat(data.path); return; }
+      if (data.type === 'place') { CHAT.place = chatPlace(data.path); return; }
       if (data.type === 'beacon') { onFrameBeacon(frame, data); return; }
+      if (data.type === 'idle') { onFrameIdle(frame, data); return; }
       if (data.type === 'design') { onFrameDesign(frame, data); return; }
       // 等票时旧框仍是当前框；换框后上面的 source 检查会忽略它。
       if (data.type === 'ready') { showChatFrame(); return; }
@@ -3060,6 +3085,7 @@
       const frame = vaultFrame();
       if (!frame || e.source !== frame.contentWindow || !e.origin || e.origin !== vaultOrigin()) return;
       if (data.type === 'beacon') { onFrameBeacon(frame, data); return; }
+      if (data.type === 'idle') { onFrameIdle(frame, data); return; }
       if (data.type === 'design') { onFrameDesign(frame, data); return; }
       if (data.type === 'ready') {
         BEACON.mute.delete(frame);   // 登录页那会儿没回过话不算数：现在里面是笔记应用了
@@ -3184,6 +3210,7 @@
       const data = e.data;
       if (!data || typeof data !== 'object' || data.source !== 'cfsm') return;
       if (data.type === 'beacon') { onFrameBeacon(frame, data); return; }
+      if (data.type === 'idle') { onFrameIdle(frame, data); return; }
       if (data.type === 'design') { onFrameDesign(frame, data); return; }
       if (data.type === 'ready') {
         frame.contentWindow.postMessage({ source: 'hub', type: 'theme', theme: frameTheme('fleet') === 'light' ? 'light' : 'dark' }, e.origin);
@@ -3282,6 +3309,7 @@
       const data = e.data;
       if (!data || typeof data !== 'object' || data.source !== 'llmgateway') return;
       if (data.type === 'beacon') { onFrameBeacon(frame, data); return; }
+      if (data.type === 'idle') { onFrameIdle(frame, data); return; }
       if (data.type === 'design') { onFrameDesign(frame, data); return; }
       if (data.type === 'ready') {
         frame.contentWindow.postMessage({ source: 'hub', type: 'theme', theme: frameTheme('gateway') }, e.origin);
@@ -10239,14 +10267,153 @@
         navigator.serviceWorker.register('/sw.js').catch(() => {});
       });
       // 外壳先用缓存秒开、后台再更新：部署后的第一次打开看到的还是旧界面。SW 发现缓存里的外壳和刚取到的
-      // 不是同一版时会通知这里——提示一下，点「刷新」立刻换上（不自动刷新：人可能已经在搜索框里打字了）。
-      let shellNoticeShown = false;
+      // 不是同一版时会通知这里：马上去核对，人还没动手就立刻换上（规则见下一节）。
       navigator.serviceWorker.addEventListener('message', (e) => {
-        if (!e.data || e.data.type !== 'bh-shell-updated' || shellNoticeShown) return;
-        shellNoticeShown = true;
-        toastAction('Bookmark Hub 有新版本', '刷新', () => location.reload(), 20000);
+        if (!e.data || e.data.type !== 'bh-shell-updated') return;
+        UPDATER.check(true);
       });
     }
+
+    // ===== 部署后自动换新版 =====
+    // 不用人点「刷新」：开着的页面每 5 分钟、切回来、网络恢复、SW 发现外壳变了时，拿自己的版本（<meta name="bh-build">）
+    // 和服务器上的（首页的 ETag）比一比。规则和 HaloWebUI、笔记、监控、网关同一套：
+    //  - 不打扰：页面没人看着，或 30 秒没人动，或刚切回来还没动手；四个框里的应用也都说自己空闲；
+    //  - 不丢东西：弹窗开着、正在编辑、填了一半的字、还能撤销的删除，都先等；等了一分钟还等不到，提示一次；
+    //  - 刷新前再问一次服务器：答得上来、而且确实是另一个版本才刷；
+    //  - 同一个版本每个标签页只自动刷一次（记在 sessionStorage），刷完还是旧的就只提示，绝不循环。
+    const RELOAD = { idleMs: 30000, hiddenIdleMs: 5000, returnMs: 15000, noticeMs: 60000, tickMs: 5000, gapMs: 15000,
+                     everyMs: 5 * 60000, searchMs: 10 * 60000, triedKey: 'bh.reloaded.v1', placeKey: 'bh.place.v1', placeMs: 60000 };
+    function reloadQuiet({ now, hidden, lastInput, shownAt }) {
+      if (hidden) return now - lastInput >= RELOAD.hiddenIdleMs;
+      if (now - Math.max(lastInput, shownAt) >= RELOAD.idleMs) return true;
+      return lastInput < shownAt && now - shownAt < RELOAD.returnMs;
+    }
+    // running：这一页是哪个版本；serving()：服务器现在是哪个，答不上来回 null；busy()：手上有没有活（要问框，所以是 Promise）。
+    function autoReload({ running, serving, moment, busy, reload, onWaiting, onGone, storage }) {
+      let pending = '', since = 0, timer = 0, lastCheck = -Infinity, working = false, told = null, left = false;
+      const tried = () => { try { const l = JSON.parse(storage.getItem(RELOAD.triedKey) || '[]'); return Array.isArray(l) ? l : []; } catch (_) { return []; } };
+      const remember = (v) => { try { storage.setItem(RELOAD.triedKey, JSON.stringify([...tried(), v].slice(-10))); return tried().includes(v); } catch (_) { return false; } };
+      const tell = (spent) => { if (told !== spent) { told = spent; onWaiting(spent); } };
+      const stop = () => { clearInterval(timer); timer = 0; };
+      const settle = (v) => {
+        if (v === null) return;
+        if (v === running) { if (pending) onGone(); pending = ''; told = null; stop(); return; }
+        if (v !== pending) { pending = v; since = moment().now; told = null; }
+        if (!timer) timer = setInterval(attempt, RELOAD.tickMs);
+      };
+      // 先看本页（马上有答案），空闲了才去问框；问完再看一眼本页，免得等回话的工夫有人动了手。
+      const free = async () => reloadQuiet(moment()) && !(await busy()) && reloadQuiet(moment());
+      const waiting = () => { const m = moment(); if (!m.hidden && m.now - since >= RELOAD.noticeMs) tell(false); };
+      async function attempt() {
+        if (!pending || working || left) return;
+        if (tried().includes(pending)) { stop(); tell(true); return; }
+        working = true;
+        try {
+          if (!(await free())) { waiting(); return; }
+          const v = await serving();
+          settle(v);
+          if (v === null || !pending || tried().includes(pending) || !(await free())) return;
+          stop();
+          if (!remember(pending)) { tell(true); return; }
+          left = true;
+          reload();
+        } finally { working = false; }
+      }
+      return {
+        async check(force) {
+          const { now } = moment();
+          if (left || !running || (!force && now - lastCheck < RELOAD.gapMs)) return attempt();
+          lastCheck = now;
+          const v = await serving();
+          if (v === null) lastCheck = -Infinity;
+          settle(v);
+          return attempt();
+        },
+      };
+    }
+    // 谁在用本页：最近一次操作的时间，和还留着字的输入框（框里的操作本页看不到，由框自己回答）。
+    const HANDS = { last: 0, shownAt: Date.now(), edited: new Set() };
+    for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchmove', 'input']) {
+      window.addEventListener(type, (e) => {
+        if (!e.isTrusted) return;
+        HANDS.last = Date.now();
+        if (type === 'input' && e.target.matches && !e.target.matches('input:is([type="checkbox"], [type="radio"], [type="file"])')) HANDS.edited.add(e.target);
+      }, { capture: true, passive: true });
+    }
+    // 刷新后不会少什么的字：已经存下的设置、关着的弹窗里剩下的、十分钟没动过的搜索词。
+    function fieldKept(el) {
+      if (el.id === 'schedTime') return true;   // 改了自动存
+      if (el.id === 'proxyUrl') return el.value.trim() === (STATE.proxy_url || '');
+      if (el.closest('.smoke-cfg-field')) return !SMOKE.cfgOpen;
+      if (el.closest('.modal-mask:not(.show)')) return true;
+      return el.type === 'search' && Date.now() - HANDS.last > RELOAD.searchMs;
+    }
+    function unsavedField() {
+      for (const el of [...HANDS.edited]) {
+        if (!el.isConnected || !String(el.value || '').trim()) HANDS.edited.delete(el);
+        else if (!fieldKept(el)) return true;
+      }
+      return false;
+    }
+    async function reloadBusy() {
+      if (document.querySelector('.modal-mask.show') || UNDO.pending || CHAT.busy) return true;
+      if (ARRANGE.on || TODO.editing || TODO.inflight || TODO_SORT.active || WEATHER.formOpen || SMOKE.busy || unsavedField()) return true;
+      return (await Promise.all(FRAME_VIEWS.map(frameIdle))).includes(false);
+    }
+    async function servingShell() {
+      const abort = new AbortController(), timer = setTimeout(() => abort.abort(), 10000);
+      try {
+        const resp = await fetch('/', { method: 'HEAD', cache: 'no-store', signal: abort.signal });   // SW 只接管 GET，这一问直达服务器
+        const tag = /[0-9a-f]{32}/.exec(resp.headers.get('ETag') || '');
+        return resp.ok && tag ? tag[0] : null;
+      } catch (_) { return null; } finally { clearTimeout(timer); }
+    }
+    // 外壳是「先给缓存」的：不先换掉缓存，刷出来还是旧的。壁纸不动。取不到新外壳就先不走，隔几秒再试。
+    async function renewShell() {
+      if (!('caches' in window)) return true;
+      try {
+        for (const key of await caches.keys()) {
+          if (!key.startsWith('bh-shell-')) continue;
+          const cache = await caches.open(key);
+          for (const req of await cache.keys()) {
+            if (!new URL(req.url).pathname.startsWith('/static/wallpapers/')) await cache.delete(req);
+          }
+        }
+        const got = await Promise.all(['/', '/static/app-v3.css', '/static/halo-motion.js'].map(url => fetch(url, { cache: 'reload' })));
+        return got.every(r => r.ok);
+      } catch (_) { return false; }
+    }
+    async function reloadShell() {
+      while (!(await renewShell())) await new Promise(resolve => setTimeout(resolve, RELOAD.tickMs));
+      // 框里的应用各自记下停在哪儿；聊天的那个对话要由本页在开框时带上（见 CHAT.back）。
+      FRAME_VIEWS.forEach(name => tellFrame(name, 'reloading'));
+      try { sessionStorage.setItem(RELOAD.placeKey, JSON.stringify({ at: Date.now(), chat: chatFrame() ? CHAT.place : '' })); } catch (_) {}
+      setTimeout(() => location.reload(), 60);   // 让框收到上面那句
+    }
+    function resumePlace() {
+      try {
+        const kept = JSON.parse(sessionStorage.getItem(RELOAD.placeKey) || 'null');
+        sessionStorage.removeItem(RELOAD.placeKey);
+        if (kept && Date.now() - kept.at < RELOAD.placeMs) CHAT.back = chatPlace(kept.chat);
+      } catch (_) { /* 记不下来就从首页开始 */ }
+    }
+    let closeUpdateNote = null;
+    const UPDATER = autoReload({
+      running: (/^[0-9a-f]{32}$/.exec(document.querySelector('meta[name="bh-build"]')?.content || '') || [''])[0],
+      serving: servingShell, busy: reloadBusy, reload: reloadShell,
+      moment: () => ({ now: Date.now(), hidden: document.hidden, lastInput: HANDS.last, shownAt: HANDS.shownAt }),
+      onWaiting: (spent) => {
+        if (closeUpdateNote) closeUpdateNote();
+        closeUpdateNote = toastAction(spent ? 'Bookmark Hub 有新版本' : 'Bookmark Hub 有新版本，空闲时会自动刷新', '刷新', reloadShell, 20000);
+      },
+      onGone: () => { if (closeUpdateNote) closeUpdateNote(); closeUpdateNote = null; },
+      storage: (() => { try { return window.sessionStorage; } catch (_) { return null; } })(),
+    });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { HANDS.shownAt = Date.now(); UPDATER.check(); } });
+    window.addEventListener('pageshow', (e) => { if (e.persisted) { HANDS.shownAt = Date.now(); UPDATER.check(); } });
+    window.addEventListener('online', () => { UPDATER.check(true); });
+    const updateTimer = setInterval(() => UPDATER.check(), RELOAD.everyMs);
+    if (updateTimer && typeof updateTimer.unref === 'function') updateTimer.unref();
     // 安装提示：浏览器判定可安装时才出现，点过或装过就不再打扰（记在 Cookie 里）。
     let deferredInstall = null;
     function installDismissed() { return /(?:^|; )bh_install_done=1/.test(document.cookie); }
@@ -10513,6 +10680,7 @@
     }
 
     // ===== 初始化 =====
+    resumePlace();
     renderLibrary();
     renderBookmarklet();
     renderStartPrefs();

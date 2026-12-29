@@ -74,7 +74,8 @@
 // v121：Starcore Light v3：时钟换成蓝宝石盘面，分组图标收成墨灰，告警不再铺色，下一个节日改深蓝卡。
 // v122：Starcore Light v4：分组页 / 看板 / 签到中心 / 设置的页头换成蓝宝石条，输入框聚焦改内描边加柔光，看板告警卡改短色标。
 // v123：手机上的线路卡收成一行标题，Zashboard 只留箭头，给监控页让出高度。
-const CACHE_VERSION = 'bh-shell-v123';
+// v124：部署后开着的页面空闲时自己换新版（版本写在页面里，换之前清掉这里的旧外壳）。
+const CACHE_VERSION = 'bh-shell-v124';
 const SHELL = [
   '/',
   '/static/app-v3.css',
@@ -122,7 +123,7 @@ function isWallpaperRequest(url) {
 }
 
 // 外壳先给缓存、后台再更新，所以部署后的第一次打开看到的仍是旧界面。导航请求取回的外壳和缓存里的
-// ETag 不一样（部署过），就告诉发起这次导航的页面，由它提示「有新版本 · 刷新」。只比 ETag，不比正文。
+// ETag 不一样（部署过），就告诉发起这次导航的页面，由它挑空闲的时候换上。只比 ETag，不比正文。
 function etagOf(response) {
   return String((response && response.headers.get('ETag')) || '').replace(/^W\//, '');
 }

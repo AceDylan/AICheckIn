@@ -255,8 +255,11 @@ class LinkCheckUiTest(unittest.TestCase):
         # 没有任何自动触发：后台定期扫全部收藏 = 周期性敲打别人的站点。
         self.assertIn('id="checkLinksBtn"', self.html)
         self.assertIn("/check", self.html)
+        # 「部署后自动换新版」定时问的是本站自己的版本，不碰别人的站点；除此之外页面里不许有定时器。
+        updater = self.html[self.html.index("// ===== 部署后自动换新版 ====="):self.html.index("// 安装提示：")]
+        self.assertNotIn("/check", updater)
         for auto in ("setInterval", "loadConfigs();\n        check"):
-            self.assertNotIn(auto, self.html)
+            self.assertNotIn(auto, self.html.replace(updater, ""))
 
     def test_blocked_is_not_shown_as_a_problem(self):
         # LINK_CHECK_META 只列出需要处理的三类；blocked 不在其中。

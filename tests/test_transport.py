@@ -5,7 +5,11 @@
 Service Worker 的每次后台刷新都是整份重传——这些用例守住「内容没变就别再传一遍」。"""
 import gzip
 import json
+import os
+import re
+import tempfile
 import unittest
+from unittest import mock
 
 from tests._support import StoreIsolationMixin, app_module
 from app import app  # noqa: E402
@@ -77,9 +81,31 @@ class ShellRevalidationTest(TransportCase):
         self.assertGreater(len(resp.get_data()), 10000)
 
     def test_etag_follows_the_content(self):
-        one, two = app_module._shell_etag(b"<html>one</html>"), app_module._shell_etag(b"<html>two</html>")
+        one, two = app_module._shell_build(b"<html>one</html>"), app_module._shell_build(b"<html>two</html>")
         self.assertNotEqual(one, two)
-        self.assertEqual(app_module._shell_etag(b"<html>one</html>"), one)
+        self.assertEqual(app_module._shell_build(b"<html>one</html>"), one)
+
+    def test_the_page_knows_its_own_build(self):
+        # 开着的页面拿这个和 HEAD / 的 ETag 比，知道部署过了；两边必须是同一个值，不然会白白刷新。
+        plain, packed, head = self.client.get("/"), self.client.get("/", headers=GZIP), self.client.head("/")
+        build = re.search(r'<meta name="bh-build" content="([0-9a-f]{32})">', plain.get_data(as_text=True))[1]
+        self.assertEqual([build in r.headers["ETag"] for r in (plain, packed, head)], [True, True, True])
+        self.assertNotIn("__BH_BUILD__", plain.get_data(as_text=True))
+
+    def test_the_build_follows_the_static_files_too(self):
+        # 只改样式 / 脚本时首页正文一个字没动，也得算新版。
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "app-v3.css")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("one")
+            patch = mock.patch.object(app_module, "SHELL_FILES", (path,))
+            patch.start()
+            self.addCleanup(patch.stop)
+            before = app_module._shell_build(b"<html></html>")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("two")
+            os.utime(path, (1, 1))
+            self.assertNotEqual(app_module._shell_build(b"<html></html>"), before)
 
     def test_security_headers_survive_on_the_shell(self):
         resp = self.client.get("/", headers=GZIP)

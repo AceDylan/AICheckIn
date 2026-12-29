@@ -527,7 +527,8 @@ class FaviconUiTest(unittest.TestCase):
     def test_failed_icon_gets_another_chance_later(self):
         self.assertIn("if (state === 'fail') FAVICON_FAILED_AT.set(origin, Date.now());", self.html)
         self.assertIn("const img = (origin && faviconWorthTrying(origin))", self.html)
-        self.assertNotIn("setInterval", self.html)
+        updater = self.html[self.html.index("// ===== 部署后自动换新版 ====="):self.html.index("// 安装提示：")]
+        self.assertNotIn("setInterval", self.html.replace(updater, ""))   # 那一节定时问的是本站自己的版本
 
     def test_render_paths_kick_the_loader(self):
         self.assertGreaterEqual(self.html.count("pumpFavicons();"), 4)

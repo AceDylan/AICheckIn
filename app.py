@@ -3208,7 +3208,7 @@ _GZIP_SKIP_ENDPOINTS = frozenset({"api_config_secret", "api_bookmark_secret", "a
 _GZIP_CACHE_MAX = 32
 _gzip_cache = {}
 _gzip_cache_lock = threading.Lock()
-_shell_etag_memo = {}   # (上一次渲染出的外壳, 它的 ETag)，只有一个键 ""；整个元组一次换掉，读的人不会看到半新半旧
+_shell_build_memo = {}   # (上一次渲染出的外壳 + 静态文件的改动时间, 它的版本)，只有一个键 ""；整个元组一次换掉，读的人不会看到半新半旧
 
 
 def _accepts_gzip():
@@ -3293,11 +3293,23 @@ def cache_builtin_wallpapers(resp):
 # 路由：页面
 # =========================
 
-def _shell_etag(body):
-    """外壳的 ETag = 渲染结果的内容哈希；模板没变就不重算（整段字节比较远比哈希便宜）。"""
-    memo = _shell_etag_memo.get("")
-    if memo is None or memo[0] != body:
-        memo = _shell_etag_memo[""] = (body, hashlib.sha256(body).hexdigest()[:32])
+# 开着的页面靠外壳的版本知道「部署过了」（见 templates/index.html「部署后自动换新版」）。版本 = 渲染结果加这几个
+# 静态文件的内容哈希：只改样式 / 脚本、页面正文一个字没动，也算新版。写进 <meta name="bh-build">，同时就是首页的 ETag。
+SHELL_FILES = ("app-v3.css", "halo-motion.js", "design-pick.js", "sw.js")
+SHELL_BUILD_SLOT = b"__BH_BUILD__"
+
+
+def _shell_build(body):
+    """外壳的版本；正文和静态文件都没变就不重算（整段字节比较远比哈希便宜）。"""
+    paths = [os.path.join(app.static_folder, name) for name in SHELL_FILES]
+    key = (body, tuple(os.stat(path).st_mtime_ns for path in paths))
+    memo = _shell_build_memo.get("")
+    if memo is None or memo[0] != key:
+        digest = hashlib.sha256(body)
+        for path in paths:
+            with open(path, "rb") as fh:
+                digest.update(hashlib.sha256(fh.read()).digest())
+        memo = _shell_build_memo[""] = (key, digest.hexdigest()[:32])
     return memo[1]
 
 
@@ -3305,8 +3317,9 @@ def _shell_etag(body):
 def index():
     """应用外壳：不含任何数据，可以放心让浏览器留着——但每次都要回来问一句有没有新版本。"""
     body = render_template("index.html").encode("utf-8")
-    resp = app.response_class(body, mimetype="text/html")
-    resp.set_etag(_shell_etag(body))
+    build = _shell_build(body)
+    resp = app.response_class(body.replace(SHELL_BUILD_SLOT, build.encode("ascii"), 1), mimetype="text/html")
+    resp.set_etag(build)
     resp.headers["Cache-Control"] = "no-cache"
     return resp.make_conditional(request)
 

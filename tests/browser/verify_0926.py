@@ -424,23 +424,49 @@ def todo_fade(b):
 
 
 def shell_update(b):
+    """部署后自己换新版：先从 Service Worker 的旧缓存里打开旧外壳，再看它怎么换上新的。"""
     reset()
+    old = "0" * 32
+    build = lambda: page.evaluate("() => document.querySelector('meta[name=\"bh-build\"]').content")
+    toasts = lambda: page.evaluate("() => [...document.querySelectorAll('.toast')].map(t => t.innerText).join(' | ')")
+    def deploy():   # 把缓存里的外壳标成上一版：打开看到的就是部署前的旧界面
+        return page.evaluate("""async (old) => { const c = await caches.open((await caches.keys()).find(k => k.startsWith('bh-shell')));
+            const r = await c.match('/'); if (!r) return false; const h = new Headers(r.headers); h.set('ETag', '"' + old + '"');
+            const html = (await r.text()).replace(/(name="bh-build" content=")[0-9a-f]{32}/, '$1' + old);
+            await c.put('/', new Response(html, { status: 200, headers: h })); sessionStorage.removeItem('bh.reloaded.v1'); return true; }""", old)
     ctx, page = open_page(b, 1280, 800, cookies={"bh_theme": "dark"})
     page.evaluate("() => navigator.serviceWorker.ready.then(() => true)")
     page.reload(); page.wait_for_timeout(800)
-    controlled = page.evaluate("() => !!navigator.serviceWorker.controller")
-    check("外壳由 Service Worker 接管（第二次打开）", controlled)
-    toasts = lambda: page.evaluate("() => [...document.querySelectorAll('.toast')].map(t => t.innerText).join(' | ')")
-    check("外壳没变：不提示新版本", "有新版本" not in toasts(), toasts())
-    ok = page.evaluate("""async () => { const keys = await caches.keys(); const c = await caches.open(keys.find(k => k.startsWith('bh-shell')));
-        const r = await c.match('/'); if (!r) return false; const h = new Headers(r.headers); h.set('ETag', '"shell-before-deploy"');
-        await c.put('/', new Response(await r.blob(), { status: 200, headers: h })); return true; }""")
-    check("模拟部署：把缓存里的外壳标成旧版本", ok)
-    page.reload(); page.wait_for_timeout(1500)
-    check("部署后第一次打开：提示「有新版本」并给「刷新」", "有新版本" in toasts() and page.locator(".toast .toast-action", has_text="刷新").count() == 1, toasts())
+    check("外壳由 Service Worker 接管（第二次打开）", page.evaluate("() => !!navigator.serviceWorker.controller"))
+    now, loads = build(), []
+    page.on("framenavigated", lambda f: loads.append(1) if f == page.main_frame else None)   # 换得快时旧页面还没 load 完就走了
+    check("外壳没变：不提示、不刷新", "有新版本" not in toasts() and now != old, toasts())
+    check("模拟部署：缓存里是旧外壳", deploy())
+    page.reload(); page.wait_for_timeout(2500)
+    check("部署后第一次打开、没动手：自己换上新版，只多刷一次", build() == now and len(loads) == 2, (build() == now, len(loads)))
+    check("换完不提示", "有新版本" not in toasts(), toasts())
+    # 刷完还是旧的（缓存又被写回旧的）：同一个版本不再自动刷，只提示。
+    tried = page.evaluate("() => sessionStorage.getItem('bh.reloaded.v1')")
+    deploy(); page.evaluate("(v) => sessionStorage.setItem('bh.reloaded.v1', v)", tried)
+    loads.clear(); page.reload(); page.wait_for_timeout(2500)
+    check("同一个版本只自动刷一次：之后只提示", len(loads) == 1 and "有新版本" in toasts() and page.locator(".toast .toast-action", has_text="刷新").count() == 1, (len(loads), toasts()))
     shot(page, "0926b-shell-update")
     page.locator(".toast .toast-action", has_text="刷新").click(); page.wait_for_timeout(1500)
-    check("点「刷新」之后：已是新版本，不再提示", "有新版本" not in toasts(), toasts())
+    check("点「刷新」之后：已是新版本", build() == now and "有新版本" not in toasts(), toasts())
+    # 正在打字：不刷；字清掉、停手 30 秒后才刷。部署用「服务器报了另一个版本」来模拟。
+    page.goto(BASE + "/#links/daily"); page.clock.install()
+    page.route(BASE + "/", lambda r: r.fulfill(status=200, headers={"ETag": '"' + "1" * 32 + '"'}) if r.request.method == "HEAD" else r.continue_())
+    page.locator("#bmSearch").press_sequentially("git", delay=5)
+    loads.clear(); page.evaluate("() => { document.dispatchEvent(new Event('visibilitychange')); }")
+    for _ in range(14):
+        page.clock.run_for(5000); page.wait_for_timeout(40)
+    held = (len(loads), toasts())
+    check("搜索框里有字：不刷，等了一分钟提示一次", held[0] == 0 and "空闲时会自动刷新" in held[1], held)
+    page.locator("#bmSearch").fill("")
+    for _ in range(9):
+        page.clock.run_for(5000); page.wait_for_timeout(60)
+    page.wait_for_timeout(900)
+    check("清空并停手后：自己刷新，还在原来那一页", len(loads) == 1 and build() == now and page.url == BASE + "/#links/daily", (len(loads), page.url))
     ctx.close()
 
 
