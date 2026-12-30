@@ -43,7 +43,7 @@ PAGE_MAX = 800
 _KEYWORD_RE = re.compile(r"^[^\s#%\-][^\s%]{0,11}$")
 _RULE_MATCH_RE = re.compile(r"^(?:\*\.)?[^\s/?#:@]+(?::\d{1,5})?(?:/[^\s?#]*)?$")
 
-# 搜索直达自带的几条。短词都挑平时不会单独打在搜索框开头的，免得抢了正常搜索（所以没有 npm、docker）。
+# 搜索直达自带的几条。短词都挑平时不会打在搜索框开头的，免得抢了正常搜索（所以没有 npm、docker、wiki）。
 DEFAULT_KEYWORDS = (
     {"key": "gh", "name": "GitHub", "url": "https://github.com/search?type=repositories&q=%s"},
     {"key": "bili", "name": "哔哩哔哩", "url": "https://search.bilibili.com/all?keyword=%s"},
@@ -53,7 +53,7 @@ DEFAULT_KEYWORDS = (
     {"key": "pypi", "name": "PyPI", "url": "https://pypi.org/search/?q=%s"},
     {"key": "npmjs", "name": "npm 包", "url": "https://www.npmjs.com/search?q=%s"},
     {"key": "mdn", "name": "MDN", "url": "https://developer.mozilla.org/zh-CN/search?q=%s"},
-    {"key": "wiki", "name": "维基百科", "url": "https://zh.wikipedia.org/w/index.php?search=%s"},
+    {"key": "wk", "name": "维基百科", "url": "https://zh.wikipedia.org/w/index.php?search=%s"},
 )
 
 
@@ -348,10 +348,15 @@ def _link_local(host):
     return ip.is_link_local or ip.is_reserved or ip.is_unspecified
 
 
+def _leads_inside(url, target):
+    """公网页面指到（跳转到、声明成）内网 / 本机的地址。"""
+    return _is_local_host(target) and not _is_local_host(url)
+
+
 def fetch(url, max_bytes, truncate=False, timeout=FETCH_TIMEOUT):
     data, ctype, final, status = core._favicon_http_get(url, _proxy(), timeout, max_bytes, truncate=truncate)
     final = final or url
-    if data and final != url and _is_local_host(final) and not _is_local_host(url):
+    if data and final != url and _leads_inside(url, final):
         return None, "", final, 0
     return data, (ctype or "").lower(), final, status
 
@@ -1056,7 +1061,7 @@ def moved_to(url, hops):
         old, new = urlparse(url), urlparse(final)
     except ValueError:
         return ""
-    if new.scheme not in ("http", "https") or (_is_local_host(final) and not _is_local_host(url)):
+    if new.scheme not in ("http", "https") or _leads_inside(url, final):
         return ""
     bare = lambda host: re.sub(r"^www\.", "", (host or "").lower())      # noqa: E731
     old_home, new_home = old.path in ("", "/"), new.path in ("", "/")
@@ -1293,6 +1298,8 @@ def find_feed(url):
     root = "{0.scheme}://{0.netloc}".format(urlparse(final))
     declared = hub_text.discover_feeds(core._decode_page_piece(data, data, ctype), final)
     for candidate in declared[:3] + [root + path for path in _GUESS_PATHS if not declared]:
+        if _leads_inside(url, candidate):          # 网页里写什么我们就去取什么的话，等于让对方借我们的手访问内网
+            continue
         feed, _final, _err = _load_feed(candidate)
         if feed:
             return candidate, feed
@@ -1362,7 +1369,8 @@ def api_feeds():
         if len(read_library()["feeds"]) >= FEED_MAX:
             raise ValueError("最多订阅 {0} 个".format(FEED_MAX))
         address, feed = find_feed(url)
-        made = {"id": core._gen_link_id(), "url": address, "title": feed["title"] or (urlparse(address).hostname or ""), "site": feed["site"]}
+        made = {"id": core._gen_link_id(), "url": address, "title": feed["title"] or (urlparse(address).hostname or ""),
+                "site": "" if _leads_inside(address, feed["site"] or address) else feed["site"]}       # 网站图标按它去取，同样不许指进内网
 
         def change(lib):
             if any(core.link_dedupe_key(f["url"]) == core.link_dedupe_key(address) for f in lib["feeds"]):

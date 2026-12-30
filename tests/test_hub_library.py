@@ -375,6 +375,17 @@ class FeedTest(LibraryCase):
         self.assertIn("没有找到", self.call("POST", "/api/feeds", {"url": "https://plain.example/"}, 400)["error"])
         self.assertIn("网络不通", self.call("POST", "/api/feeds", {"url": "https://down.example/"}, 400)["error"])
 
+    def test_public_page_cannot_point_us_at_the_lan(self):
+        inside = "http://192.168.1.1/feed.xml"
+        self.web["https://evil.example/"] = ('<link rel="alternate" type="application/rss+xml" href="%s">' % inside).encode()
+        self.web[inside] = (RSS, "application/rss+xml", "", 200)
+        self.call("POST", "/api/feeds", {"url": "https://evil.example/"}, 400)
+        self.assertNotIn(inside, self.asked)
+        # 订阅里自报的网站地址指进内网的也不要（图标会按它去取）；自己填的内网订阅照常。
+        self.web["https://evil.example/rss"] = (RSS.replace(b"https://b.example", b"http://10.0.0.1"), "application/rss+xml", "", 200)
+        self.assertEqual(self.call("POST", "/api/feeds", {"url": "https://evil.example/rss"})["feeds"][0]["site"], "")
+        self.assertEqual(self.call("POST", "/api/feeds", {"url": inside})["feeds"][1]["url"], inside)
+
 
 class BottomLinesTest(LibraryCase):
     def fill(self):
