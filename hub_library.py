@@ -108,7 +108,8 @@ def _coerce_later(item):
     if not url or not _id_ok(item.get("id")):
         return None
     return {"id": item["id"], "url": url, "title": core._squash_text(item.get("title"), 200), "desc": core._squash_text(item.get("desc"), 160),
-            "added_at": _stamp(item.get("added_at")), "read_at": _stamp(item.get("read_at"))}
+            "added_at": _stamp(item.get("added_at")), "read_at": _stamp(item.get("read_at")),
+            "minutes": item["minutes"] if isinstance(item.get("minutes"), int) and 0 < item["minutes"] < 10000 else 0}
 
 
 def _coerce_trash(item):
@@ -461,6 +462,7 @@ def _capture_later(pid):
                 raise LookupError()
             fresh["title"] = fresh["title"] or core._squash_text(title, 200)
             fresh["desc"] = fresh["desc"] or core._squash_text(desc, 160)
+            fresh["minutes"] = page["minutes"] if page else fresh["minutes"]
         if title or desc or page:
             mutate(change)
     except (LookupError, RuntimeError):
@@ -498,7 +500,7 @@ def api_later_add():
         if len(lib["later"]) >= LATER_MAX:
             raise ValueError("「稍后看」最多 {0} 条，先清掉一些已读的".format(LATER_MAX))
         item = {"id": core._gen_link_id({i["id"] for i in lib["later"]}), "url": url, "title": title, "desc": "",
-                "added_at": core._now_str(), "read_at": ""}
+                "added_at": core._now_str(), "read_at": "", "minutes": 0}
         lib["later"].insert(0, item)
         result.update(id=item["id"], again=False)
     mutate(change)

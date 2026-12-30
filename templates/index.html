@@ -129,7 +129,7 @@
           <div class="view-header" id="libHeader">
             <div><div class="eyebrow" id="libEyebrow">收藏库</div><h1 id="libTitle">收藏首页</h1><p id="libDesc"></p></div>
             <div class="header-actions" id="libActionsMonitor" hidden><button class="btn ghost" id="refreshAllBm">刷新所有数据</button><button class="btn" id="addBm">＋ 添加站点</button></div>
-            <div class="header-actions" id="libActionsGroup" hidden><button class="btn ghost" id="checkLinksBtn" title="逐条探测本分组的网址是否还能打开">检查链接</button><button class="btn ghost" id="editGroupBtn">编辑分组</button><button type="button" class="btn ghost" id="copyGroupMarkdown" title="只复制当前分组中匹配的网址和标题，不含备注或标签" disabled>复制 Markdown</button><button class="btn" id="addLinkBtn">＋ 添加网址</button><details class="action-menu lib-more" id="libMore" data-menu-dir="down"><summary class="btn ghost" title="更多操作" aria-label="分组的更多操作">···</summary><div class="menu-popover"><button type="button" data-lib-more="checkLinksBtn">检查链接</button><button type="button" data-lib-more="editGroupBtn">编辑分组</button><button type="button" data-lib-more="copyGroupMarkdown" id="copyGroupMarkdownMore" disabled>复制 Markdown</button></div></details></div>
+            <div class="header-actions" id="libActionsGroup" hidden><button class="btn ghost" id="checkLinksBtn" title="逐条探测本分组的网址是否还能打开">检查链接</button><button class="btn ghost" id="editGroupBtn">编辑分组</button><button type="button" class="btn ghost" id="copyGroupMarkdown" title="只复制当前分组中匹配的网址和标题，不含备注或标签" disabled>复制 Markdown</button><button class="btn" id="addLinkBtn">＋ 添加网址</button><details class="action-menu lib-more" id="libMore" data-menu-dir="down"><summary class="btn ghost" title="更多操作" aria-label="分组的更多操作">···</summary><div class="menu-popover"><button type="button" data-lib-more="checkLinksBtn">检查链接</button><button type="button" data-lib-more="editGroupBtn">编辑分组</button><button type="button" data-lib-more="copyGroupMarkdown" id="copyGroupMarkdownMore" disabled>复制 Markdown</button><div class="sep"></div><button type="button" data-lib-more="pickStart" data-needs-links>多选整理</button><button type="button" data-group-sort="name" data-needs-links>按名称排序</button><button type="button" data-group-sort="recent" data-needs-links>最近添加的在前</button></div></details></div>
           </div>
           <div class="toolbar" id="libToolbar">
             <label class="search-box" for="bmSearch">
@@ -140,6 +140,9 @@
             <span class="toolbar-meta" id="bmVisibleCount"></span>
             <span class="segmented lib-view" id="libView" role="radiogroup" aria-label="显示方式" hidden><button type="button" role="radio" data-lib-view="rows">列表</button><button type="button" role="radio" data-lib-view="tiles">图标</button></span>
             <button type="button" id="groupArrange" class="btn ghost sm" aria-pressed="false" aria-controls="linkList" title="轻点图标，编辑或移动网址" hidden>整理</button>
+            <button type="button" id="pickStart" class="btn ghost sm" aria-pressed="false" aria-controls="linkList" title="选几条网址一起移动、加标签、放上首页或删除" hidden>多选</button>
+            <details class="action-menu group-sort" id="groupSort" data-menu-dir="down" hidden><summary class="btn ghost sm" title="把这个分组重新排一次，排完还能撤销">排序</summary><div class="menu-popover">
+              <button type="button" data-group-sort="name">按名称</button><button type="button" data-group-sort="recent">最近添加的在前</button><button type="button" data-group-sort="site">同一网站的放一起</button></div></details>
           </div>
           <div id="homePage">
             <!-- 时钟 + 工具条。工具条（密度 / 外观 / 组件 / 添加 / 编辑）都是偶尔才用的设置：
@@ -327,6 +330,28 @@
                       <div class="quotas-box" id="quotasBox" hidden></div>
                     </div>
                   </section>
+                  <!-- 稍后看 / 订阅：内容由 static/library.js 画，默认不上首页，在「组件」里添加。 -->
+                  <section class="deck-card deck-later" id="deckLater" data-deck="later" aria-labelledby="deckLaterTitle" hidden>
+                    <div class="deck-head">
+                      <h2 class="deck-title" id="deckLaterTitle"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-3.4L6 21z"/><path d="M12 7v3.6l2.2 1.4"/></svg>稍后看</h2>
+                      <span class="deck-meta" id="deckLaterMeta" aria-live="polite"></span>
+                      <span class="deck-sum" data-deck-sum="later" hidden></span>
+                      <button type="button" class="deck-icon-btn" data-deck-menu="later" aria-haspopup="menu" aria-expanded="false" title="移动或移除这个组件" aria-label="稍后看：移动或移除"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
+                      <button type="button" class="deck-icon-btn deck-fold" data-deck-fold="later" aria-expanded="true" aria-controls="deckLaterBody" title="收起稍后看"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+                    </div>
+                    <div class="deck-body" id="deckLaterBody"><div class="deck-state" id="laterDeckState" hidden></div><ul class="read-list" id="laterDeckList" aria-label="还没看的"></ul></div>
+                  </section>
+                  <section class="deck-card deck-feeds" id="deckFeeds" data-deck="feeds" aria-labelledby="deckFeedsTitle" hidden>
+                    <div class="deck-head">
+                      <h2 class="deck-title" id="deckFeedsTitle"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11a8 8 0 0 1 8 8M5 5a14 14 0 0 1 14 14"/><circle cx="6" cy="18" r="1.4"/></svg>订阅</h2>
+                      <span class="deck-meta" id="deckFeedsMeta" aria-live="polite"></span>
+                      <span class="deck-sum" data-deck-sum="feeds" hidden></span>
+                      <button type="button" class="deck-icon-btn" id="feedsRefresh" hidden title="现在就取一遍" aria-label="刷新订阅"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66L20 8.5M20 4v4.5h-4.5"/></svg></button>
+                      <button type="button" class="deck-icon-btn" data-deck-menu="feeds" aria-haspopup="menu" aria-expanded="false" title="移动或移除这个组件" aria-label="订阅：移动或移除"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
+                      <button type="button" class="deck-icon-btn deck-fold" data-deck-fold="feeds" aria-expanded="true" aria-controls="deckFeedsBody" title="收起订阅"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+                    </div>
+                    <div class="deck-body" id="deckFeedsBody"><div class="deck-state" id="feedsState" hidden></div><ul class="read-list" id="feedsList" aria-label="订阅更新"></ul><div class="deck-more" id="feedsMore" hidden></div></div>
+                  </section>
                 </div>
               </div>
               <div class="home-main">
@@ -346,6 +371,23 @@
             <div id="linkList" class="link-grid"></div>
             <div id="linkEmpty" class="empty-state" style="display:none"></div>
           </div>
+          <!-- 稍后看：内容由 static/library.js 画。输入框是静态节点，列表重画时打到一半的网址不会丢。 -->
+          <div id="laterPage" class="later-page" hidden>
+            <div class="later-bar">
+              <form class="later-form" id="laterForm" action="#" autocomplete="off" novalidate>
+                <label class="sr-only" for="laterInput">加进稍后看的网址</label>
+                <input class="input" id="laterInput" name="later-url" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"
+                       data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" placeholder="粘贴网址，回车放进来">
+                <button type="submit" class="btn sm">放进来</button>
+              </form>
+              <span class="segmented later-tabs" id="laterTabs" role="radiogroup" aria-label="看哪些"><button type="button" role="radio" data-later-tab="unread">没看的</button><button type="button" role="radio" data-later-tab="read">看过的</button></span>
+              <button type="button" class="btn ghost sm" id="laterClear" title="删掉所有看过的，连同存下的正文" hidden>清掉看过的</button>
+            </div>
+            <div id="laterList" class="later-list"></div>
+            <div id="laterEmpty" class="empty-state" style="display:none"></div>
+          </div>
+          <!-- 多选时贴在屏幕底部的操作条。 -->
+          <div class="pick-bar" id="pickBar" role="toolbar" aria-label="对选中的网址" hidden></div>
         </section>
 
         <!-- ===== 签到中心：概览、服务配置和运行记录共用一个工作区 ===== -->
@@ -481,7 +523,8 @@
                 <button type="button" class="btn sm ghost" id="lockBtn" style="display:none">锁定</button>
               </div></div>
             <div class="panel needs-unlock"><div class="panel-title">部署自检<span class="spacer"></span><button class="btn sm ghost" id="runDiag">重新检查</button></div><div class="note panel-lead">部署或改配置后点一下，确认「装好了没有、会不会按时跑」。</div><div class="diag-list" id="diagList"></div></div>
-            <div class="panel needs-unlock"><div class="panel-title">配置恢复<span class="spacer"></span><button class="btn sm ghost" id="loadBackups">查看备份</button></div><div class="note panel-lead">config.json、待办、首页组件（倒数日、便签、戒烟打卡）和放假安排每次写入前都会留备份，每天首次改动另存一份。误删了分组、待办或打卡记录，或文件损坏时可从这里回退。<b>恢复会覆盖当前内容</b>：配置被覆盖的那份另存为 .corrupt-&lt;时间戳&gt;，其余三种恢复前的样子留在「上一次写入前」。</div><div class="backup-list" id="backupList"></div></div>
+            <div class="panel needs-unlock"><div class="panel-title">配置恢复<span class="spacer"></span><button class="btn sm ghost" id="loadBackups">查看备份</button></div><div class="note panel-lead">config.json、待办、首页组件（倒数日、便签、戒烟打卡）、放假安排、稍后看与整理（回收站、备注、订阅、规则等）每次写入前都会留备份，每天首次改动另存一份。误删了分组、待办或打卡记录，或文件损坏时可从这里回退。<b>恢复会覆盖当前内容</b>：配置被覆盖的那份另存为 .corrupt-&lt;时间戳&gt;，其余几种恢复前的样子留在「上一次写入前」。</div><div class="backup-list" id="backupList"></div></div>
+            <div class="panel needs-unlock"><div class="panel-title">收藏库工具</div><div class="note panel-lead">整理收藏、找回误删的、和浏览器互相搬书签，都在这里。收藏库顶上那排分组最右边的「工具」也能打开。</div><div class="tool-grid" id="settingsTools"></div></div>
             <div class="panel"><div class="panel-title">快速收藏</div><div class="note panel-lead">把下面这个按钮拖到浏览器书签栏；在任意网页上点它，就会带着当前网址和标题打开收藏弹窗。已接入 Halo 或笔记时也能选择其他去向，确认前不会发送。手机上装成应用后，系统「分享」菜单里也会出现 Bookmark Hub。</div><div class="controls" style="margin-top:10px"><a class="btn sm ghost bookmarklet" id="bookmarkletLink" href="#" onclick="return false;" draggable="true" title="拖到书签栏">＋ 收藏到 Bookmark Hub</a></div></div>
             <div class="panel"><div class="panel-title">首页与起始页</div>
               <div class="note panel-lead">把本页设为浏览器的「主页 / 启动时打开的网页」，打开浏览器就是你的收藏首页：光标自动落在搜索框，直接打字即可找收藏或搜索网页。</div>
@@ -590,20 +633,25 @@
       <div class="controls share-alternatives" id="shareActions" role="group" aria-label="分享链接的其他去向" hidden>
         <button type="button" class="btn ghost sm" id="shareAsk" title="用分享时的标题和网址起草问题" hidden>问 Halo</button>
         <button type="button" class="btn ghost sm" id="shareNote" title="预览分享时的标题和网址，再存入笔记" hidden>存笔记</button>
+        <button type="button" class="btn ghost sm" id="shareLater" title="先放进「稍后看」，看完再决定收不收" hidden>稍后看</button>
       </div>
       <div id="linkSingle">
         <div class="field"><label>网址 *</label><input class="input" id="lk_url" placeholder="https://example.com（可省略 https://）" autocomplete="off" inputmode="url">
           <div class="dup-hint" id="lk_dup" hidden></div>
         </div>
         <div class="field"><label>名称</label><input class="input" id="lk_name" placeholder="留空则用域名" maxlength="60"></div>
+        <!-- 建议：同一个网站以前放在哪、用过什么标签，以及网页自己的描述。点一下才采用。 -->
+        <div class="lk-suggest" id="lk_suggest" role="group" aria-label="建议" hidden></div>
         <!-- 描述、标签、图标都是可选的：添加时默认收起，只填网址（标题会自动取）就能保存；编辑已有这些内容的网址时自动展开。 -->
         <details class="adv-fold" id="lk_more">
-          <summary>描述、标签与图标（可选）</summary>
+          <summary>描述、标签、备注与图标（可选）</summary>
           <div class="field"><label>描述</label><input class="input" id="lk_desc" placeholder="一句话说明用途（可选）" maxlength="160"></div>
           <div class="row-2">
             <div class="field"><label>标签</label><input class="input" id="lk_tags" placeholder="逗号分隔，最多 8 个"></div>
             <div class="field"><label>备用文字图标（可选 emoji）</label><input class="input" id="lk_icon" placeholder="如 🚀，留空使用首字母" maxlength="8"></div>
           </div>
+          <div class="field"><label for="lk_note">备注</label><textarea class="input" id="lk_note" rows="3" maxlength="2000" placeholder="账号是哪个、怎么用、当时为什么收……能搜到，只有你自己看得见"></textarea></div>
+          <div class="field"><label for="lk_alt">备用地址</label><input class="input" id="lk_alt" placeholder="内网地址、镜像或备用域名；在网址的「···」菜单里打开" autocomplete="off" inputmode="url"></div>
           <div class="field"><span class="field-label-text" id="lk_icon_label">上传备用图标</span>
             <label class="drop-zone" id="lk_icon_drop" for="lk_icon_file">
               <input class="sr-only" id="lk_icon_file" type="file" aria-labelledby="lk_icon_label" accept="image/png,image/jpeg,image/webp,image/gif,image/x-icon,image/vnd.microsoft.icon,.ico">
@@ -641,6 +689,35 @@
         <button class="btn sm" id="linkSave">保存</button>
       </div>
     </div>
+  </div>
+
+  <!-- 收藏库工具：体检、标签、回收站、在线监测、归类规则、搜索直达、订阅、书签文件共用这一个弹窗，内容由 static/library.js 画。 -->
+  <div class="modal-mask" id="toolModal">
+    <div class="modal modal-wide tool-modal" role="dialog" aria-modal="true" aria-labelledby="toolTitle">
+      <div class="modal-head"><button type="button" class="icon-btn tool-back" id="toolBack" title="全部工具" aria-label="返回全部工具" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></button><div class="tool-heading"><h3 id="toolTitle">收藏库工具</h3><div class="modal-sub" id="toolSub"></div></div></div>
+      <div class="tool-body" id="toolBody"></div>
+      <div id="toolError" class="error" role="alert" hidden></div>
+      <div class="modal-actions"><span id="toolActions" class="tool-actions"></span><span class="spacer"></span><button type="button" class="btn ghost sm" id="toolClose">关闭</button></div>
+    </div>
+  </div>
+
+  <!-- 阅读：服务端把正文提成纯文字存下来，这里只当文字显示，不加载原网页的任何东西。 -->
+  <div class="modal-mask reader-mask" id="readerModal">
+    <article class="modal reader" role="dialog" aria-modal="true" aria-labelledby="readerTitle">
+      <div class="reader-bar">
+        <span class="reader-src" id="readerSrc"></span><span class="spacer"></span>
+        <button type="button" class="icon-btn" id="readerSmaller" title="字小一点" aria-label="字小一点">A−</button>
+        <button type="button" class="icon-btn" id="readerBigger" title="字大一点" aria-label="字大一点">A＋</button>
+        <button type="button" class="icon-btn" id="readerRefetch" title="重新取一遍正文" aria-label="重新取一遍正文"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66L20 8.5M20 4v4.5h-4.5"/></svg></button>
+        <button type="button" class="icon-btn" id="readerClose" title="关闭（Esc）" aria-label="关闭"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <div class="reader-scroll" id="readerScroll" tabindex="0">
+        <h1 class="reader-title" id="readerTitle"></h1>
+        <div class="reader-meta" id="readerMeta"></div>
+        <div class="reader-text" id="readerText"></div>
+      </div>
+      <div class="reader-foot" id="readerFoot"></div>
+    </article>
   </div>
 
   <!-- 链接分组：分组编辑弹窗 -->
@@ -831,6 +908,7 @@
   </div>
 
   <script src="/static/halo-motion.js"></script>
+  <script src="/static/library.js"></script>
   <script>
     // ===== 全局状态 =====
     let STATE = { configs: [], bookmarks: [], link_groups: [], proxy_url: '', schedule: {}, admin_required: false, admin_unlocked: true };
@@ -1112,6 +1190,12 @@
       shield: '<path d="M12 3l7 3v5.5c0 4.5-3 8-7 9.5-4-1.5-7-5-7-9.5V6z"/><path d="m9.5 12 1.8 1.8 3.4-3.6"/>',
       pulse: '<path d="M3 12h4l2-6 4 12 2-6h6"/>',
       plus: '<path d="M12 5v14M5 12h14"/>',
+      later: '<path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-3.4L6 21z"/><path d="M12 7v3.6l2.2 1.4"/>',
+      feed: '<path d="M5 11a8 8 0 0 1 8 8M5 5a14 14 0 0 1 14 14"/><circle cx="6" cy="18" r="1.4"/>',
+      trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V5a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 5v2"/>',
+      tag: '<path d="M3.5 12.2V5a1.5 1.5 0 0 1 1.5-1.5h7.2l8.3 8.3a1.8 1.8 0 0 1 0 2.5l-6.2 6.2a1.8 1.8 0 0 1-2.5 0z"/><path d="M8 8h.01"/>',
+      route: '<circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="6" r="2.2"/><path d="M8.2 18H14a3.5 3.5 0 0 0 0-7h-4a3.5 3.5 0 0 1 0-7h5.8"/>',
+      swap: '<path d="M7 4 3.5 7.5 7 11M3.5 7.5H17M17 13l3.5 3.5L17 20M20.5 16.5H7"/>',
       copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
       pin: '<path d="M15 3l6 6-4 1.5-4.5 4.5.5 4L9 15l-6 6 6-6-4-4 4 .5L13.5 7z"/>',
       link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
@@ -1796,6 +1880,7 @@
 
     // ===== 工作区导航 =====
     const LIB = { page: '@home', organizing: '' };  // @ 不允许出现在分组 id 中，避免与用户分组重名。
+    const LIB_FIXED = ['@home', 'monitor', '@later'];   // 收藏库里不是分组的几页，排在分组前面、不参与排序
     const CHECKIN = { page: 'overview' };
     const CHECKIN_PAGES = ['overview', 'configs', 'history'];
     const MAIN_VIEWS = ['bookmarks', 'chat', 'checkin', 'settings', 'vault', 'fleet', 'gateway'];
@@ -1925,8 +2010,8 @@
       const view = currentViewName();
       let name = DOC_TITLES[view] || '';
       if (view === 'bookmarks') {
-        const g = typeof findGroup === 'function' && LIB.page !== '@home' && LIB.page !== 'monitor' ? findGroup(LIB.page) : null;
-        name = LIB.page === 'monitor' ? '站点看板' : g ? g.name : '';
+        const g = typeof findGroup === 'function' && !LIB_FIXED.includes(LIB.page) ? findGroup(LIB.page) : null;
+        name = LIB.page === 'monitor' ? '站点看板' : LIB.page === '@later' ? '稍后看' : g ? g.name : '';
       }
       // 与 HaloWebUI 自己的标签页标题同一套记号：● 正在回复，✓ 有回复还没看。
       const mark = CHAT_ACTIVITY.unseen ? '✓ ' : CHAT_ACTIVITY.state === 'running' ? '● ' : '';
@@ -1966,7 +2051,7 @@
     }));
     function initRoute() {
       const hash = location.hash.slice(1);
-      const m = /^links\/([A-Za-z0-9_-]{1,32})$/.exec(hash);
+      const m = /^links\/(@later|[A-Za-z0-9_-]{1,32})$/.exec(hash);
       if (m) {
         LIB.page = m[1];
         switchView('bookmarks', false);
@@ -4133,6 +4218,7 @@
     function libPages() {
       return [{ id: '@home', name: '收藏首页', icon: 'star', color: 'mint', count: homeSites().length + libGroups().reduce((n, g) => n + (g.links || []).filter(l => l.show_on_home).length, 0) },
         { id: 'monitor', name: '站点看板', icon: 'pulse', color: 'mint', count: (STATE.bookmarks || []).length }]
+        .concat(globalThis.HubLib?.ready() ? [{ id: '@later', name: '稍后看', icon: 'later', color: 'amber', count: HubLib.unread().length }] : [])
         .concat(libGroups().map(g => ({ id: g.id, name: g.name, icon: g.icon, color: g.color, count: (g.links || []).length })));
     }
     // 分组里还有几条链接需要处理（检查过、且不是「活着但不给匿名探测」那类）。
@@ -4155,11 +4241,12 @@
       hideRailTip();
       $('bmNavCount').textContent = (STATE.bookmarks || []).length + totalLinks();
       // 首页和站点看板固定，只有分组参与排序。
-      const sortHint = (p) => ['@home', 'monitor'].includes(p.id) ? '' : ` data-sortable="1" title="按住拖动可调整顺序（Alt+←/→）"`;
+      const sortHint = (p) => LIB_FIXED.includes(p.id) ? '' : ` data-sortable="1" title="按住拖动可调整顺序（Alt+←/→）"`;
       $('libChips').innerHTML = pages.map(p => {
         const on = LIB.page === p.id;
         return `<button type="button" class="chip tone-${escapeHtml(p.color)}${on ? ' active' : ''}" data-lib="${escapeHtml(p.id)}"${sortHint(p)} aria-current="${on ? 'page' : 'false'}"><span class="chip-ic">${icon(p.icon)}</span><span class="chip-text">${escapeHtml(p.name)}</span>${issueBadge(p)}<span class="nav-count">${p.count}</span></button>`;
-      }).join('') + `<button type="button" class="chip is-add" data-act="add-group" title="新建分组" aria-label="新建分组"><span class="chip-ic">${icon('plus')}</span></button>`;
+      }).join('') + `<button type="button" class="chip is-add" data-act="add-group" title="新建分组" aria-label="新建分组"><span class="chip-ic">${icon('plus')}</span></button>`
+        + (globalThis.HubLib?.ready() ? `<button type="button" class="chip is-tools" data-act="tools" title="体检、标签、回收站、在线监测、书签导入导出……"><span class="chip-ic">${icon('wrench')}</span><span class="chip-text">工具</span></button>` : '');
       // 锁定时这排分组也收起（锁定的收藏库只有时钟、搜索框和解锁卡片）。
       $('libChips').hidden = STATE_LOADED && libraryLocked();
       queueLibChipsSync(true);
@@ -4189,8 +4276,9 @@
     window.addEventListener('resize', syncLibChips);
     function onLibNavClick(e) {
       if (Date.now() < SORT.blockClickUntil) return;  // 拖拽结束后浏览器仍会补一次 click
-      const btn = e.target.closest('[data-lib],[data-act="add-group"]');
+      const btn = e.target.closest('[data-lib],[data-act]');
       if (!btn) return;
+      if (btn.dataset.act === 'tools') { HubLib.openTool(); return; }
       if (btn.dataset.act === 'add-group') { if (guardAdmin()) openGroupModal(null); return; }
       switchView('bookmarks', false);
       openLibPage(btn.dataset.lib);
@@ -4446,7 +4534,7 @@
     function openLibPage(page) {
       // 收藏库里换分组页也要有转场（halo-motion.js 的 page）：方向按侧栏里的上下顺序。
       // 状态（LIB.page / 地址栏）同步改好，调用方紧接着读 LIB.page 不会读到旧值；只有重画放进转场里。
-      const order = ['@home', 'monitor', ...libGroups().map(g => g.id)];
+      const order = [...LIB_FIXED, ...libGroups().map(g => g.id)];
       const direction = order.indexOf(page) < order.indexOf(LIB.page) ? -1 : 1, changed = page !== LIB.page;
       LIB.page = page;
       replaceHash(libHash());
@@ -4458,15 +4546,15 @@
     }
     function renderLibrary() {
       if (ARRANGE.on && LIB.page !== '@home') leaveArrange();
-      if (!['@home', 'monitor'].includes(LIB.page) && STATE_LOADED && !findGroup(LIB.page)) { LIB.page = '@home'; replaceHash(libHash()); }
+      if (STATE_LOADED && !(LIB.page === '@later' ? globalThis.HubLib?.ready() : LIB_FIXED.includes(LIB.page) || findGroup(LIB.page))) { LIB.page = '@home'; replaceHash(libHash()); }
       if (STATE_LOADED && libraryLocked() && LIB.page !== '@home') { LIB.page = '@home'; replaceHash(libHash()); }
       renderLibNav();
       syncDocTitle();
       const isHome = LIB.page === '@home';
-      const isMonitor = LIB.page === 'monitor';
+      const isMonitor = LIB.page === 'monitor', isLater = LIB.page === '@later';
       const g = isMonitor ? null : findGroup(LIB.page);
       const header = $('libHeader');
-      header.className = 'view-header has-tone tone-' + (isMonitor ? 'mint' : (g ? g.color : 'mint'));
+      header.className = 'view-header has-tone tone-' + (isMonitor ? 'mint' : isLater ? 'amber' : (g ? g.color : 'mint'));
       $('libEyebrow').innerHTML = isMonitor ? `${icon('pulse')}<span class="eyebrow-text">收藏库 · 看板</span>` : `${icon(g ? g.icon : 'folder')}<span class="eyebrow-text">收藏库 · 分组</span>`;
       $('libTitle').textContent = isMonitor ? '站点看板' : (g ? g.name : '收藏库');
       $('libDesc').textContent = isMonitor
@@ -4479,16 +4567,23 @@
         $('libTitle').textContent = '收藏首页';
         $('libDesc').textContent = '从各分组挑选常用网址，集中展示，一键直达。';
       }
+      if (isLater) {
+        $('libEyebrow').innerHTML = `${icon('later')}<span class="eyebrow-text">收藏库 · 稍后看</span>`;
+        $('libTitle').textContent = '稍后看';
+        $('libDesc').textContent = '还没想好收不收的先放这里。正文会存一份，原网页没了也还能读。';
+      }
       // 首页自带时钟 + 搜索，不再叠一层大横幅：手机上旧横幅会吃掉整个首屏。
       header.hidden = isHome;
       $('libToolbar').hidden = isHome;
       syncLibView();
       $('libActionsMonitor').hidden = !isMonitor;
-      $('libActionsGroup').hidden = isMonitor || isHome;
+      $('libActionsGroup').hidden = isMonitor || isHome || isLater;
       $('homePage').hidden = !isHome;
       $('bmPage').hidden = !isMonitor;
-      $('linkPage').hidden = isMonitor || isHome;
-      $('bmSearch').placeholder = isMonitor ? '搜索站点名称、域名或字段' : '搜索名称、域名、描述或标签';
+      $('linkPage').hidden = isMonitor || isHome || isLater;
+      $('laterPage').hidden = !isLater;
+      $('bmSearch').placeholder = isMonitor ? '搜索站点名称、域名或字段' : isLater ? '搜索标题、网址，和存下的正文' : '搜索名称、域名、描述、标签或备注';
+      globalThis.HubLib?.syncGroupTools();
       applyLook();   // 自定义壁纸的版本号随配置数据到达，这里跟着刷新一次
       renderCurrentLibraryPage();
       scheduleAutoFresh();   // 首页 / 看板上太旧的数，看见时顺手刷新
@@ -4496,6 +4591,7 @@
     function renderCurrentLibraryPage() {
       if (LIB.page === '@home') renderHome();
       else if (LIB.page === 'monitor') renderBookmarks();
+      else if (LIB.page === '@later') { if (STATE_LOADED) globalThis.HubLib?.renderLater(); }
       else renderLinks();
     }
     $('bmSearch').addEventListener('input', renderCurrentLibraryPage);
@@ -4585,12 +4681,12 @@
       const gid = escapeHtml(g.id), lid = escapeHtml(l.id);
       return `<button onclick="editLink('${gid}','${lid}')">编辑</button>
          <button onclick="copyLinkUrl('${gid}','${lid}')">复制网址</button>
-         <button onclick="openLibPage('${gid}')">前往「${escapeHtml(g.name)}」</button>
+         ${globalThis.HubLib?.altMenu(l) || ''}<button onclick="openLibPage('${gid}')">前往「${escapeHtml(g.name)}」</button>
          <div class="sep"></div>
          <button onclick="toggleHomeLink('${gid}','${lid}')">从首页移除</button>`;
     }
     function homeLinkTileHtml(l, g) {
-      return homeTileHtml({ name: l.name, url: l.url, emoji: l.icon, customIcon: linkIconSrc(l), tone: g.color, arrangeId: l.id, menu: homeLinkMenuHtml(l, g) });
+      return homeTileHtml({ name: l.name, url: l.url, emoji: l.icon, customIcon: linkIconSrc(l), tone: g.color, metric: globalThis.HubLib?.tileMark(l) || '', arrangeId: l.id, menu: homeLinkMenuHtml(l, g) });
     }
     function homeSiteMenuHtml(b, i) {
       const resetting = canEdit() && enabledFields(b).find(f => (f.type || 'amount') === 'time' && ['soon', 'expired'].includes(fieldAlert(f)) && maybeLegacyReset(f));
@@ -4872,14 +4968,16 @@
       const { counts, total } = monitorAlertSummary(STATE.bookmarks || []);
       const kinds = ALERT_ORDER.filter(k => counts[k]);
       const miss = homeCheckinMisses();
-      strip.hidden = !kinds.length && !miss;
-      strip.innerHTML = (miss ? `<button type="button" class="alert-chip is-error" data-home-checkin title="${escapeHtml(miss.hint)}">${icon('alert')}${miss.n} 个账号今天没签上</button>` : '') +
+      const down = globalThis.HubLib?.noticeHtml() || '';   // 点名监测的服务掉线了
+      strip.hidden = !kinds.length && !miss && !down;
+      strip.innerHTML = (miss ? `<button type="button" class="alert-chip is-error" data-home-checkin title="${escapeHtml(miss.hint)}">${icon('alert')}${miss.n} 个账号今天没签上</button>` : '') + down +
         alertTotalHtml(total) + kinds.map(k => `<button type="button" class="alert-chip ${ALERT_META[k].cls}" data-home-alert="${k}" title="到站点看板查看">${icon(ALERT_META[k].icon)}${counts[k]} 个${ALERT_META[k].label}</button>`).join('');
       window.HaloMotion?.telemetry({ alerts: total });   // 星核反应堆的读数
     }
     $('homeNotice').addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-home-alert], [data-home-checkin]');
+      const btn = e.target.closest('[data-home-alert], [data-home-checkin], [data-home-watch]');
       if (!btn) return;
+      if (btn.dataset.homeWatch !== undefined) { HubLib.openTool('watch'); return; }
       if (!btn.dataset.homeAlert) {   // 「N 个账号今天没签上」
         todayFilter = '';
         switchView('checkin');
@@ -4972,6 +5070,8 @@
       { id: 'todo', el: 'homeTodo', name: '待办', icon: 'todo', desc: '接下来要做的事，可勾选、拖动排序' },
       { id: 'smoke', el: 'deckSmoke', name: '戒烟', icon: 'leaf', desc: '今天没抽烟就点一下；热力图记下每一天，显示已坚持几天' },
       { id: 'quotas', el: 'deckQuotas', name: '官方额度', icon: 'gauge', desc: '点击刷新查看官方 Claude、offiagy 与 Hermes Codex 剩余额度，不自动请求' },
+      { id: 'later', el: 'deckLater', name: '稍后看', icon: 'later', desc: '还没看的几条，点开就读存下来的正文' },
+      { id: 'feeds', el: 'deckFeeds', name: '订阅', icon: 'feed', desc: '关注的博客和更新日志有了新内容，一小时取一次；在「工具 → 订阅」里添加' },
     ];
     // 2026-12 起首页精简并新增戒烟打卡与官方额度：旧 Cookie 里的天气 / 时间进度并成「今日」（日历照旧保留），倒数日、便签等丢掉，
     // 并把戒烟打卡补在最后——升级后不用自己再去「组件」里挑。倒数日 / 便签 / 世界时钟的数据仍在 deck.json 里，只是不再显示。
@@ -5038,6 +5138,8 @@
       if (order.includes('today')) renderToday();
       if (order.includes('smoke')) renderSmoke();
       if (order.includes('quotas')) renderQuotas();
+      if (order.includes('later')) globalThis.HubLib?.renderLaterDeck();
+      if (order.includes('feeds')) globalThis.HubLib?.renderFeedsDeck();
       renderDeckTabs(order, open);
     }
     // 右侧一列里折起来的组件：标题行右边写上手机标签条上那句要紧的话（今日的日期与天气、戒烟已坚持几天），
@@ -5077,6 +5179,7 @@
         if (deckLocked() || !QUOTAS.loaded) return '';
         return quotasSummaryText();
       }
+      if (id === 'later' || id === 'feeds') return globalThis.HubLib?.deckSummary(id) || '';
       return '';
     }
     function renderDeckTabs(order, open) {
@@ -7517,12 +7620,12 @@
       const el = $('libView');
       const monitor = LIB.page === 'monitor';
       const arrange = $('groupArrange');
-      arrange.hidden = !STATE_LOADED || monitor || LIB.page === '@home' || !findGroup(LIB.page) || !canEdit() || linkView() !== 'tiles';
+      arrange.hidden = !STATE_LOADED || LIB_FIXED.includes(LIB.page) || !findGroup(LIB.page) || !canEdit() || linkView() !== 'tiles';
       if (arrange.hidden || LIB.organizing !== LIB.page) LIB.organizing = '';
       arrange.textContent = LIB.organizing ? '完成整理' : '整理';
       arrange.title = LIB.organizing ? '退出整理，恢复轻点打开网址' : '轻点图标，编辑或移动网址';
       arrange.setAttribute('aria-pressed', String(!!LIB.organizing));
-      el.hidden = LIB.page === '@home';
+      el.hidden = LIB.page === '@home' || LIB.page === '@later';
       if (el.hidden) return;
       const opts = monitor ? [['cards', '卡片'], ['list', '列表']] : [['rows', '列表'], ['tiles', '图标']];
       const cur = monitor ? bmView() : linkView();
@@ -8196,6 +8299,7 @@
       try { data = await resp.json(); } catch (_) { data = { ok: false, error: 'HTTP ' + resp.status }; }
       if (data && Array.isArray(data.link_groups)) STATE.link_groups = data.link_groups;
       if (data && Array.isArray(data.bookmarks)) STATE.bookmarks = data.bookmarks;
+      if (data && data.library) STATE.library = data.library;
       return data;
     }
     function linkCardHtml(l, idx, g, total, searching) {
@@ -8208,9 +8312,10 @@
         <a class="link-main" href="${escapeHtml(safe || '#')}" ${safe ? linkTargetAttrs() : ''} title="${escapeHtml(l.url)}">
           ${avatar}
           <div class="link-body">
-            <div class="link-name"><span>${escapeHtml(l.name)}</span>${l.pinned ? icon('pin', 'pin') : ''}${alert ? `<span class="check-badge ${escapeHtml(LINK_CHECK_META[alert].cls)}" title="${escapeHtml(linkCheckTitle(l))}">${icon(LINK_CHECK_META[alert].icon)}</span>` : ''}</div>
+            <div class="link-name"><span>${escapeHtml(l.name)}</span>${l.pinned ? icon('pin', 'pin') : ''}${alert ? `<span class="check-badge ${escapeHtml(LINK_CHECK_META[alert].cls)}" title="${escapeHtml(linkCheckTitle(l))}">${icon(LINK_CHECK_META[alert].icon)}</span>` : ''}${globalThis.HubLib?.cardMark(l) || ''}</div>
             <div class="link-host">${escapeHtml(host)}${l.skip_check ? '<span class="check-muted" title="已设为忽略死链检查">· 不检查</span>' : ''}</div>
             ${l.desc ? `<div class="link-desc">${escapeHtml(l.desc)}</div>` : ''}
+            ${globalThis.HubLib?.cardNote(l) || ''}
             ${(l.tags || []).length ? `<div class="link-tags">${l.tags.map(t => `<button type="button" class="tag tag-btn" title="按标签「${escapeHtml(t)}」搜索全部分组" onclick="filterByTag(event, '${escapeHtml(t).replace(/'/g, "\\'")}')">${escapeHtml(t)}</button>`).join('')}</div>` : ''}
           </div>
         </a>
@@ -8230,6 +8335,7 @@
       const others = libGroups().filter(o => o.id !== g.id);
       const gid = escapeHtml(g.id), lid = escapeHtml(l.id);
       return `${askAvailable() ? `<button onclick="askAboutLink('${gid}','${lid}')">问 AI</button><div class="sep"></div>` : ''}
+              ${globalThis.HubLib?.linkMenu(l) || ''}
               <button onclick="toggleHomeLink('${gid}','${lid}')">${l.show_on_home ? '从首页移除' : '展示到首页'}</button>
               <button onclick="togglePinLink('${gid}','${lid}')">${l.pinned ? '取消置顶' : '置顶'}</button>
               <button onclick="editLink('${gid}','${lid}')">编辑</button>
@@ -8244,7 +8350,7 @@
     // 打不开的网址在名字下面标一条。平时保留原生链接和长按；「整理」里轻点整块图标就展开同一份菜单。
     function linkTileHtml(l, idx, g, total, searching) {
       const alert = linkCheckState(l);
-      const metric = alert ? `<span class="tile-metric ${escapeHtml(LINK_CHECK_META[alert].cls)}" title="${escapeHtml(linkCheckTitle(l))}"><span class="tile-metric-dot"></span>${escapeHtml(LINK_CHECK_META[alert].label)}</span>` : '';
+      const metric = alert ? `<span class="tile-metric ${escapeHtml(LINK_CHECK_META[alert].cls)}" title="${escapeHtml(linkCheckTitle(l))}"><span class="tile-metric-dot"></span>${escapeHtml(LINK_CHECK_META[alert].label)}</span>` : globalThis.HubLib?.tileMark(l) || '';
       return homeTileHtml({ name: l.name, url: l.url, emoji: l.icon, customIcon: linkIconSrc(l), tone: g.color, metric,
         attrs: ` data-link-id="${escapeHtml(l.id)}"`, groupMenu: LIB.organizing === g.id, menu: linkMenuHtml(l, idx, g, total, searching) });
     }
@@ -8391,12 +8497,14 @@
           { label: '＋ 添加网址', onclick: `openLinkModal('${escapeHtml(g.id)}', null, 'single')` },
           { label: '批量粘贴', ghost: true, onclick: `openLinkModal('${escapeHtml(g.id)}', null, 'bulk')` },
         ] });
+        globalThis.HubLib?.paintPicks();
         return;
       }
       hideEmpty(empty);
       const tiles = linkView() === 'tiles';
       list.className = tiles ? 'link-tiles' : 'link-grid';
       list.innerHTML = visible.map(({ l, i }) => (tiles ? linkTileHtml : linkCardHtml)(l, i, g, links.length, filtering)).join('');
+      globalThis.HubLib?.paintPicks();
       if (focusedTile) {
         const selector = `[data-link-id="${CSS.escape(focusedTile.dataset.linkId)}"] .group-tile-menu > summary`;
         (list.querySelector(selector) || $('groupArrange')).focus({ preventScroll: true });
@@ -8619,6 +8727,7 @@
     // 单条模式的即时提示：只提醒、不阻止保存——同一网址收进两个分组有时是刻意的。
     function refreshDupHint() {
       const box = $('lk_dup');
+      globalThis.HubLib?.suggest();
       const hits = findDuplicates(normalizeUrlInput($('lk_url').value), linkEdit.lid);
       if (!hits.length) { box.hidden = true; box.innerHTML = ''; return; }
       const where = hits.slice(0, 3).map(h =>
@@ -8645,6 +8754,7 @@
       if (linkEdit.share || normalizeUrlInput($('lk_url').value) !== url) return;          // 这期间网址又改了
       if (name.value.trim() && name.dataset.auto !== '1') return;           // 这期间用户自己填了名称
       if (data && data.ok && data.title) { name.value = data.title; name.dataset.auto = '1'; }
+      if (data && data.ok) globalThis.HubLib?.suggest(data.desc);
     }
     $('lk_url').addEventListener('input', () => { clearTimeout(TITLE_FETCH.timer); TITLE_FETCH.timer = setTimeout(fetchLinkTitle, 800); });
     $('lk_url').addEventListener('change', () => { clearTimeout(TITLE_FETCH.timer); fetchLinkTitle(); });
@@ -8709,7 +8819,7 @@
       $('lk_desc').value = l ? (l.desc || '') : '';
       $('lk_tags').value = l ? (l.tags || []).join(', ') : '';
       $('lk_icon').value = l ? (l.icon || '') : '';
-      $('lk_more').open = !!(l && (l.desc || (l.tags || []).length || l.icon || linkIconSrc(l)));
+      $('lk_more').open = !!(l && (l.desc || (l.tags || []).length || l.icon || linkIconSrc(l) || linkNoteText(l.id)));
       $('lk_pinned').checked = !!(l && l.pinned);
       $('lk_home').checked = !!(l && l.show_on_home);
       fillGroupSelect($('lk_group'), g && g.id);
@@ -8717,6 +8827,7 @@
       $('lk_bulk').value = '';
       $('lk_preview').hidden = true;
       $('lk_skip_dup').checked = true;
+      globalThis.HubLib?.fillLinkForm(l);
       refreshDupHint();
       setLinkMode(l ? 'single' : (mode || 'single'));
       if (share) { $('linkSingle').hidden = !g; $('linkSave').textContent = '收藏'; }
@@ -8829,10 +8940,11 @@
         $('linkModal').classList.remove('show');
         const done = linkEdit.lid ? '已保存' : '已添加';
         const lid = linkEdit.lid || ((data.links || [])[0] || {}).id;
-        if (LIB.page === '@home') {
+        await globalThis.HubLib?.saveLinkExtra(lid);
+        if (LIB.page === '@home' || LIB.page === '@later') {
           renderLibrary();
           // 首页上看不到不上首页的网址：告诉它进了哪个分组，给个「查看」直接过去。
-          if (body.show_on_home) toast(done, 'ok');
+          if (body.show_on_home && LIB.page === '@home') toast(done, 'ok');
           else toastAction(`${done}到「${(findGroup(target) || {}).name || '分组'}」`, '查看', () => { openLibPage(target); revealLinks([lid], true); }, 6000);
         } else {
           toast(done, 'ok');
@@ -8904,12 +9016,13 @@
       const g = findGroup(groupEdit.gid);
       if (!g) return;
       const n = (g.links || []).length;
-      if (!confirm(`确认删除分组「${g.name}」${n ? `及其中 ${n} 条网址` : ''}？此操作不可撤销。`)) return;
+      if (!confirm(`确认删除分组「${g.name}」${n ? `及其中 ${n} 条网址` : ''}？会先放进回收站，30 天内能原样找回。`)) return;
       const data = await linkApi(`/api/link_groups/${g.id}`, 'DELETE');
       if (!data.ok) { toast(data.error || '删除失败', 'err'); return; }
       $('groupModal').classList.remove('show');
-      toast('分组已删除', 'ok');
       openLibPage('@home');
+      if (globalThis.HubLib && data.trashed) HubLib.undoTrash(`已删除分组「${g.name}」`, data.trashed, () => openLibPage(g.id));
+      else toast('分组已删除', 'ok');
     });
     async function shiftGroup(dir) {
       const ids = libGroups().map(g => g.id);
@@ -9219,7 +9332,10 @@
       { keys: ['Tab'], desc: '首页搜索框有内容时，切换网页搜索引擎' },
       { keys: ['⌘/Ctrl', 'K'], desc: '在首页搜索框里按：带着已输入的字打开全局搜索，看到全部结果' },
       { keys: ['待办', '空格'], desc: '首页搜索或全局搜索输入「待办 买电池」，选择「添加待办」；不选就不会保存' },
-      { keys: ['#'], desc: '在全局搜索里输入 # 开头按标签筛选' },
+      { keys: ['#'], desc: '在全局搜索里输入 # 开头按标签筛选；「#标签 词」在这个标签里再找' },
+      { keys: ['空格', '-'], desc: '搜索时空格隔开的几个词要同时命中；「-词」表示不要' },
+      { keys: ['gh', '空格'], desc: '搜索框里输「gh 关键词」直接在 GitHub 里搜；还有 bili、zhihu、yt……在「工具 → 搜索直达」里可以改' },
+      { keys: ['⌘/Ctrl', 'V'], desc: '在收藏库里直接粘贴网址：打开「添加网址」；一次粘好几行就批量添加' },
       { keys: ['↑', '↓'], desc: '在全局搜索结果中上下选择；超过 40 条时用 Page Up / Page Down 翻页' },
       { keys: ['Enter'], desc: '打开选中的网址' },
       { keys: ['Shift', 'Enter'], desc: '跳到选中项所在的分组，而不是打开它' },
@@ -9375,6 +9491,7 @@
           haystack: omniHaystack([c.name, c.base_url, c.user_id, '签到配置']),
         });
       }
+      for (const item of globalThis.HubLib?.omniItems() || []) items.push(item);
       for (const cmd of omniCommands()) items.push(cmd);
       return items;
     }
@@ -9394,14 +9511,14 @@
           if (hit) scored.push({ item, score: (item.tags || []).some(t => t.toLowerCase() === query) ? 90 : 60 });
           continue;
         }
-        if (!query && item.kind === 'command') continue;   // 空查询列的是「置顶与最近添加」，命令只在输入后出现
+        if (!query && (item.kind === 'command' || item.kind === 'later')) continue;   // 空查询列的是「置顶与最近添加」，命令只在输入后出现
         const score = omniScore(item, query);
         if (score > 0) scored.push({ item, score });
       }
       // 同分时：置顶优先 → 网址优先于分组/配置 → 最近添加的在前 → 名称字典序。
       // 「最近添加」这一档主要服务于空查询：刚收进来的一批正是接下来要用的，
       // 按字典序摆出来则基本等于随机。没有 created_at 的旧数据排在后面。
-      const kindRank = { link: 0, bookmark: 1, config: 2, group: 3, command: 4 };
+      const kindRank = { link: 0, bookmark: 1, later: 1, config: 2, group: 3, command: 4 };
       scored.sort((a, b) => b.score - a.score
         || (b.item.pinned ? 1 : 0) - (a.item.pinned ? 1 : 0)
         || kindRank[a.item.kind] - kindRank[b.item.kind]
@@ -9410,7 +9527,7 @@
       return scored.map(x => x.item);
     }
 
-    const OMNI_KIND_LABEL = { link: '网址', bookmark: '看板', config: '配置', group: '分组', command: '命令' };
+    const OMNI_KIND_LABEL = { link: '网址', bookmark: '看板', config: '配置', group: '分组', command: '命令', later: '稍后看' };
     // 页面和常用操作也能从这里直达（Linear / Raycast 式的命令面板）：输「签到」「设置」「深色」「壁纸」就有。
     // 只在输入后出现；没权限的操作（未解锁时的签到、添加……）根本不列出来，免得点了再被拦。
     function omniCommands() {
@@ -9438,6 +9555,7 @@
       sec(true, '首页与起始页', 'startUrl', 'start page homepage 起始页 主页 新标签 搜索引擎 打开方式');
       add(edit && !locked, '运行全部签到', '签到中心 · 在后台执行', 'play', 'run checkin 一键签到 全部 yunxing', () => { switchView('checkin'); runCheckin(); });
       add(edit && !locked && libGroups().length > 0, '添加网址', '收藏到当前分组', 'plus', 'add link new 新增 收藏 tianjia', () => openLinkModal(LIB.page, null, 'single'));
+      for (const t of globalThis.HubLib?.commands() || []) add(true, t.title, t.sub, t.icon, t.words, t.run);
       add(edit && !locked, '新建分组', '收藏库', 'folder', 'new group 分组 fenzu', () => openGroupModal());
       add(edit && !locked && (STATE.bookmarks || []).some(b => enabledFields(b).length), '刷新看板数据', '站点看板 · 重新取余额与到期', 'pulse', 'refresh 刷新 shuaxin', () => { lib('monitor')(); $('refreshAllBm').click(); });
       add(true, light ? '切换到深色' : '切换到浅色', '外观 · 主题', light ? 'moon' : 'sun', 'theme dark light 主题 暗色 夜间 白天 深色 浅色 zhuti', () => setTheme(light ? 'dark' : 'light'));
@@ -9524,9 +9642,9 @@
 
     // 底部按键提示跟着当前选中的那一行走（像 Raycast 的 Action Panel：动作随选中项变）：
     // 命令是「执行」、分组是「打开分组」、签到配置是「去服务配置」；只有网址和看板站点有 ⇧+Enter 的第二个动作。
-    const OMNI_ENTER_LABEL = { link: '打开', bookmark: '打开', group: '打开分组', config: '去服务配置', command: '执行' };
-    const OMNI_SHIFT_LABEL = { link: '跳到所在分组', bookmark: '去站点看板' };
-    const OMNI_ACTION_LABEL = { url: '打开', add: '收藏', todo: '添加待办', web: '搜索', ai: '提问', notes: '搜索笔记', note: '打开笔记' };
+    const OMNI_ENTER_LABEL = { link: '打开', later: '打开', bookmark: '打开', group: '打开分组', config: '去服务配置', command: '执行' };
+    const OMNI_SHIFT_LABEL = { link: '跳到所在分组', later: '去稍后看', bookmark: '去站点看板' };
+    const OMNI_ACTION_LABEL = { url: '打开', add: '收藏', jump: '搜索', later: '稍后看', texts: '查找', todo: '添加待办', web: '搜索', ai: '提问', notes: '搜索笔记', note: '打开笔记' };
     function syncOmniHints(item, action) {
       $('omniEnterHint').hidden = !item && !action;
       $('omniEnterLabel').textContent = item ? OMNI_ENTER_LABEL[item.kind] || '打开' : action ? OMNI_ACTION_LABEL[action.type] || '执行' : '';
@@ -9538,7 +9656,8 @@
     function omniActionRows(text) {
       if (!text) return [];
       const direct = looksLikeUrl(text);
-      return (direct ? [{ type: 'url', url: direct }] : []).concat(searchExtraRows(text, omniMatches));
+      const jump = globalThis.HubLib?.keywordRow(text);
+      return (direct ? [{ type: 'url', url: direct }] : []).concat(jump || [], searchExtraRows(text, omniMatches));
     }
     function omniSelectable(i) { return i < omniResults.length || homeRowSelectable(omniActions[i - omniResults.length]); }
     function omniActionHtml(row, i) {
@@ -9599,7 +9718,7 @@
       const q = $('omniInput').value;
       omniMatches = omniSearch(q);
       // 新查询总从第一页开始；输的是网址时，回车直接打开它。
-      showOmniPage(0, !!looksLikeUrl(q));
+      showOmniPage(0, !!looksLikeUrl(q) || !!globalThis.HubLib?.keywordRow(q.trim()));
     }
 
     function openOmni(preset) {
@@ -9623,6 +9742,7 @@
       if (jumpToGroup || item.kind === 'group') {
         if (item.groupId) { closeOmni(); switchView('bookmarks'); openLibPage(item.groupId); return; }
       }
+      if (item.kind === 'later') { closeOmni(); if (jumpToGroup) openLibPage('@later'); else HubLib.openLater(item.laterId); return; }
       if (item.kind === 'bookmark' && jumpToGroup) { closeOmni(); switchView('bookmarks'); openLibPage('monitor'); return; }
       if (item.kind === 'config') { closeOmni(); switchView('configs'); return; }
       if (!safeUrl(item.url)) { toast('这条没有可打开的网址', 'err'); return; }
@@ -9757,13 +9877,15 @@
     }
     function searchExtraRows(text, items) {
       const rows = [], direct = looksLikeUrl(text);
+      if (direct && globalThis.HubLib?.ready()) rows.push({ type: 'later', url: direct });
       // 按「是不是同一个页面」判断，不按站点：收过 github.com 不等于收过它下面的某个仓库。
-      if (direct && canEdit() && !items.some(item => dedupeKey(item.url) === dedupeKey(direct)) && !findDuplicates(direct).length) rows.push({ type: 'add', url: direct });
+      if (direct && canEdit() && !items.some(item => dedupeKey(item.url) === dedupeKey(direct)) && !findDuplicates(direct).length) rows.unshift({ type: 'add', url: direct });
       // #标签 是收藏库内部的筛选语法，丢给搜索引擎、AI、笔记都没有意义。
       if (text.startsWith('#')) return rows;
       const todo = searchTodoText(text);
       if (todo) rows.push({ type: 'todo', text: todo });
       rows.push({ type: 'web', query: text });
+      if (!direct && !items.length && globalThis.HubLib?.hasTexts()) rows.push({ type: 'texts', query: text });
       if (chatAvailable()) rows.push({ type: 'ai', query: text });
       // 笔记：只有明确选中这一行才真的去搜（跨机一次约半秒）。搜完这一行换成结果，
       // 字一改结果就不再匹配，自动换回「在笔记里搜索…」。
@@ -9781,6 +9903,8 @@
       if (!text) return [];
       const rows = [], direct = looksLikeUrl(text);
       if (direct) rows.push({ type: 'url', url: direct });
+      const jump = globalThis.HubLib?.keywordRow(text);      // 「gh 关键词」：直接去那个网站里搜
+      if (jump) rows.push(jump);
       const hits = omniSearch(text), items = hits.slice(0, HOME_SEARCH_LIMIT);
       for (const item of items) rows.push({ type: 'item', item });
       // 超出的部分不丢：手机上没有 ⌘K 入口，这一行是看到第 7 条以后的唯一路径。
@@ -9794,13 +9918,16 @@
         const hit = row.hit;
         return `<span class="omni-ic">${icon('note')}</span><span class="omni-text"><span class="omni-title"><span>${escapeHtml(hit.title || hit.path)}</span></span><span class="omni-sub">${escapeHtml(hit.snippet || hit.path)}</span></span><span class="home-search-tag">笔记</span>`;
       }
-      const glyph = row.type === 'todo' ? 'plus' : row.type === 'web' || row.type === 'more' ? 'search' : row.type === 'add' ? 'plus'
+      const glyph = row.type === 'later' ? 'later' : row.type === 'todo' ? 'plus' : row.type === 'jump' ? 'search' : row.type === 'web' || row.type === 'more' ? 'search' : row.type === 'add' ? 'plus'
         : row.type === 'ai' ? 'chat' : row.type === 'notes' ? 'note' : 'globe';
       const text = row.type === 'todo' ? `${STATE_LOADED && canEdit() ? '添加待办' : '解锁后可添加待办'}：<b>${escapeHtml(row.text)}</b>`
         : row.type === 'more' ? `查看全部 <b>${row.count}</b> 条结果`
         : row.type === 'web' ? `用 <b>${escapeHtml(currentEngine().name)}</b> 搜索「${escapeHtml(row.query)}」`
         : row.type === 'ai' ? `用 <b>AI</b> 回答「${escapeHtml(row.query)}」`
         : row.type === 'notes' ? `在<b>笔记</b>里搜索「${escapeHtml(row.query)}」`
+        : row.type === 'jump' ? `在 <b>${escapeHtml(row.name)}</b> 里搜「${escapeHtml(row.query)}」`
+        : row.type === 'later' ? '先放进 <b>稍后看</b>'
+        : row.type === 'texts' ? `在<b>存下的正文</b>里找「${escapeHtml(row.query)}」`
         : row.type === 'add' ? `收藏 <b>${escapeHtml(siteHost(row.url))}</b> 到收藏库…`
         : `打开 <b>${escapeHtml(row.url)}</b>`;
       return `<span class="omni-ic">${icon(glyph)}</span><span class="omni-text"><span class="omni-title"><span>${text}</span></span></span>${active ? '<kbd class="omni-kbd">↵</kbd>' : ''}`;
@@ -9876,6 +10003,8 @@
       if (row.type === 'ai') { const q = row.query; leave(); openAsk(q, 'search', '用 AI 回答'); return; }
       if (row.type === 'notes') { runNoteSearch(row.query); return; }
       if (row.type === 'more') { const q = row.query; leave(); openOmni(q); return; }
+      if (row.type === 'later') { leave(); HubLib.addLater(row.url); return; }
+      if (row.type === 'texts') { const q = row.query; leave(); HubLib.searchTexts(q); return; }
       // 搜到的笔记在「笔记」标签页里打开：不离开本站，也不用再过一遍笔记站自己的密码框。
       if (row.type === 'note') { leave(); if (!openVaultNote(row.hit.path)) openUrl(row.hit.url); return; }
       if (row.type === 'add') {
@@ -9889,7 +10018,8 @@
         $('lk_name').focus();
         return;
       }
-      const url = row.type === 'web' ? currentEngine().url + encodeURIComponent(row.query) : row.url;
+      const url = row.type === 'web' ? currentEngine().url + encodeURIComponent(row.query)
+        : row.type === 'jump' ? row.url.replace(/%s/g, () => encodeURIComponent(row.query)) : row.url;
       leave();
       openUrl(url);
     }
@@ -10472,7 +10602,7 @@
       return false;
     }
     async function reloadBusy() {
-      if (document.querySelector('.modal-mask.show') || UNDO.pending || CHAT.busy || TASK_WINDOW.win) return true;
+      if (document.querySelector('.modal-mask.show') || UNDO.pending || CHAT.busy || TASK_WINDOW.win || globalThis.HubLib?.busy()) return true;
       if (ARRANGE.on || TODO.editing || TODO.inflight || TODO_SORT.active || WEATHER.formOpen || SMOKE.busy || unsavedField()) return true;
       return (await Promise.all(FRAME_VIEWS.map(frameIdle))).includes(false);
     }
@@ -10495,7 +10625,7 @@
             if (!new URL(req.url).pathname.startsWith('/static/wallpapers/')) await cache.delete(req);
           }
         }
-        const got = await Promise.all(['/', '/static/app-v3.css', '/static/halo-motion.js'].map(url => fetch(url, { cache: 'reload' })));
+        const got = await Promise.all(['/', '/static/app-v3.css', '/static/halo-motion.js', '/static/library.js'].map(url => fetch(url, { cache: 'reload' })));
         return got.every(r => r.ok);
       } catch (_) { return false; }
     }
@@ -10662,7 +10792,8 @@
     function showShareActions(available) {
       $('shareAsk').hidden = !available || !chatAvailable();
       $('shareNote').hidden = !available || !vaultAvailable();
-      $('shareActions').hidden = $('shareAsk').hidden && $('shareNote').hidden;
+      $('shareLater').hidden = !available || !globalThis.HubLib?.ready();
+      $('shareActions').hidden = $('shareAsk').hidden && $('shareNote').hidden && $('shareLater').hidden;
     }
     function routeSharedLink(destination) {
       const share = linkEdit.share;
@@ -10744,7 +10875,7 @@
     function revisitBlocked() {
       if (!STATE_LOADED || REVISIT.busy || currentViewName() !== 'bookmarks') return true;
       if (document.querySelector('.modal-mask.show')) return true;
-      if (ARRANGE.on || TODO.editing || TODO.inflight || TODO_SORT.active || WEATHER.formOpen || SMOKE.busy) return true;
+      if (ARRANGE.on || TODO.editing || TODO.inflight || TODO_SORT.active || WEATHER.formOpen || SMOKE.busy || globalThis.HubLib?.busy()) return true;
       const el = document.activeElement;
       return !!(el && /^(INPUT|TEXTAREA)$/.test(el.tagName) && el.value);
     }
@@ -10800,7 +10931,9 @@
     renderLibrary();
     renderBookmarklet();
     renderStartPrefs();
+    globalThis.HubLib?.init();
     loadConfigs().then((ok) => {
+      globalThis.HubLib?.entry();
       autofocusHomeSearch();
       if (ok === false) scheduleBootRetry();
     });

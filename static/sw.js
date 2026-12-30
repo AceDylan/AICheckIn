@@ -76,11 +76,13 @@
 // v123：手机上的线路卡收成一行标题，Zashboard 只留箭头，给监控页让出高度。
 // v124：部署后开着的页面空闲时自己换新版（版本写在页面里，换之前清掉这里的旧外壳）。
 // v125：替「AI 聊天」里的 HaloWebUI 打开置顶小窗（浏览器只许最外层的网页开）。
-const CACHE_VERSION = 'bh-shell-v125';
+// v126：收藏库扩展（library.js）：稍后看、阅读、多选整理、回收站、标签、体检、在线监测、订阅、搜索直达、归类规则、书签文件。
+const CACHE_VERSION = 'bh-shell-v126';
 const SHELL = [
   '/',
   '/static/app-v3.css',
   '/static/halo-motion.js',
+  '/static/library.js',
   '/static/design-pick.js',
   '/static/fonts/Mona-Sans.woff2',
   '/static/manifest.webmanifest',

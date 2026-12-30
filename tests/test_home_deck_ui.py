@@ -14,8 +14,9 @@ from tests.test_script_boot import NODE, STUB, RESPONSES, _inline_script
 from app import app  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-KINDS = ["calendar", "today", "todo", "smoke", "quotas"]
-CARD_IDS = {"calendar": "deckCalendar", "today": "deckToday", "todo": "homeTodo", "smoke": "deckSmoke", "quotas": "deckQuotas"}
+KINDS = ["calendar", "today", "todo", "smoke", "quotas", "later", "feeds"]
+CARD_IDS = {"calendar": "deckCalendar", "today": "deckToday", "todo": "homeTodo", "smoke": "deckSmoke", "quotas": "deckQuotas",
+            "later": "deckLater", "feeds": "deckFeeds"}
 
 
 def deck_section(script):
@@ -349,7 +350,7 @@ class DeckLayoutScriptTest(DeckScriptCase):
             renderDeckPicker();
             const html = $('deckPicker').innerHTML;
             const order = Array.from(html.matchAll(/data-deck-pick="(\\w+)"/g)).map(m => m[1]);
-            assert.deepEqual(order, ['smoke', 'today', 'calendar', 'todo', 'quotas']);
+            assert.deepEqual(order, ['smoke', 'today', 'calendar', 'todo', 'quotas', 'later', 'feeds']);
             assert.equal((html.match(/ is-on"/g) || []).length, 2);
             assert.equal((html.match(/data-deck-grip/g) || []).length, 2);       // 只有已添加的能排序
             assert.equal((html.match(/data-deck-toggle checked/g) || []).length, 2);

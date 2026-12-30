@@ -3296,7 +3296,7 @@ def cache_builtin_wallpapers(resp):
 
 # 开着的页面靠外壳的版本知道「部署过了」（见 templates/index.html「部署后自动换新版」）。版本 = 渲染结果加这几个
 # 静态文件的内容哈希：只改样式 / 脚本、页面正文一个字没动，也算新版。写进 <meta name="bh-build">，同时就是首页的 ETag。
-SHELL_FILES = ("app-v3.css", "halo-motion.js", "design-pick.js", "sw.js")
+SHELL_FILES = ("app-v3.css", "halo-motion.js", "library.js", "design-pick.js", "sw.js")
 SHELL_BUILD_SLOT = b"__BH_BUILD__"
 
 

@@ -40,6 +40,14 @@
       "url": "/#bookmarks"
     },
     {
+      "name": "稍后看",
+      "url": "/#links/@later"
+    },
+    {
+      "name": "添加网址",
+      "url": "/?do=add"
+    },
+    {
       "name": "签到中心",
       "url": "/#checkin"
     }
