@@ -1287,6 +1287,69 @@
       const ask = FRAME_IDLE.asks.get(data.id);
       if (ask && ask.frame === frame) ask.done(data.idle === true);
     }
+    // ===== 置顶小窗 =====
+    // 始终在最上层的小窗（Document Picture-in-Picture，电脑版 Chrome / Edge）浏览器只许最外层的网页开，框里的 HaloWebUI 开不了；
+    // 但在框里点的那一下也算点了本页。所以它发 task-window 过来，由本页代开（开着时再发一次就是关），里面放它的 /task-window。
+    // 开、关、没开成都告诉聊天框（按钮的字跟着变）。本页刷新或关掉，小窗跟着关，所以小窗开着时不自动换新版。
+    // next：小窗里点了某个任务、聊天框还没准备好时先记着，等它说 ready 再打开。
+    const TASK_WINDOW = { win: null, frame: null, opening: false, next: '' };
+    function tellChat(msg) {
+      const [frame, origin] = frameTarget('chat');
+      try { if (frame?.contentWindow && origin) frame.contentWindow.postMessage({ source: 'hub', ...msg }, origin); } catch (_) {}
+    }
+    function tellTaskWindow(error = '') { tellChat({ type: 'task-window', open: !!TASK_WINDOW.win, ...(error && { error }) }); }
+    function closeTaskWindow() { if (TASK_WINDOW.win) TASK_WINDOW.win.close(); }
+    async function toggleTaskWindow() {
+      if (TASK_WINDOW.opening) return;
+      if (TASK_WINDOW.win) { closeTaskWindow(); return; }
+      if (!('documentPictureInPicture' in window)) { tellTaskWindow('这个浏览器没有置顶小窗，请用电脑版 Chrome 或 Edge'); return; }
+      const origin = chatOrigin();
+      TASK_WINDOW.opening = true;
+      try {
+        const win = await documentPictureInPicture.requestWindow({ width: 380, height: 520 });
+        if (!chatAvailable()) { win.close(); return; }   // 等窗口的工夫里锁定了
+        const frame = win.document.createElement('iframe');
+        frame.title = 'Halo 任务';
+        frame.setAttribute('referrerpolicy', 'no-referrer');
+        frame.setAttribute('sandbox', 'allow-same-origin allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox');
+        frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0';
+        frame.src = withFrameTheme(origin + '/task-window');
+        win.document.title = 'Halo 任务';
+        win.document.documentElement.style.background = frameTheme('chat') === 'light' ? '#fff' : '#0a0b10';
+        win.addEventListener('message', (e) => {
+          if (e.source !== frame.contentWindow || e.origin !== origin) return;
+          if (e.data && e.data.source === 'halowebui' && e.data.type === 'open') openFromTaskWindow(e.data.path);
+        });
+        win.addEventListener('pagehide', () => {
+          if (TASK_WINDOW.win !== win) return;
+          TASK_WINDOW.win = TASK_WINDOW.frame = null;
+          tellTaskWindow();
+        });
+        TASK_WINDOW.win = win;
+        TASK_WINDOW.frame = frame;
+        win.document.body.append(frame);
+        tellTaskWindow();
+      } catch (e) {
+        closeTaskWindow();
+        tellTaskWindow(e && e.name === 'NotAllowedError' ? '浏览器没有允许打开小窗，请再点一次' : String((e && e.message) || e));
+      } finally { TASK_WINDOW.opening = false; }
+    }
+    // 小窗里点了一个任务：把本页带到前面，在「AI 聊天」里打开它。地址只认站内路径，聊天框打开前还会再验一遍。
+    function openFromTaskWindow(path) {
+      if (typeof path !== 'string' || path.length > 2048 || !/^\/(?![/\\])[^\\\x00-\x1f]*$/.test(path) || !chatAvailable()) return;
+      window.focus();
+      const ready = !!chatFrame() && CHAT.ready;
+      if (!ready) TASK_WINDOW.next = path;
+      if (currentViewName() !== 'chat') switchView('chat');
+      if (ready) tellChat({ type: 'open', path });
+    }
+    // 聊天框（重新）准备好了：告诉它小窗开没开着，再补上刚才没来得及打开的那一页。
+    function resumeTaskWindow() {
+      if (TASK_WINDOW.win) tellTaskWindow();
+      const path = TASK_WINDOW.next;
+      TASK_WINDOW.next = '';
+      if (path) tellChat({ type: 'open', path });
+    }
     // 框里报来的光圈换成本页坐标。只采信框里真正看得见的那颗：圆心在框自己的范围内、换到本页后也在视口里；
     // 报到框外 / 屏幕外（光圈滚出去了、被藏起来了）一律不算，接力落到舞台中央，不会忽而飞到某个角上。
     function beaconLanding(b, data, vw, vh) {
@@ -1317,6 +1380,7 @@
         const msg = { source: 'hub', type: 'theme', theme: frameTheme(name) };
         try { if (frame && frame.contentWindow && origin) frame.contentWindow.postMessage(msg, origin); } catch (_) { /* 下次开框时地址里带着 */ }
       });
+      try { TASK_WINDOW.frame?.contentWindow?.postMessage({ source: 'hub', type: 'theme', theme: frameTheme('chat') }, chatOrigin()); } catch (_) {}
     }
 
     // ===== 偏好（Cookie + 登录后跨浏览器同步）=====
@@ -2543,6 +2607,7 @@
       }
       if (ASK.destination && $('askModal').classList.contains('show') &&
           (!entryAuthorized() || !(ASK.destination === 'chat' ? chatAvailable() : vaultAvailable()))) closeAsk();
+      if (!chatAvailable()) closeTaskWindow();
       if (!chatAvailable()) closeChat();   // 锁定 / 会话过期：框里的页面一并卸掉
       const vaultTab = document.querySelector('.tab[data-view="vault"]');
       if (vaultTab) vaultTab.hidden = !vaultEmbedAvailable();
@@ -2770,7 +2835,8 @@
       if (data.type === 'idle') { onFrameIdle(frame, data); return; }
       if (data.type === 'design') { onFrameDesign(frame, data); return; }
       // 等票时旧框仍是当前框；换框后上面的 source 检查会忽略它。
-      if (data.type === 'ready') { showChatFrame(); return; }
+      if (data.type === 'ready') { showChatFrame(); resumeTaskWindow(); return; }
+      if (data.type === 'task-window') { toggleTaskWindow(); return; }
       if (data.type === 'auth') {
         if (CHAT.ready) return;
         CHAT.spoke = true;
@@ -10356,7 +10422,7 @@
       return false;
     }
     async function reloadBusy() {
-      if (document.querySelector('.modal-mask.show') || UNDO.pending || CHAT.busy) return true;
+      if (document.querySelector('.modal-mask.show') || UNDO.pending || CHAT.busy || TASK_WINDOW.win) return true;
       if (ARRANGE.on || TODO.editing || TODO.inflight || TODO_SORT.active || WEATHER.formOpen || SMOKE.busy || unsavedField()) return true;
       return (await Promise.all(FRAME_VIEWS.map(frameIdle))).includes(false);
     }

@@ -75,7 +75,8 @@
 // v122：Starcore Light v4：分组页 / 看板 / 签到中心 / 设置的页头换成蓝宝石条，输入框聚焦改内描边加柔光，看板告警卡改短色标。
 // v123：手机上的线路卡收成一行标题，Zashboard 只留箭头，给监控页让出高度。
 // v124：部署后开着的页面空闲时自己换新版（版本写在页面里，换之前清掉这里的旧外壳）。
-const CACHE_VERSION = 'bh-shell-v124';
+// v125：替「AI 聊天」里的 HaloWebUI 打开置顶小窗（浏览器只许最外层的网页开）。
+const CACHE_VERSION = 'bh-shell-v125';
 const SHELL = [
   '/',
   '/static/app-v3.css',

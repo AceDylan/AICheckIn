@@ -280,6 +280,43 @@ def auto_reload(b, halo):
     ctx.close()
 
 
+def task_window(b, halo):
+    """置顶小窗：框里点一下由本页代开（浏览器只许最外层的网页开），小窗里点的任务在聊天框里打开。"""
+    ctx = new_context(b, 1280, 800, unlocked=True)
+    page = ready(ctx.new_page())
+    page.click('.tab[data-view="chat"]')
+    chat_frame(page)
+    framed = framed_page(page, halo)
+    framed.evaluate("""() => { window.heard = [];
+        addEventListener('message', (e) => { if (e.data && ['task-window', 'open'].includes(e.data.type)) heard.push(e.data); });
+        parent.postMessage({ source: 'halowebui', type: 'ready' }, '*');
+        const b = document.createElement('button'); b.textContent = '置顶小窗';
+        b.onclick = () => parent.postMessage({ source: 'halowebui', type: 'task-window' }, '*'); document.body.append(b); }""")
+    relay_done(page)
+    with ctx.expect_page() as got:
+        framed.click("text=置顶小窗")
+    small = got.value
+    small.wait_for_selector("iframe")
+    inner = small.query_selector("iframe").content_frame()
+    inner.wait_for_selector("pre")
+    check("框里点一下：本页开出置顶小窗，里面是 HaloWebUI 的 /task-window", inner.url.startswith(halo + "/task-window") and "hub_theme=dark" in inner.url, inner.url)
+    check("聊天框知道小窗开着", framed.evaluate("() => heard") == [{"source": "hub", "type": "task-window", "open": True}], framed.evaluate("() => heard"))
+    check("小窗铺满、没有滚动条", small.evaluate("() => { const r = document.querySelector('iframe').getBoundingClientRect(); return r.width === innerWidth && r.height === innerHeight && document.documentElement.scrollHeight <= innerHeight; }"))
+    page.click('.tab[data-view="bookmarks"]')
+    relay_done(page)
+    inner.evaluate("() => parent.postMessage({ source: 'halowebui', type: 'open', path: '/c/abc-1' }, '*')")
+    page.wait_for_function("() => currentViewName() === 'chat'")
+    framed.wait_for_function("() => heard.some(m => m.type === 'open')")
+    check("小窗里点任务：切到聊天页，让框打开它", framed.evaluate("() => heard.at(-1)") == {"source": "hub", "type": "open", "path": "/c/abc-1"}, framed.evaluate("() => heard"))
+    relay_done(page)
+    with small.expect_event("close"):
+        framed.click("text=置顶小窗")
+    framed.wait_for_function("() => heard.at(-1).open === false")
+    check("再点一下：小窗关掉，框也知道", page.evaluate("() => TASK_WINDOW.win === null"))
+    page.close()
+    ctx.close()
+
+
 def headers(halo):
     import urllib.request
     resp = urllib.request.urlopen(BASE + "/", timeout=5)
@@ -332,7 +369,7 @@ def main():
     headers(halo)
     with sync_playwright() as p:
         b = launch(p)
-        for fn in (locked_visitor, admin_desktop, admin_mobile, auto_reload, no_secret):
+        for fn in (locked_visitor, admin_desktop, admin_mobile, auto_reload, task_window, no_secret):
             print("==", fn.__name__, flush=True)
             try:
                 fn(b, halo)

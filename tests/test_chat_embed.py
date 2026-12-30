@@ -421,9 +421,11 @@ class PageShapeTest(unittest.TestCase):
         self.assertIn("$('libChips').hidden = STATE_LOADED && libraryLocked();", self.html)
 
     def test_the_frame_is_sandboxed_without_top_navigation(self):
-        sandbox = re.search(r"frame\.setAttribute\('sandbox', '([^']+)'\)", self.html).group(1).split()
-        self.assertNotIn("allow-top-navigation", sandbox)
-        self.assertNotIn("allow-top-navigation-by-user-activation", sandbox)
+        # 每个框（包括置顶小窗里的）都不许带走外层页面；下面的必需项只看聊天框自己。
+        for flags in re.findall(r"frame\.setAttribute\('sandbox', '([^']+)'\)", self.html):
+            self.assertNotIn("allow-top-navigation", flags)
+        chat = self.html[self.html.index("async function openChat("):]
+        sandbox = re.search(r"frame\.setAttribute\('sandbox', '([^']+)'\)", chat).group(1).split()
         for needed in ("allow-same-origin", "allow-scripts", "allow-forms", "allow-popups", "allow-modals"):
             self.assertIn(needed, sandbox)
         self.assertIn("frame.setAttribute('referrerpolicy', 'no-referrer');", self.html)
