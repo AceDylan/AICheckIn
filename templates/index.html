@@ -641,17 +641,17 @@
         </div>
         <div class="field"><label>名称</label><input class="input" id="lk_name" placeholder="留空则用域名" maxlength="60"></div>
         <!-- 建议：同一个网站以前放在哪、用过什么标签，以及网页自己的描述。点一下才采用。 -->
-        <div class="lk-suggest" id="lk_suggest" role="group" aria-label="建议" hidden></div>
+        <div class="suggest-row lk-suggest" id="lk_suggest" role="group" aria-label="建议" hidden></div>
         <!-- 描述、标签、图标都是可选的：添加时默认收起，只填网址（标题会自动取）就能保存；编辑已有这些内容的网址时自动展开。 -->
         <details class="adv-fold" id="lk_more">
           <summary>描述、标签、备注与图标（可选）</summary>
           <div class="field"><label>描述</label><input class="input" id="lk_desc" placeholder="一句话说明用途（可选）" maxlength="160"></div>
           <div class="row-2">
             <div class="field"><label>标签</label><input class="input" id="lk_tags" placeholder="逗号分隔，最多 8 个"></div>
-            <div class="field"><label>备用文字图标（可选 emoji）</label><input class="input" id="lk_icon" placeholder="如 🚀，留空使用首字母" maxlength="8"></div>
+            <div class="field"><label for="lk_alt">备用地址</label><input class="input" id="lk_alt" placeholder="内网、镜像或备用域名" title="在网址的「···」菜单里打开" autocomplete="off" inputmode="url"></div>
           </div>
           <div class="field"><label for="lk_note">备注</label><textarea class="input" id="lk_note" rows="3" maxlength="2000" placeholder="账号是哪个、怎么用、当时为什么收……能搜到，只有你自己看得见"></textarea></div>
-          <div class="field"><label for="lk_alt">备用地址</label><input class="input" id="lk_alt" placeholder="内网地址、镜像或备用域名；在网址的「···」菜单里打开" autocomplete="off" inputmode="url"></div>
+          <div class="field"><label>备用文字图标（可选 emoji）</label><input class="input" id="lk_icon" placeholder="如 🚀，留空使用首字母" maxlength="8"></div>
           <div class="field"><span class="field-label-text" id="lk_icon_label">上传备用图标</span>
             <label class="drop-zone" id="lk_icon_drop" for="lk_icon_file">
               <input class="sr-only" id="lk_icon_file" type="file" aria-labelledby="lk_icon_label" accept="image/png,image/jpeg,image/webp,image/gif,image/x-icon,image/vnd.microsoft.icon,.ico">

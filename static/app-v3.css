@@ -4448,6 +4448,7 @@ html[data-theme="light"]:not(.wall-on) .cal-next-main .cal-next-count b { color:
 
 /* 卡片：备注一行、在线状态一个点（掉线的点外面多一圈，不只靠颜色分）。 */
 .link-note { display: flex; align-items: flex-start; gap: 5px; margin-top: 6px; color: var(--text-3); font-size: 12px; line-height: 1.5; }
+.link-body > .link-note { grid-column: 1 / -1; grid-row: 4; }   /* 卡片正文是网格：名称 / 域名与标签 / 描述 / 备注 */
 .link-note .ic { flex: 0 0 auto; width: 13px; height: 13px; margin-top: 2.5px; }
 .link-note span { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: pre-line; overflow-wrap: anywhere; }
 .link-card:has(.link-note) .link-main { align-items: flex-start; }
@@ -4571,7 +4572,7 @@ html.wall-on .pick-bar { background: #15171d; }
 .tool-link small, .tool-list small { color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
 a.tool-link:hover b { text-decoration: underline; text-underline-offset: 2px; }
 .tool-link .link-avatar { width: 28px; height: 28px; flex-basis: 28px; border-radius: 8px; font-size: 11px; }
-.tool-row-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.tool-row-acts { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; gap: 6px; max-width: 100%; }
 .tool-tag { flex: none; padding: 2px 8px; border-radius: 999px; background: var(--surface-hover); color: var(--text-2); font-size: 11.5px; font-weight: 580; line-height: 18px; white-space: nowrap; }
 .tool-tag.is-bad { background: var(--danger-soft); color: var(--danger); }
 .tool-tag.is-good { background: color-mix(in srgb, var(--success) 14%, transparent); color: var(--success); }
@@ -4585,6 +4586,7 @@ a.tool-link:hover b { text-decoration: underline; text-underline-offset: 2px; }
 .tool-inline .btn { flex: none; }
 .tool-tagname { display: inline-flex; align-items: center; gap: 9px; min-width: 0; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .tool-tagname .tag { max-width: 260px; overflow: hidden; font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.tool-tagname small { white-space: nowrap; }
 .tool-tagname:hover small { color: var(--accent); }
 .tool-form-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.2fr) auto; align-items: center; gap: 8px; margin: 10px 0; }
 .tool-form-row.is-keyword { grid-template-columns: 88px minmax(0, 1fr) minmax(0, 2.2fr) auto; }
@@ -4651,6 +4653,7 @@ label.btn[for="bmFile"]:has(+ input:focus-visible) { outline: 2px solid var(--ac
   .read-item .deck-icon-btn { flex-basis: 42px; width: 42px; height: 42px; }
   .deck-more .deck-link { min-height: 40px; padding-inline: 8px; }
   .tool-modal .btn.xs { min-height: 38px; padding: 0 12px; font-size: 13px; }
+  .tool-inline .btn, .tool-modal .modal-actions .btn { min-height: 44px; }
   .tool-back { width: 44px; height: 44px; margin: -10px 0 -6px -10px; }
   .tool-tagname { min-height: 38px; }
   .file-row { min-height: 56px; }
@@ -4669,16 +4672,16 @@ label.btn[for="bmFile"]:has(+ input:focus-visible) { outline: 2px solid var(--ac
   .later-row .link-avatar { display: none; }         /* 屏幕窄，地方留给标题；网站名在下面那行 */
   .later-tools a.icon-btn { display: none; }         /* 原网页：没正文的点标题就是，有正文的在阅读窗口底部 */
   .later-row.is-hit { padding-left: 10px; }
-  /* 操作条浮在底栏上面；底栏占 76px + 安全区（见 .sidebar）。按钮排一行，放不下横向滑。 */
-  .pick-bar { bottom: calc(86px + env(safe-area-inset-bottom)); flex-wrap: nowrap; width: auto; margin-inline: -2px; padding: 8px 8px 8px 14px; }
-  .pick-count { flex: 0 0 auto; }
-  .pick-acts { flex: 1 1 auto; flex-wrap: nowrap; min-width: 0; overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 20px), transparent); }
+  /* 操作条浮在底栏上面；底栏占 76px + 安全区（见 .sidebar）。两行：上面是选了几条和「完成」，下面一排操作，放不下横向滑。 */
+  .pick-bar { bottom: calc(86px + env(safe-area-inset-bottom)); gap: 8px; width: auto; margin-inline: -2px; padding: 8px 8px 8px 14px; }
+  .pick-count { flex: 1 1 auto; }
+  .pick-acts { flex: 1 1 100%; order: 3; margin-left: -6px; flex-wrap: nowrap; min-width: 0; overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 20px), transparent); }
   .pick-acts::-webkit-scrollbar { display: none; }
   .pick-acts > * { flex: none; }
   .pick-acts > :last-child { margin-right: 20px; }
   .pick-bar > .btn { flex: none; }
   .pick-acts .input { font-size: 16px; }
-  .pick-tags { min-width: 0; }
+  .pick-tags { flex-basis: 100%; min-width: 0; }
   .modal.tool-modal { width: 100%; max-height: calc(var(--app-h) - 24px); }
   .tool-grid { grid-template-columns: 1fr; gap: 8px; }
   .tool-form-row, .tool-form-row.is-keyword { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 12px; border: 1px solid var(--border); border-radius: 14px; }

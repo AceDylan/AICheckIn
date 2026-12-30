@@ -339,8 +339,12 @@ globalThis.HubLib = (() => {
   const splitTags = (text) => String(text || '').split(/[,，;；]/).map(t => t.trim()).filter(Boolean);
   function mostUsed(values) {
     const counts = new Map();
-    for (const v of values) counts.set(v, (counts.get(v) || 0) + 1);
-    return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(x => x[0]);
+    for (const v of values) {                // AI 和 ai 算同一个，写法用先见到的
+      const key = String(v).toLowerCase(), was = counts.get(key) || { v, n: 0 };
+      was.n++;
+      counts.set(key, was);
+    }
+    return [...counts.values()].sort((a, b) => b.n - a.n).map(x => x.v);
   }
   // 同一个网站以前放在哪个分组、用过哪些标签：直接拿来当建议。规则命中的（自己写的）直接填上，其余点一下才用。
   function suggest(desc) {
