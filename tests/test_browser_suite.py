@@ -39,7 +39,7 @@ def _kebab(camel):
 class SelectorsStillExistTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.page = _read("templates", "index.html")
+        cls.page = _read("templates", "index.html") + _read("static", "library.js")     # 收藏库扩展的界面有一半是它画的
         cls.ids, cls.attrs = {}, {}
         # 「#名字=」是地址里 # 后面的参数（如 #hub_ticket=…），不是元素 id，不算。
         for name in _scripts():

@@ -34,7 +34,19 @@ globalThis.HubLib = (() => {
   // 重画跟着数据走的地方。阅读窗口、工具窗口开着时也一并更新。
   function redraw() {
     renderLibrary();
-    if ($('toolModal').classList.contains('show')) renderTool();
+    if (!$('toolModal').classList.contains('show')) return;
+    if (TOOL.data.items) TOOL.data.items = readRows();   // 规则 / 直达填到一半时别处触发重画：先把框里的字收回来
+    renderTool();
+  }
+  // 整块重画会把焦点弄丢。清单里按完一颗按钮（看完了、删除），焦点落到同一位置那一条的同一颗按钮上，键盘能接着往下处理。
+  function keepFocus(box, rowSelector, button, draw) {
+    const a = document.activeElement, row = a && box.contains(a) ? a.closest(rowSelector) : null;
+    const at = row ? [...box.querySelectorAll(rowSelector)].indexOf(row) : -1, name = row && button(a);
+    draw();
+    if (at < 0) return;
+    const rows = box.querySelectorAll(rowSelector), next = rows[Math.min(at, rows.length - 1)];
+    const target = next && ([...next.querySelectorAll('button, a')].find(b => button(b) === name) || next.querySelector('button, a'));
+    if (target) target.focus({ preventScroll: true });
   }
 
   // ===== 稍后看 =====
@@ -118,7 +130,8 @@ globalThis.HubLib = (() => {
       <button type="button" class="later-main" data-later-act="hit" title="读存下来的正文">${siteAvatarHtml(h.title, h.url, 'link-avatar')}
         <span class="later-text"><span class="later-title">${e(h.title || siteHost(h.url))}</span><span class="later-sub">${e(siteHost(h.url))} · 收藏里存的正文</span><span class="later-desc">${e(h.snippet)}</span></span></button></article>`;
   }
-  function renderLater() {
+  function renderLater() { keepFocus($('laterList'), '.later-row', b => b.dataset.laterAct || 'link', drawLater); }
+  function drawLater() {
     const query = ($('bmSearch').value || '').trim(), low = query.toLowerCase();
     const items = list('later'), read = items.filter(i => i.read_at).length;
     $('laterTabs').querySelectorAll('[data-later-tab]').forEach(b => {
@@ -201,9 +214,10 @@ globalThis.HubLib = (() => {
     $('readerText').innerHTML = blocksHtml(page.blocks);
     $('readerRefetch').hidden = false;
   }
-  function paintReaderFoot() {
+  function paintReaderFoot(failed) {
     const item = READER.laterId && laterItem(READER.laterId);
-    $('readerFoot').innerHTML = `<a class="btn ghost sm" href="${e(safeUrl(READER.url) || '#')}" ${linkTargetAttrs()}>打开原网页</a><span class="spacer"></span>`
+    $('readerFoot').innerHTML = `<a class="btn ghost sm" href="${e(safeUrl(READER.url) || '#')}" ${linkTargetAttrs()}>打开原网页</a>${
+      failed && safeUrl(READER.url) ? `<a class="btn ghost sm" href="${e(archiveUrl(READER.url))}" ${linkTargetAttrs()}>看网页存档</a>` : ''}<span class="spacer"></span>`
       + (item ? `<button type="button" class="btn ghost sm" data-reader-act="keep">收进分组</button><button type="button" class="btn sm" data-reader-act="read">${item.read_at ? '标回没看' : '看完了'}</button>` : '');
   }
   function readerMessage(text, busy) {
@@ -238,8 +252,8 @@ globalThis.HubLib = (() => {
     try {
       const data = await linkApi('/api/pages/' + encodeURIComponent(id), 'POST').catch(() => null);
       if (READER.id !== id) return;
-      if (data && data.ok) { paintReader(data.page); renderLibrary(); }
-      else { readerMessage(((data && data.error) || '连不上服务器') + '。可以打开原网页看。'); $('readerRefetch').hidden = false; }
+      if (data && data.ok) { paintReader(data.page); paintReaderFoot(); renderLibrary(); }
+      else { readerMessage(((data && data.error) || '连不上服务器') + '。可以打开原网页看。'); paintReaderFoot(true); $('readerRefetch').hidden = false; }
     } finally { READER.busy = false; $('readerRefetch').disabled = false; }
   }
   function closeReader() { READER.id = ''; $('readerModal').classList.remove('show'); }
@@ -583,7 +597,8 @@ globalThis.HubLib = (() => {
     more.hidden = false;
     more.innerHTML = `${fresh ? '<button type="button" class="deck-link" data-feed-seen>全部标为看过</button>' : ''}<button type="button" class="deck-link" data-deck-tool="feeds">管理订阅</button>`;
   }
-  function renderLaterDeck() {
+  function renderLaterDeck() { keepFocus($('laterDeckList'), '.read-item', b => (b.dataset.deckRead ? 'read' : 'open'), drawLaterDeck); }
+  function drawLaterDeck() {
     const state = $('laterDeckState'), box = $('laterDeckList');
     $('deckLaterMeta').textContent = '';
     if (!ready()) { lockedDeck(state, '稍后看', box); return; }
@@ -626,6 +641,8 @@ globalThis.HubLib = (() => {
     TOOL.data = {};
     $('toolModal').classList.add('show');
     renderTool();
+    // 焦点要先进到窗口里，Tab 才不会跑到后面的页面上；有输入框的工具也不自动弹手机键盘。
+    ($('toolBody').querySelector('.tool-card') || $('toolBack')).focus({ preventScroll: true });
     loadTool();
   }
   function toolError(text) { $('toolError').hidden = !text; $('toolError').textContent = text || ''; }
@@ -635,12 +652,16 @@ globalThis.HubLib = (() => {
     $('toolSub').textContent = t ? t.desc : '整理收藏、找回误删的、和浏览器互相搬书签';
     $('toolBack').hidden = !t;
     toolError(S().error ? S().error + '。可以在「系统设置 → 配置恢复」里从备份回退「稍后看与整理」。' : '');
-    // 重画会丢焦点：记住焦点在哪颗按钮 / 哪个输入框上，画完放回去。
-    const focus = document.activeElement && $('toolBody').contains(document.activeElement) ? document.activeElement.dataset.key : '';
+    // 重画会丢焦点：记住焦点在哪颗按钮 / 哪个输入框上，画完放回去；那颗没了（删掉了那一行）就停在内容区。
+    const keyOf = (el) => el.dataset.key || (el.dataset.act ? [el.dataset.act, el.dataset.id, el.dataset.tag, el.dataset.ids].join('|') : '');
+    const had = document.activeElement && $('toolModal').querySelector('.tool-modal').contains(document.activeElement) ? document.activeElement : null, focus = had && keyOf(had);
     const out = view();
     $('toolBody').innerHTML = out.body;
     $('toolActions').innerHTML = out.actions || '';
-    if (focus) { const el = $('toolBody').querySelector(`[data-key="${CSS.escape(focus)}"]`); if (el) el.focus({ preventScroll: true }); }
+    if (had && !had.isConnected) {
+      const el = focus && [...$('toolModal').querySelectorAll('[data-key], [data-act]')].find(x => keyOf(x) === focus);
+      (el || $('toolBody')).focus({ preventScroll: true });
+    }
     pumpFavicons();
   }
   // 打开时要另外取的数据（回收站内容、监测明细、订阅、体检进度）。
@@ -650,7 +671,7 @@ globalThis.HubLib = (() => {
     const data = await linkApi(url).catch(() => null);
     if (TOOL.id !== id || !$('toolModal').classList.contains('show')) return;
     if (!data || !data.ok) { toolError((data && data.error) || '没取到，稍后再试'); return; }
-    TOOL.data = data;
+    TOOL.data = Object.assign(data, { filter: TOOL.data.filter, typed: TOOL.data.typed });   // 取的这会儿已经在框里打的字留着
     if (id === 'feeds') takeFeeds(data);
     if (id === 'check' && data.job.running) pollCheck();
     renderTool();
@@ -746,7 +767,7 @@ globalThis.HubLib = (() => {
       const rows = TOOL.data.feeds || list('feeds');
       const row = (f) => `<li><a class="tool-link" href="${e(safeUrl(f.site || f.url) || '#')}" target="_blank" rel="noopener noreferrer">${siteAvatarHtml(f.title, f.site || f.url, 'link-avatar omni-avatar')}<span><b>${e(f.title)}</b><small>${e(f.error ? `上次没取到：${f.error}` : f.at ? `${agoText(f.at)}取过 · ${f.count} 条` : f.url)}</small></span></a><span class="tool-row-acts">${f.error ? '<span class="tool-tag is-bad">有问题</span>' : ''}${act('feed-drop', '退订', ` data-id="${e(f.id)}"`, 'danger')}</span></li>`;
       const onHome = deckOrder().includes('feeds');
-      return { body: `<form class="tool-inline" data-form="feed"><input class="input" data-key="feed-url" name="feed" aria-label="网站或订阅地址" placeholder="填博客首页就行，会自己找订阅地址" inputmode="url" autocomplete="off"><button type="submit" class="btn sm">订阅</button></form>${rows.length ? `<ul class="tool-list">${rows.map(row).join('')}</ul>` : emptyLine('还没有订阅。GitHub 项目的发布页（…/releases）也能订。')}`, actions: rows.length && !onHome ? '<button type="button" class="btn sm" data-act="feeds-home">在首页显示</button>' : '' };
+      return { body: `<form class="tool-inline" data-form="feed"><input class="input" data-key="feed-url" name="feed" aria-label="网站或订阅地址" placeholder="填博客首页就行，会自己找订阅地址" inputmode="url" autocomplete="off" value="${e(TOOL.data.typed || '')}"><button type="submit" class="btn sm">订阅</button></form>${rows.length ? `<ul class="tool-list">${rows.map(row).join('')}</ul>` : emptyLine('还没有订阅。GitHub 项目的发布页（…/releases）也能订。')}`, actions: rows.length && !onHome ? '<button type="button" class="btn sm" data-act="feeds-home">在首页显示</button>' : '' };
     },
     files() {
       const f = TOOL.data.folders;
@@ -1016,7 +1037,15 @@ globalThis.HubLib = (() => {
       if (data) { takeFeeds(data); renderDeck(); }
     });
     $('settingsTools').addEventListener('click', (ev) => { const b = ev.target.closest('[data-tool]'); if (b) openTool(b.dataset.tool); });
-    $('toolBack').addEventListener('click', () => { TOOL.id = ''; TOOL.data = {}; delete $('toolModal').dataset.dirty; renderTool(); });
+    $('toolBack').addEventListener('click', () => {
+      const from = TOOL.id;
+      TOOL.id = '';
+      TOOL.data = {};
+      delete $('toolModal').dataset.dirty;
+      renderTool();
+      const card = $('toolBody').querySelector(`[data-tool="${from}"]`);
+      if (card) card.focus();
+    });
     $('toolClose').addEventListener('click', () => $('toolModal').classList.remove('show'));
     $('toolModal').addEventListener('click', (ev) => {
       const tool = ev.target.closest('[data-tool]'), b = ev.target.closest('[data-act]');
@@ -1025,6 +1054,7 @@ globalThis.HubLib = (() => {
     });
     $('toolModal').addEventListener('submit', (ev) => { ev.preventDefault(); onToolForm(ev.target); });
     $('toolModal').addEventListener('input', (ev) => {
+      if (ev.target.name === 'feed') TOOL.data.typed = ev.target.value;
       if (ev.target.dataset.filter === undefined) return;
       delete $('toolModal').dataset.dirty;       // 找东西不算改动，点外面照常关
       if (ev.isComposing) return;

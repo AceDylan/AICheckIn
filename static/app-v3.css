@@ -4539,7 +4539,7 @@ html.wall-on .pick-bar { background: #15171d; }
 .tool-modal .modal-head { justify-content: flex-start; }
 .tool-heading { flex: 1; min-width: 0; }
 .tool-back { flex: none; margin: -3px 0 0 -6px; }
-.tool-body { flex: 1 1 auto; min-height: 80px; margin: 0 -10px; padding: 2px 10px 4px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.tool-body { flex: 1 1 auto; min-height: 80px; margin: 0 -10px; padding: 2px 10px 4px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; outline: none; }
 .tool-body > :first-child { margin-top: 0; }
 .tool-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .tool-modal .modal-actions { flex: none; margin-top: 14px; }
