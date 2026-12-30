@@ -4716,11 +4716,38 @@ def normalize_link_groups(raw):
     return groups
 
 
+# 只用来统计「从哪儿点过来的」的查询参数：去掉之后打开的是同一个页面。
+# 只列确认无害的名字；拿不准的（小红书的 xsec_token、各站的 token / id）一律保留，去掉就打不开了。
+# 与 templates/index.html 里的 TRACKING_QUERY 是同一份规则（tests/test_link_dedupe.py 对着跑）。
+_TRACKING_QUERY_RE = re.compile(
+    r"(?:utm_[a-z_]+|gclid|gbraid|wbraid|dclid|fbclid|msclkid|yclid|twclid|ttclid|igshid|igsh|mc_cid|mc_eid|_hsenc|_hsmi|"
+    r"ref_src|spm|scm|spm_id_from|vd_source|share_source|share_medium|share_plat|share_tag|share_session_id|share_from|unique_k|"
+    r"from_spmid|hmsr|hmpl|hmcu|hmkw|hmci)", re.I)
+
+
+def _strip_tracking_query(query):
+    return "&".join(part for part in str(query or "").split("&")
+                    if not _TRACKING_QUERY_RE.fullmatch(part.split("=", 1)[0]))
+
+
+def strip_tracking(url):
+    """去掉网址里的来源追踪参数；没有可去的就原样返回（其余部分一个字节都不动）。"""
+    text = str(url or "")
+    head, hash_mark, fragment = text.partition("#")   # # 后面的 ? 属于片段（单页应用的路由），不是查询串
+    base, mark, query = head.partition("?")
+    if not mark:
+        return text
+    cleaned = _strip_tracking_query(query)
+    if cleaned == query:
+        return text
+    return base + ("?" + cleaned if cleaned else "") + hash_mark + fragment
+
+
 def link_dedupe_key(url):
     """网址查重用的归一化键。
 
-    忽略协议、`www.` 前缀、默认端口与结尾斜杠——同一个站点被记成两条多半是因为
-    抄来的链接协议或尾斜杠不同。查询串保留（`?tab=a` 与 `?tab=b` 是两个页面），
+    忽略协议、`www.` 前缀、默认端口、结尾斜杠与来源追踪参数（utm_*、spm、vd_source……）——同一个页面
+    被记成两条多半是因为抄来的链接协议、尾斜杠或分享参数不同。其余查询串保留（`?tab=a` 与 `?tab=b` 是两个页面），
     片段（#...）丢弃。无法解析时回落到原串，宁可漏判也不误判成重复。
     """
     raw = str(url or "").strip()
@@ -4739,8 +4766,9 @@ def link_dedupe_key(url):
     default_port = 80 if parsed.scheme == "http" else (443 if parsed.scheme == "https" else None)
     key = host if port in (None, default_port) else "{0}:{1}".format(host, port)
     key += (parsed.path or "").rstrip("/")
-    if parsed.query:
-        key += "?" + parsed.query
+    query = _strip_tracking_query(parsed.query)
+    if query:
+        key += "?" + query
     return key
 
 
@@ -5074,7 +5102,7 @@ def api_bookmark_home(payload, idx):
 
 @app.get("/api/link_title")
 def api_link_title():
-    """添加网址时顺手取网页标题当名称（只读开头 128KB、5 秒超时，只回标题文字）。管理功能。"""
+    """添加网址时顺手取网页标题当名称、网页描述当建议（只读开头 128KB、5 秒超时，只回这两段文字）。管理功能。"""
     guard = _guard_admin()
     if guard:
         return guard
@@ -5087,10 +5115,12 @@ def api_link_title():
     except RuntimeError:
         proxy = ""
     data, ctype, _final, status = _favicon_http_get(url, proxy, FAVICON_TIMEOUT, LINK_TITLE_MAX_BYTES, truncate=True)
-    title = page_title_from_html(data, ctype) if data and (not ctype or "html" in ctype.lower()) else ""
+    page = data if data and (not ctype or "html" in ctype.lower()) else b""
+    title = page_title_from_html(page, ctype)
     if not title:
         return jsonify({"ok": False, "error": "没读到网页标题" if status else "网页打不开"})
-    return jsonify({"ok": True, "title": title})
+    desc = page_desc_from_html(page, ctype)
+    return jsonify({"ok": True, "title": title, "desc": "" if desc == title else desc})
 
 
 @app.post("/api/link_groups")
@@ -5525,23 +5555,18 @@ def _favicon_curl_get(url, proxy, timeout, max_bytes, truncate=False):
 
 
 _TITLE_RE = re.compile(rb"<title[^>]*>(.*?)</title\s*>", re.I | re.S)
+_META_RE = re.compile(rb"<meta\b([^>]{1,4000})>", re.I)
 _CHARSET_RE = re.compile(rb"""charset\s*=\s*["']?([A-Za-z0-9_\-]+)""", re.I)
 LINK_TITLE_MAX_BYTES = 128 * 1024
 LINK_TITLE_LIMIT = 60   # 与「添加网址」弹窗里名称框的 maxlength 一致
 
 
-def page_title_from_html(data, content_type=""):
-    """从网页开头取 <title>：按响应头或 <meta charset> 解码，反转义实体，压成一行，截到 60 字。"""
-    if not data:
-        return ""
-    match = _TITLE_RE.search(data)
-    if not match:
-        return ""
+def _decode_page_piece(raw, data, content_type=""):
+    """按响应头或 <meta charset> 解码网页里截出来的一小段（不反转义实体，由调用方在拆完标签之后做）。"""
     charset = ""
     found = _CHARSET_RE.search((content_type or "").encode("latin-1", "ignore")) or _CHARSET_RE.search(data[:4096])
     if found:
         charset = found.group(1).decode("ascii", "ignore")
-    raw = match.group(1)
     text = None
     for enc in (charset, "utf-8", "gb18030"):
         if not enc:
@@ -5553,8 +5578,28 @@ def page_title_from_html(data, content_type=""):
             continue
     if text is None:
         text = raw.decode("utf-8", errors="replace")
-    text = re.sub(r"\s+", " ", html.unescape(text)).strip()
-    return text[:LINK_TITLE_LIMIT]
+    return text
+
+
+def _unescape_line(text):
+    return re.sub(r"\s+", " ", html.unescape(text or "")).strip()
+
+
+def page_title_from_html(data, content_type=""):
+    """从网页开头取 <title>，截到 60 字。"""
+    match = _TITLE_RE.search(data or b"")
+    return _unescape_line(_decode_page_piece(match.group(1), data, content_type))[:LINK_TITLE_LIMIT] if match else ""
+
+
+def page_desc_from_html(data, content_type=""):
+    """从网页开头取 <meta name="description">（没有就看 og:description），截到 160 字——和描述框的上限一致。"""
+    found = {}
+    for match in _META_RE.finditer(data or b""):
+        attrs = _favicon_attrs(_decode_page_piece(match.group(1), data, content_type))
+        kind = (attrs.get("name") or attrs.get("property") or "").lower()
+        if kind in ("description", "og:description", "twitter:description") and attrs.get("content"):
+            found.setdefault(kind, _unescape_line(attrs["content"])[:160])
+    return found.get("description") or found.get("og:description") or found.get("twitter:description") or ""
 
 
 def _favicon_http_get(url, proxy, timeout, max_bytes, truncate=False):

@@ -8325,11 +8325,19 @@
       toast(next ? '已设为忽略检查' : '已恢复检查', 'ok');
     }
 
+    // 分组页的搜索框：和全局搜索一套规则——几个词同时命中、「-词」排除、「#标签」只看标签。
+    function linkMatches(l, query) {
+      const text = `${l.name || ''} ${l.url || ''} ${siteHost(l.url)} ${l.desc || ''} ${(l.tags || []).join(' ')} ${linkNoteText(l.id)}`.toLowerCase();
+      const hit = (w) => text.includes(w) || pinyinHit(l.name, w);
+      if (hit(query)) return true;
+      const { words, tags, not } = searchTerms(query);
+      return !not.some(w => text.includes(w)) && tags.every(t => (l.tags || []).some(own => own.toLowerCase().includes(t))) && words.every(hit) && !!(words.length || tags.length);
+    }
     // 卡片和 Markdown 共用一个匹配结果；索引是完整分组中的位置，列表 / 图标 / 搜索顺序一致。
     function currentGroupMatches(g) {
       const links = g.links || [], query = ($('bmSearch').value || '').trim().toLowerCase();
       const visible = links.map((l, i) => ({ l, i })).filter(({ l }) =>
-        (!query || `${l.name || ''} ${l.url || ''} ${siteHost(l.url)} ${l.desc || ''} ${(l.tags || []).join(' ')}`.toLowerCase().includes(query) || pinyinHit(l.name, query))
+        (!query || linkMatches(l, query))
         && (!linkAlertFilter || linkCheckState(l) === linkAlertFilter));
       const filtering = !!(query || linkAlertFilter);
       return { visible, filtering };
@@ -8409,7 +8417,8 @@
     async function copyLinkUrl(gid, lid) {
       const g = findGroup(gid); const l = g && (g.links || []).find(x => x.id === lid);
       if (!l) return;
-      toast((await copyText(l.url)) ? '网址已复制' : '复制失败，请手动复制', 'ok');
+      const ok = await copyText(l.url);
+      toast(ok ? '网址已复制' : '复制失败，请手动复制', ok ? 'ok' : 'err');
     }
     async function togglePinLink(gid, lid) {
       if (!guardAdmin()) return;
@@ -8576,8 +8585,23 @@
       const defaultPort = u.protocol === 'http:' ? '80' : (u.protocol === 'https:' ? '443' : '');
       let key = (!u.port || u.port === defaultPort) ? host : `${host}:${u.port}`;
       key += (u.pathname || '').replace(/\/+$/, '');
-      if (u.search) key += u.search;
+      const query = cleanQuery(u.search);
+      if (query) key += '?' + query;
       return key;
+    }
+    // 只用来统计「从哪儿点过来的」的查询参数（utm_*、spm、vd_source……）：去掉之后打开的是同一个页面。
+    // 与后端 _TRACKING_QUERY_RE 同一份规则；拿不准的（xsec_token、各站的 token / id）一律保留。
+    function cleanQuery(search) {
+      const track = /^(?:utm_[a-z_]+|gclid|gbraid|wbraid|dclid|fbclid|msclkid|yclid|twclid|ttclid|igshid|igsh|mc_cid|mc_eid|_hsenc|_hsmi|ref_src|spm|scm|spm_id_from|vd_source|share_source|share_medium|share_plat|share_tag|share_session_id|share_from|unique_k|from_spmid|hmsr|hmpl|hmcu|hmkw|hmci)$/i;
+      return String(search || '').replace(/^\?/, '').split('&').filter(part => !track.test(part.split('=')[0])).join('&');
+    }
+    // 新收藏的网址存之前去掉追踪参数；没有可去的就原样返回，其余部分一个字符都不动。
+    function stripTracking(url) {
+      const text = String(url || ''), hash = text.indexOf('#'), end = hash < 0 ? text.length : hash;   // # 后面的 ? 属于片段
+      const at = text.slice(0, end).indexOf('?');
+      if (at < 0) return text;
+      const query = text.slice(at + 1, end), clean = cleanQuery(query);
+      return clean === query ? text : text.slice(0, at) + (clean ? '?' + clean : '') + text.slice(end);
     }
     // 在全部分组里找同指一处的既有网址；skipId 用于编辑时排除自己。
     function findDuplicates(url, skipId) {
@@ -8774,7 +8798,7 @@
             return;
           }
           const target = $('lk_bulk_group').value;
-          const data = await linkApi(`/api/link_groups/${target}/links`, 'POST', { links: good.map(r => ({ name: r.name, url: r.url })) });
+          const data = await linkApi(`/api/link_groups/${target}/links`, 'POST', { links: good.map(r => ({ name: r.name, url: stripTracking(r.url) })) });
           if (!data.ok) { showLinkError(data.error || '批量添加失败'); return; }
           $('linkModal').classList.remove('show');
           const skipped = rows.length - good.length;
@@ -8784,8 +8808,10 @@
           revealLinks((data.links || []).map(l => l.id), fromTop);
           return;
         }
+        // 新收藏的去掉 utm_* 之类的追踪参数；编辑时用户写什么就存什么。
+        const typed = normalizeUrlInput($('lk_url').value);
         const body = {
-          url: normalizeUrlInput($('lk_url').value), name: $('lk_name').value.trim(), desc: $('lk_desc').value.trim(),
+          url: linkEdit.lid ? typed : stripTracking(typed), name: $('lk_name').value.trim(), desc: $('lk_desc').value.trim(),
           tags: $('lk_tags').value.split(/[,，;；]/).map(s => s.trim()).filter(Boolean), icon: $('lk_icon').value.trim(), pinned: $('lk_pinned').checked,
           show_on_home: $('lk_home').checked,
         };
@@ -9232,6 +9258,8 @@
     // 收藏以外的行（打开网址 / 网页搜索 / AI / 笔记…，同首页搜索框）：排在收藏结果后面，序号接着 omniResults 往下数。
     let omniActions = [];
 
+    // 备注存在另一个文件里（见 static/library.js），那段脚本没到时当没有。
+    function linkNoteText(id) { return globalThis.HubLib?.noteText(id) || ''; }
     function omniHaystack(parts) { return parts.filter(Boolean).join(' ').toLowerCase(); }
 
     // ----- 拼音首字母：输「lsyx」找到「临时邮箱」，不用切输入法 -----
@@ -9273,9 +9301,28 @@
     function pinyinQuery(q) { return /^[a-z0-9]+$/.test(q) && /[a-z]/.test(q); }
     function pinyinHit(text, q) { return pinyinQuery(q) && pinyinInitials(text).includes(q); }
 
-    // 打分：名称前缀 > 名称包含 > 拼音首字母前缀 > 域名 > 描述/标签/分组名。分数越大越靠前。
+    // 搜索词怎么拆：空格隔开的几个词要同时命中（顺序不限，「claude 文档」找得到「文档 · Claude」）；
+    // 「-词」表示不要，「#标签」只看标签。词里只有减号开头、没有别的，就当普通文字搜。
+    function searchTerms(text) {
+      const parts = String(text || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+      const not = parts.filter(p => /^-./.test(p)).map(p => p.slice(1)), want = parts.filter(p => !/^-./.test(p));
+      if (!want.length) return { words: parts, tags: [], not: [] };
+      return { words: want.filter(p => !/^#./.test(p)), tags: want.filter(p => /^#./.test(p)).map(p => p.slice(1)), not };
+    }
+    // 整句直接命中的排在前面（和以前一样）；命中不了再按词拆开，每个词都得有着落。
     function omniScore(item, query) {
       if (!query) return item.pinned ? 2 : 1;
+      const whole = omniScoreWord(item, query);
+      if (whole || !/\s|^#./.test(query)) return whole;
+      const { words, tags, not } = searchTerms(query);
+      if (not.some(w => item.haystack.includes(w))) return 0;
+      if (tags.some(t => !(item.tags || []).some(own => own.toLowerCase().includes(t)))) return 0;
+      const scores = words.map(w => omniScoreWord(item, w));
+      if (scores.some(s => !s)) return 0;
+      return scores.length ? Math.max(6, Math.round(scores.reduce((a, b) => a + b, 0) / scores.length * .6)) : 40;
+    }
+    // 单个词打分：名称前缀 > 名称包含 > 拼音首字母前缀 > 域名 > 描述/标签/分组名/备注。分数越大越靠前。
+    function omniScoreWord(item, query) {
       const name = (item.title || '').toLowerCase();
       const host = (item.host || '').toLowerCase();
       if (name.startsWith(query)) return 100 - Math.min(40, name.length);
@@ -9306,7 +9353,7 @@
             // created_at 形如 "YYYY-MM-DD HH:MM:SS"，字典序即时间序，直接拿来排序。
             addedAt: l.created_at || '',
             alert: linkCheckState(l),
-            haystack: omniHaystack([l.name, l.url, siteHost(l.url), l.desc, (l.tags || []).join(' '), g.name]),
+            haystack: omniHaystack([l.name, l.url, siteHost(l.url), l.desc, (l.tags || []).join(' '), g.name, linkNoteText(l.id)]),
           });
         }
       }
@@ -9334,11 +9381,13 @@
 
     function omniSearch(raw) {
       // 「#标签」前缀：只在标签里匹配，让标签成为一等公民的筛选入口。
-      const text = String(raw || '').trim();
-      const tagOnly = text.startsWith('#');
-      const query = (tagOnly ? text.slice(1) : text).trim().toLowerCase();
+      const text = String(raw || '').trim(), index = omniIndex();
+      let tagOnly = text.startsWith('#');
+      let query = (tagOnly ? text.slice(1) : text).trim().toLowerCase();
+      // 「#标签 词」：标签里没有哪个带空格的正好是这一整串时，按「这个标签里再找这个词」处理。
+      if (tagOnly && /\s/.test(query) && !index.some(item => (item.tags || []).some(t => t.toLowerCase().includes(query)))) { tagOnly = false; query = text.toLowerCase(); }
       const scored = [];
-      for (const item of omniIndex()) {
+      for (const item of index) {
         if (tagOnly) {
           if (!query) { if ((item.tags || []).length) scored.push({ item, score: 40 }); continue; }
           const hit = (item.tags || []).some(t => t.toLowerCase().includes(query));
@@ -9708,7 +9757,8 @@
     }
     function searchExtraRows(text, items) {
       const rows = [], direct = looksLikeUrl(text);
-      if (direct && canEdit() && !items.some(item => siteOrigin(item.url) === siteOrigin(direct))) rows.push({ type: 'add', url: direct });
+      // 按「是不是同一个页面」判断，不按站点：收过 github.com 不等于收过它下面的某个仓库。
+      if (direct && canEdit() && !items.some(item => dedupeKey(item.url) === dedupeKey(direct)) && !findDuplicates(direct).length) rows.push({ type: 'add', url: direct });
       // #标签 是收藏库内部的筛选语法，丢给搜索引擎、AI、笔记都没有意义。
       if (text.startsWith('#')) return rows;
       const todo = searchTodoText(text);

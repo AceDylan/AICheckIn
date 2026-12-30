@@ -11,7 +11,7 @@ import tempfile
 import unittest
 
 from tests._support import StoreIsolationMixin, app_module  # noqa: F401  须早于 app 导入
-from app import app, find_duplicate_links, link_dedupe_key  # noqa: E402
+from app import app, find_duplicate_links, link_dedupe_key, strip_tracking  # noqa: E402
 
 NODE = shutil.which("node")
 TEMPLATE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "templates", "index.html")
@@ -28,6 +28,22 @@ PAIRS = [
     ("https://example.com/?a=1", "https://example.com/?a=2", False),
     ("https://example.com", "https://other.com", False),
     ("https://example.com:8443/x", "https://example.com/x", False),
+    # 分享出来的链接带着来源参数，打开的是同一个页面。
+    ("https://example.com/a?utm_source=tg&utm_medium=share", "https://example.com/a", True),
+    ("https://www.bilibili.com/video/BV1?spm_id_from=333.1&vd_source=abc&p=2", "https://bilibili.com/video/BV1?p=2", True),
+    ("https://example.com/a?id=1&utm_source=x#c", "https://example.com/a?id=1", True),
+    # 名字像、但不是追踪参数的不动；去掉会打不开的也不动。
+    ("https://example.com/a?utmost=1", "https://example.com/a", False),
+    ("https://www.xiaohongshu.com/explore/1?xsec_token=T", "https://www.xiaohongshu.com/explore/1", False),
+]
+
+# (原网址, 收藏时存下的网址)：没有可去的必须一个字符都不变。
+STRIPPED = [
+    ("https://example.com/a?utm_source=tg", "https://example.com/a"),
+    ("https://example.com/a?b=1&utm_source=tg&c=%E4%BD%A0#s?x=1", "https://example.com/a?b=1&c=%E4%BD%A0#s?x=1"),
+    ("https://example.com/a?b=1&&c", "https://example.com/a?b=1&&c"),
+    ("https://example.com/#/page?utm_source=x", "https://example.com/#/page?utm_source=x"),
+    ("https://example.com", "https://example.com"),
 ]
 
 
@@ -35,6 +51,11 @@ class DedupeKeyTest(unittest.TestCase):
     def test_normalisation_rules(self):
         for a, b, same in PAIRS:
             self.assertEqual(link_dedupe_key(a) == link_dedupe_key(b), same, "%s vs %s" % (a, b))
+
+    def test_strip_tracking_keeps_everything_else_untouched(self):
+        for raw, clean in STRIPPED:
+            self.assertEqual(strip_tracking(raw), clean)
+        self.assertEqual(strip_tracking(None), "")
 
     def test_blank_input_never_matches(self):
         for blank in ("", None, "   "):
@@ -57,7 +78,8 @@ class DedupeKeyParityTest(unittest.TestCase):
         end = blob.index("// 在全部分组里找同指一处的既有网址")
         script = (blob[start:end]
                   + "\nconst PAIRS = %s;\n" % json.dumps([[a, b] for a, b, _ in PAIRS])
-                  + "console.log(JSON.stringify(PAIRS.map(([a, b]) => dedupeKey(a) === dedupeKey(b))));")
+                  + "const STRIPPED = %s;\n" % json.dumps([a for a, _ in STRIPPED])
+                  + "console.log(JSON.stringify([PAIRS.map(([a, b]) => dedupeKey(a) === dedupeKey(b)), STRIPPED.map(stripTracking)]));")
         with tempfile.NamedTemporaryFile("w", suffix=".mjs", delete=False, encoding="utf-8") as fh:
             fh.write(script)
             path = fh.name
@@ -67,7 +89,8 @@ class DedupeKeyParityTest(unittest.TestCase):
             js = json.loads(proc.stdout.strip())
         finally:
             os.unlink(path)
-        self.assertEqual(js, [same for _, _, same in PAIRS])
+        self.assertEqual(js[0], [same for _, _, same in PAIRS])
+        self.assertEqual(js[1], [clean for _, clean in STRIPPED])
 
 
 class DuplicateApiTest(StoreIsolationMixin, unittest.TestCase):

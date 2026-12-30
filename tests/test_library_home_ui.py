@@ -395,6 +395,9 @@ class LibraryHomeUiTest(unittest.TestCase):
             assert.deepEqual(rows.map(r => r.type), ['url', 'add', 'web']);
             assert.equal(rows[0].url, 'https://new-site.example/path');
             assert.deepEqual(homeSearchRows('docs.example').map(r => r.type), ['url', 'item', 'web']);
+            // 收过这个站点，不等于收过它下面的另一页：照样给「收藏它」；带追踪参数的同一页不算新的。
+            assert.ok(homeSearchRows('docs.example/another/page').some(r => r.type === 'add'));
+            assert.ok(!homeSearchRows('https://docs.example/?utm_source=tg').some(r => r.type === 'add'));
             // #标签 是库内语法，不丢给搜索引擎。
             assert.ok(!homeSearchRows('#ai').some(r => r.type === 'web'));
             for (const text of ['hello world', 'javascript:alert(1)', 'just-a-word', 'a b.com'])
@@ -404,6 +407,30 @@ class LibraryHomeUiTest(unittest.TestCase):
             // 行内容全部转义。
             const html = homeSearchRowHtml({ type: 'web', query: '<img src=x onerror=1>' }, 0);
             assert.ok(!html.includes('<img'));
+        """)
+
+    def test_several_words_all_have_to_match_in_any_order(self):
+        self.run_js("""
+            STATE.link_groups[1].links = [
+                { id: 'a', name: 'Claude 文档', url: 'https://docs.a.example', tags: ['ai', 'read later'], desc: '接口说明' },
+                { id: 'b', name: 'Claude 状态页', url: 'https://status.a.example', tags: ['ai'] },
+                { id: 'c', name: '文档模板', url: 'https://tpl.example', tags: ['工作'] },
+            ];
+            const names = (q) => omniSearch(q).filter(x => x.kind === 'link').map(x => x.title);
+            assert.deepEqual(names('文档 claude'), ['Claude 文档']);
+            assert.deepEqual(names('claude 接口'), ['Claude 文档']);
+            assert.deepEqual(names('claude -状态'), ['Claude 文档']);
+            assert.deepEqual(names('#ai 状态'), ['Claude 状态页']);
+            assert.deepEqual(names('#read later'), ['Claude 文档']);          // 标签本身带空格时仍按整串找
+            assert.deepEqual(names('claude 没有这个词'), []);
+            assert.deepEqual(names('-状态'), []);                             // 只有减号开头的词：当普通文字
+            // 分组页自己的搜索框同一套规则。
+            LIB.page = 'second';
+            const inGroup = (q) => { $('bmSearch').value = q; return currentGroupMatches(findGroup('second')).visible.map(({ l }) => l.name); };
+            assert.deepEqual(inGroup('文档 claude'), ['Claude 文档']);
+            assert.deepEqual(inGroup('文档 -claude'), ['文档模板']);
+            assert.deepEqual(inGroup('#ai'), ['Claude 文档', 'Claude 状态页']);
+            $('bmSearch').value = ''; LIB.page = '@home';
         """)
 
     def test_enter_runs_a_web_search_with_the_chosen_engine(self):

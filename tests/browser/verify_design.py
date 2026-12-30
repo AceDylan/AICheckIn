@@ -156,7 +156,7 @@ addEventListener('message', e => {
   setTimeout(() => post(answer), window.__mode === 'slow' ? 400 : 0);
 });
 const box = document.createElement('div'); box.id = 'fakeBox'; box.innerHTML = '<div class="same"><button class="deep" onclick="window.__clicks++">深处的按钮</button></div>';
-box.style.cssText = 'position:absolute;left:60px;top:55%%;width:240px;height:90px;background:#ddd';
+box.style.cssText = 'position:absolute;left:60px;top:55%%;width:240px;height:90px;background:rgb(221,221,221)';
 box.firstChild.style.cssText = 'height:90px'; box.querySelector('button').style.cssText = 'margin:20px;width:120px;height:40px';
 document.body.append(box);
 """
@@ -182,8 +182,8 @@ def embeds(b, width, height, mobile, name):
     page.set_default_timeout(8000)
     narrow = page.evaluate("() => innerWidth <= 760")
     tap = page.touchscreen.tap if mobile else page.mouse.click
-    for view, label, repo in (("chat", "AI 聊天", "HaloWebUI 界面需求，照 /root/HaloWebUI 仓库"), ("vault", "笔记", "WebObsidian 界面需求，照 /root/work/webobsidian 仓库"),
-                              ("fleet", "监控", "CFSM-SAO 界面需求，照 /root/work/cfsm-sao 仓库"), ("gateway", "网关", "llm-gateway 界面需求，照 /root/work/llm-gateway 仓库")):
+    for view, label, repo in (("chat", "AI 聊天", ("HaloWebUI 界面需求，照 ", "/HaloWebUI 仓库")), ("vault", "笔记", ("WebObsidian 界面需求，照 ", "/webobsidian 仓库")),
+                              ("fleet", "监控", ("CFSM-SAO 界面需求，照 ", "/cfsm-sao 仓库")), ("gateway", "网关", ("llm-gateway 界面需求，照 ", "/llm-gateway 仓库"))):
         who = "%s · %s" % (name, label)
         page.evaluate("(v) => switchView(v)", view)
         page.wait_for_function("(v) => frameShown(v)", arg=view, timeout=25000)
@@ -205,7 +205,7 @@ def embeds(b, width, height, mobile, name):
         page.click("#designNext")
         page.wait_for_selector("#designModal.show")
         text = page.evaluate("() => HubDesign.compose(DESIGN.info, '太挤了', 'plan')")
-        check(who + "：需求写的是它自己的仓库", text.startswith("/officlaude " + repo), text)
+        check(who + "：需求写的是它自己的仓库", text.startswith("/officlaude " + repo[0]) and repo[1] in text.splitlines()[0], text)
         check(who + "：带上框内路径和框的大小", "div.same < div#fakeBox" in text and "%d×%d（内嵌" % (round(outer["width"]), round(outer["height"])) in text, text)
         page.evaluate("() => document.getElementById('designCancel').click()")
         page.wait_for_timeout(300)
