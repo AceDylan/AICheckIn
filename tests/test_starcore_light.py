@@ -372,6 +372,15 @@ class FlaskContractTest(StoreIsolationMixin, unittest.TestCase):
                 /api/wallpaper
             """,
         }
+        # 收藏库扩展（hub_library.py）加的。
+        for method, paths in {
+            "GET": """/api/pages/search /api/pages/<pid> /api/trash /api/library/bookmarks.html /api/library/check /api/watch /api/feeds""",
+            "POST": """/api/later /api/later/clear /api/pages/<pid> /api/trash/restore /api/trash/purge /api/links/batch /api/tags/rename
+                       /api/library/bookmarks /api/library/check /api/watch /api/feeds""",
+            "PUT": """/api/later/<iid> /api/links/<lid>/extra /api/links/<lid>/watch /api/library/keywords /api/library/rules /api/feeds""",
+            "DELETE": """/api/later/<iid> /api/pages/<pid> /api/library/check /api/feeds/<fid>""",
+        }.items():
+            routes[method] += "\n" + paths
         expected = {(method, path) for method, paths in routes.items() for path in paths.split()}
         expected.update(("HEAD", path) for path in routes["GET"].split())
         expected.update(("OPTIONS", path) for paths in routes.values() for path in paths.split())
@@ -384,7 +393,7 @@ class FlaskContractTest(StoreIsolationMixin, unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(set(response.get_json()), set("""
             admin_required admin_unlocked bookmarks chat configs configs_hidden deck deck_error deck_locked
-            gateway_embed holidays link_groups locked monitor_embed ok private proxy_configured proxy_url
+            gateway_embed holidays library link_groups locked monitor_embed ok private proxy_configured proxy_url
             quotas_ready quotas_reason refresh route_card schedule scheduler_running todos todos_error todos_locked vault vault_embed wallpaper
         """.split()))
         self.assertCountEqual(app_module.SYNC_PREF_NAMES, """

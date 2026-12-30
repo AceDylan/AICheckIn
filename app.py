@@ -47,6 +47,7 @@ sys.path.insert(0, str(_HERE))
 sys.path.insert(0, str(_HERE.parent))
 
 import gyqd  # noqa: E402
+import hub_library  # noqa: E402
 
 app = Flask(__name__)
 
@@ -3877,6 +3878,7 @@ def api_configs():
             "wallpaper": {"custom": False, "v": "", "lum": None},
             "todos": [], "todos_locked": True,
             "deck": _coerce_deck({}), "deck_locked": True, "deck_error": "",
+            "library": {"locked": True},
             "holidays": {"plans": {}},
             # 未解锁：连「有没有 AI 聊天 / 笔记服务、它们在哪」都不说。
             "chat": None, "vault": None, "vault_embed": None, "monitor_embed": None, "gateway_embed": None,
@@ -3965,6 +3967,8 @@ def api_configs():
         "wallpaper": public_wallpaper(),
         "todos": todos, "todos_locked": not unlocked, "todos_error": todos_error,
         "deck": deck, "deck_locked": not unlocked, "deck_error": deck_error,
+        # 稍后看、备注、监测状态这些：和待办一样只给管理员，没解锁连条数都不说。
+        "library": hub_library.state_for_page(unlocked),
         "holidays": holidays,
         # 「AI 聊天」标签页：HaloWebUI 的地址只给已解锁的人（没设管理密码时人人都算已解锁）。
         # 免登录票据另走 POST /api/chat/ticket，这里只有地址。
@@ -4808,8 +4812,8 @@ _LINK_ALIVE_BUT_GUARDED = frozenset({401, 403, 405, 406, 429, 503})
 LINK_CHECK_STATUSES = ("ok", "blocked", "missing", "error", "unreachable")
 
 
-def _link_probe_once(url, proxy, method, timeout):
-    """发一次请求，只要状态码。返回 int，0 表示根本没连上。
+def _link_probe_once(url, proxy, method, timeout, hops=None):
+    """发一次请求，只要状态码。返回 int，0 表示根本没连上。hops 给个列表就把跳转记进去。
 
     注意 urllib.request.Request() 本身就会对畸形网址抛 ValueError，所以构造也要
     放进 try 里——否则一条坏数据就能让整个分组的检查以 500 收场。
@@ -4819,6 +4823,9 @@ def _link_probe_once(url, proxy, method, timeout):
     # 探测结果仍然有参考价值（比把它一律报成不可达要好）。
     if proxy and not proxy.lower().startswith("socks"):
         handlers.append(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
+    if hops is not None:
+        del hops[:]          # HEAD 不算数、换 GET 重问时，从头记
+        handlers.append(_HopRecorder(hops))
     opener = urllib.request.build_opener(*handlers)
     try:
         req = urllib.request.Request(url, headers=dict(_FAVICON_HEADERS), method=method)
@@ -4850,15 +4857,16 @@ def classify_link_code(code):
     return "error"
 
 
-def probe_link(url, proxy="", timeout=LINK_CHECK_TIMEOUT):
+def probe_link(url, proxy="", timeout=LINK_CHECK_TIMEOUT, hops=None):
     """探测单个网址。返回 (status, code)。
 
     先 HEAD（省流量）；只有 2xx/3xx 才直接采信。其余状态统一用 GET 再确认，
     避免站点/WAF 对 HEAD 返回 4xx/5xx、但正常 GET 实际可访问时产生误判。
     """
-    code = _link_probe_once(url, proxy, "HEAD", timeout)
+    extra = {} if hops is None else {"hops": hops}
+    code = _link_probe_once(url, proxy, "HEAD", timeout, **extra)
     if not (200 <= code < 400):
-        code = _link_probe_once(url, proxy, "GET", timeout)
+        code = _link_probe_once(url, proxy, "GET", timeout, **extra)
     return classify_link_code(code), code
 
 
@@ -5170,11 +5178,17 @@ def api_link_group_delete(_payload, gid):
     pos, group = _find_group(store, gid)
     if group is None:
         return jsonify({"ok": False, "error": "分组不存在"}), 404
+    # 整个分组先进回收站（30 天内能原样找回）；放不进去就不删，把原因说出来。
+    try:
+        trashed = hub_library.put_in_trash("group", group, group["links"], [pos])
+    except RuntimeError as exc:
+        return jsonify({"ok": False, "error": "没有删除：{0}".format(exc)}), 500
     store["link_groups"].pop(pos)
     err = _save_store_or_error(store)
     if err:
+        hub_library.take_out_of_trash(trashed)
         return err
-    return _link_groups_response(store)
+    return _link_groups_response(store, trashed=trashed, library=hub_library.state_for_page(True))
 
 
 @app.post("/api/link_groups/reorder")
@@ -5286,11 +5300,16 @@ def api_link_delete(_payload, gid, lid):
     lpos, link = _find_link(group, lid)
     if link is None:
         return jsonify({"ok": False, "error": "链接不存在"}), 404
+    try:
+        trashed = hub_library.put_in_trash("link", group, [link], [lpos])
+    except RuntimeError as exc:
+        return jsonify({"ok": False, "error": "没有删除：{0}".format(exc)}), 500
     group["links"].pop(lpos)
     err = _save_store_or_error(store)
     if err:
+        hub_library.take_out_of_trash(trashed)
         return err
-    return _link_groups_response(store)
+    return _link_groups_response(store, trashed=trashed, library=hub_library.state_for_page(True))
 
 
 @app.post("/api/link_groups/<gid>/check")
@@ -5396,6 +5415,17 @@ class _FaviconRedirectHandler(urllib.request.HTTPRedirectHandler):
         return urllib.request.HTTPRedirectHandler.redirect_request(
             self, req, fp, code, msg, headers, newurl
         )
+
+
+class _HopRecorder(_FaviconRedirectHandler):
+    """记下一路的跳转（状态码, 新地址），用来判断是不是永久搬了家。"""
+
+    def __init__(self, hops):
+        self.hops = hops
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        self.hops.append((code, newurl))
+        return _FaviconRedirectHandler.redirect_request(self, req, fp, code, msg, headers, newurl)
 
 
 def favicon_origin(url):
@@ -5848,7 +5878,7 @@ def api_favicon():
     if not origin:
         return jsonify({"ok": False, "error": "网址无效"}), 400
     allowed, proxy = _favicon_context()
-    if origin not in allowed:
+    if origin not in allowed and not (admin_ok() and hub_library.knows_origin(origin)):   # 稍后看 / 订阅里的站点：只有管理员能取
         return _favicon_missing()
     hit = _favicon_cache_read(origin)
     if hit is None:
@@ -7777,6 +7807,7 @@ def api_export():
         # 待办存在单独的 todos.json 里，导出时并进来，一份文件带走全部数据；首页组件的倒数日 / 便签（deck.json）同理。
         store["todos"] = read_todos()
         store["deck"] = read_deck()
+        store["library"] = hub_library.export_state()   # 稍后看、备注、归类规则这些（library.json）；回收站和存下的正文不带
     except RuntimeError as exc:
         return jsonify({"ok": False, "error": str(exc)}), 500
     return jsonify(store)
@@ -7861,6 +7892,8 @@ def api_import():
         if isinstance(payload, dict) and isinstance(payload.get("deck"), dict):
             imported_deck = _coerce_deck(payload["deck"])
             mutate_deck(lambda deck: deck.update(imported_deck))
+        if isinstance(payload, dict) and isinstance(payload.get("library"), dict):
+            hub_library.import_state(payload["library"])
     except ValueError as exc:
         return jsonify({"ok": False, "error": str(exc)}), 400
     except RuntimeError as exc:
@@ -8886,7 +8919,7 @@ def _refresh_tick():
 
 def _scheduler_loop():
     while True:
-        for tick in (_scheduler_tick, _retry_tick, _refresh_tick):
+        for tick in (_scheduler_tick, _retry_tick, _refresh_tick, hub_library.tick):
             try:
                 tick()
             except Exception:  # noqa: BLE001 - 调度线程必须长存。
@@ -8902,6 +8935,8 @@ def start_scheduler():
     _sched_thread.start()
 
 
+# 收藏库的扩展（稍后看、回收站、体检、订阅……）在自己的模块里，这里把路由、备份和调度接上。
+hub_library.install(sys.modules[__name__])
 # 模块导入即启动调度（gunicorn 单 worker 下仅启动一次）。
 start_scheduler()
 # 「AI 聊天」的启动握手：后台线程，不阻塞启动，失败也只是记一笔。
