@@ -5,7 +5,8 @@ from unittest import mock
 
 from tests._support import StoreIsolationMixin, app_module  # noqa: F401
 import app as hub_app  # noqa: E402
-from app import app, compute_smoke_stats, read_deck  # noqa: E402
+from app import app, read_deck  # noqa: E402
+from hub_smoke import compute_stats  # noqa: E402
 
 TOKEN = "smoke-test-token-" + "x" * 24
 
@@ -43,7 +44,7 @@ class SmokeEnhancementTest(StoreIsolationMixin, unittest.TestCase):
             "cigs_per_day": 20,
             "pack_price": 30,
         }
-        st = compute_smoke_stats(smoke, today="2026-12-07")
+        st = compute_stats(smoke, today="2026-12-07")
         self.assertTrue(st["done_today"])
         self.assertEqual(st["streak"], 3)
         self.assertEqual(st["best"], 3)

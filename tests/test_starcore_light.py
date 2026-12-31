@@ -381,6 +381,7 @@ class FlaskContractTest(StoreIsolationMixin, unittest.TestCase):
             "DELETE": """/api/later/<iid> /api/pages/<pid> /api/library/check /api/feeds/<fid>""",
         }.items():
             routes[method] += "\n" + paths
+        routes["PUT"] += "\n/api/deck/smoke/count /api/deck/smoke/craving /api/deck/smoke/claim"      # 戒烟星球（外壳 v127）
         expected = {(method, path) for method, paths in routes.items() for path in paths.split()}
         expected.update(("HEAD", path) for path in routes["GET"].split())
         expected.update(("OPTIONS", path) for paths in routes.values() for path in paths.split())

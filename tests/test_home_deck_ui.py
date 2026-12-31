@@ -67,7 +67,7 @@ class DeckMarkupTest(StoreIsolationMixin, unittest.TestCase):
         smoke_form = self.block('id="smokeCfgForm"', "</form>")
         self.assertIn('autocomplete="off"', smoke_form)
         self.assertNotIn('type="password"', smoke_form)
-        for fid in ("smokeCigsInput", "smokePriceInput"):
+        for fid in ("smokeCigsInput", "smokePriceInput", "smokeStartInput", "smokeGoalInput", "smokeGoalPriceInput"):
             stag = re.search(rf'<input[^>]*id="{fid}"[^>]*>', smoke_form).group(0)
             for marker in ("data-1p-ignore", 'data-lpignore="true"', "data-bwignore", 'data-form-type="other"'):
                 self.assertIn(marker, stag)
@@ -649,14 +649,14 @@ class SmokeScriptTest(DeckScriptCase):
             assert.deepEqual([today - 39, today - 33, today - 26, today - 10, today].map(n => smokeLevel(long, n)), [1, 2, 3, 4, 4]);
         """, configs=self.days(*["2026-08-%02d" % d for d in range(1, 11)] + ["2026-09-17", "2026-09-18", "2026-09-19", "bad"]))
 
-    def test_card_renders_hero_goal_and_map(self):
+    def test_card_renders_hero_and_map_without_the_planet_script(self):
         self.run_js("""
             assert.equal($('smokeBox').hidden, false);
             assert.equal($('smokeStreak').textContent, '3');
-            assert.equal($('smokeSub').textContent, '累计 3 天 · 最长 3 天');
+            assert.equal($('smokeSub').textContent, '累计 3 天');
+            assert.equal($('smokeSub').title, '累计 3 天 · 最长 3 天');
             assert.equal($('smokeCheckText').textContent, '今天没抽烟');
             assert.equal($('deckSmokeMeta').textContent, '今天还没打卡');
-            assert.ok($('smokeGoal').innerHTML.includes('下一站 <b>7</b> 天 · 还差 4 天') && $('smokeGoal').innerHTML.includes('width:0.0%'));
             const map = $('smokeMap').innerHTML;
             assert.equal((map.match(/data-smoke-day=/g) || []).length, 19 * 7 + 7);   // 20 周：今天是周日，这一周正好满
             assert.equal((map.match(/is-future/g) || []).length, 0);

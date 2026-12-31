@@ -153,7 +153,7 @@ class DeckSmokeTest(DeckCase):
         self.assertFalse(self.deck_file().exists())
 
     def test_coerce_keeps_only_valid_unique_days_and_caps_the_list(self):
-        from app import MAX_SMOKE_DAYS
+        from hub_smoke import MAX_SMOKE_DAYS
         self.assertEqual(_coerce_deck({"smoke": {"days": ["2026-12-02", "bad", 5, "2026-12-01", "2026-12-02", None]}})["smoke"],
                          {"days": ["2026-12-01", "2026-12-02"]})
         self.assertEqual(_coerce_deck({"smoke": "x"})["smoke"], {"days": []})

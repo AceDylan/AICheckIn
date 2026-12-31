@@ -48,6 +48,7 @@ sys.path.insert(0, str(_HERE.parent))
 
 import gyqd  # noqa: E402
 import hub_library  # noqa: E402
+import hub_smoke  # noqa: E402
 
 app = Flask(__name__)
 
@@ -3296,7 +3297,7 @@ def cache_builtin_wallpapers(resp):
 
 # 开着的页面靠外壳的版本知道「部署过了」（见 templates/index.html「部署后自动换新版」）。版本 = 渲染结果加这几个
 # 静态文件的内容哈希：只改样式 / 脚本、页面正文一个字没动，也算新版。写进 <meta name="bh-build">，同时就是首页的 ETag。
-SHELL_FILES = ("app-v3.css", "halo-motion.js", "library.js", "design-pick.js", "sw.js")
+SHELL_FILES = ("app-v3.css", "halo-motion.js", "library.js", "smoke-catalog.js", "smoke-planet.js", "design-pick.js", "sw.js")
 SHELL_BUILD_SLOT = b"__BH_BUILD__"
 
 
@@ -6305,9 +6306,7 @@ DECK_WEATHER_NAME_MAX = 40
 DECK_WEATHER_REGION_MAX = 60
 DECK_CLOCKS_MAX = 6
 DECK_CLOCK_NAME_MAX = 16
-# 戒烟打卡：只存「哪些天打过卡」（YYYY-MM-DD，按浏览器本地日历），连续天数、热力图都在页面里现算。
-# 十年出头的量；再多只留最近的。未来的日子不收（给时区留 14 小时余量）。
-MAX_SMOKE_DAYS = 3700
+# 戒烟星球的数据规则（没抽的日子、根数、烟瘾、愿望、开始日）在 hub_smoke.py，这里只管鉴权、读写和路由。
 _CLOCK_TZ_RE = re.compile(r"^(?:UTC|[A-Z][A-Za-z_]+(?:/[A-Za-z0-9_+\-]+){1,2})$")
 _DECK_DATE_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
 # 跟着登录同步的偏好：名字白名单与页面里的 SYNC_PREFS 一致；值只收 Cookie 本来就允许的字符（不会拼坏 Cookie）。
@@ -6386,23 +6385,10 @@ def _coerce_deck(raw):
                      "updated_at": _todo_stamp(memo.get("updated_at"))},
             "weather": _coerce_weather_place(raw.get("weather")),
             "clocks": _coerce_clocks(raw.get("clocks")),
-            "smoke": _coerce_smoke(raw.get("smoke")),
+            "smoke": hub_smoke.coerce(raw.get("smoke")),
             "prefs": _coerce_prefs(raw.get("prefs"))}
 
 
-SMOKE_MILESTONES = (1, 3, 7, 14, 21, 30, 60, 90, 100, 180, 365, 500, 730, 1000)
-SMOKE_HEALTH_TIPS = (
-    (365, "已满 1 年：心血管相关风险显著降低"),
-    (180, "已满半年：呼吸道感染风险下降"),
-    (90, "已满 3 个月：肺功能明显好转"),
-    (60, "已满 2 个月：气喘减少，睡眠和精力更稳"),
-    (30, "已满 1 个月：咳嗽与胸闷减轻，肺纤毛加速修复"),
-    (21, "已满 3 周：日常习惯松动，烟瘾波峰变短"),
-    (14, "已满 2 周：血液循环与体力逐步改善"),
-    (7, "已满 1 周：味觉和嗅觉灵敏度开始恢复"),
-    (3, "已过 72 小时：尼古丁基本排出，呼吸更轻松"),
-    (1, "已过 24 小时：体内一氧化碳明显下降，血氧回升"),
-)
 SMOKE_API_TOKEN = os.environ.get("HUB_SMOKE_TOKEN", "").strip()
 if SMOKE_API_TOKEN and len(SMOKE_API_TOKEN) < CHAT_SECRET_MIN_LEN:
     sys.stderr.write("[gyqd-web] 警告：HUB_SMOKE_TOKEN 少于 {0} 个字符，已忽略，戒烟外部接口未启用\n"
@@ -6421,125 +6407,6 @@ def _smoke_bearer_ok():
         and scheme.lower() == "bearer"
         and hmac.compare_digest(token.strip().encode("utf-8"), SMOKE_API_TOKEN.encode("utf-8"))
     )
-
-
-def _smoke_today_bjt():
-    tz = datetime.timezone(datetime.timedelta(hours=8))
-    return datetime.datetime.now(tz).date().isoformat()
-
-
-def _clean_smoke_number(val, name, low, high, is_int=False):
-    if val is None or val == "":
-        return None
-    if isinstance(val, bool):
-        raise ValueError("{0}无效".format(name))
-    try:
-        num = int(val) if is_int and not isinstance(val, float) else float(val)
-    except (TypeError, ValueError):
-        raise ValueError("{0}无效".format(name))
-    if num != num or num == float("inf") or num == float("-inf"):
-        raise ValueError("{0}无效".format(name))
-    if is_int:
-        if num != int(num):
-            raise ValueError("{0}需为整数".format(name))
-        num = int(num)
-    if num == 0:
-        return None
-    if not (low <= num <= high):
-        raise ValueError("{0}需在 {1}–{2} 之间".format(name, low, high))
-    return num if is_int else round(num, 2)
-
-
-def _coerce_smoke(raw):
-    """戒烟打卡：{"days": [升序、去重、合法日期]}，可选 cigs_per_day / pack_price / cigs_per_pack。"""
-    raw = raw if isinstance(raw, dict) else {}
-    items = raw.get("days") if isinstance(raw.get("days"), list) else []
-    days = sorted({d for d in (_valid_deck_date(x) for x in items if isinstance(x, str)) if d})
-    out = {"days": days[-MAX_SMOKE_DAYS:]}
-    for key, lo, hi, is_int in (
-        ("cigs_per_day", 1, 200, True),
-        ("pack_price", 0.1, 1000, False),
-        ("cigs_per_pack", 1, 100, True),
-    ):
-        try:
-            v = _clean_smoke_number(raw.get(key), key, lo, hi, is_int=is_int)
-        except ValueError:
-            v = None
-        if v is not None:
-            out[key] = v
-    if "cigs_per_pack" in out and out["cigs_per_pack"] == 20 and "cigs_per_day" not in out and "pack_price" not in out:
-        out.pop("cigs_per_pack", None)
-    return out
-
-
-def compute_smoke_stats(smoke, today=None):
-    """计算连续天数、最长记录、累计天数、下一里程碑、健康提示与少抽/省钱统计。"""
-    today_str = today or _smoke_today_bjt()
-    today_d = datetime.date.fromisoformat(today_str)
-    day_objs = sorted({datetime.date.fromisoformat(d) for d in smoke.get("days") or []})
-    day_set = set(day_objs)
-    done_today = today_d in day_set
-    cursor = today_d if done_today else (today_d - datetime.timedelta(days=1))
-    streak = 0
-    while cursor in day_set:
-        streak += 1
-        cursor -= datetime.timedelta(days=1)
-    best = 0
-    run = 0
-    prev = None
-    for d in day_objs:
-        run = run + 1 if (prev is not None and (d - prev).days == 1) else 1
-        if run > best:
-            best = run
-        prev = d
-    next_m = next((m for m in SMOKE_MILESTONES if m > streak), 0)
-    last_m = max((m for m in SMOKE_MILESTONES if m <= streak), default=0)
-    health_tip = "打卡第 1 天，24 小时内一氧化碳水平开始回落"
-    for days_req, tip in SMOKE_HEALTH_TIPS:
-        if streak >= days_req:
-            health_tip = tip
-            break
-    total = len(day_objs)
-    cpd = smoke.get("cigs_per_day")
-    price = smoke.get("pack_price")
-    cpp = smoke.get("cigs_per_pack") or 20
-    avoided = total * cpd if cpd else None
-    saved = round(avoided * price / cpp, 1) if (avoided is not None and price) else None
-    return {
-        "today": today_str,
-        "done_today": done_today,
-        "streak": streak,
-        "best": best,
-        "total": total,
-        "next_milestone": next_m,
-        "last_milestone": last_m,
-        "health_tip": health_tip,
-        "avoided_cigs": avoided,
-        "saved_yuan": saved,
-    }
-
-
-def _apply_smoke_config(smoke, payload):
-    updated = dict(smoke)
-    if "cigs_per_day" in payload:
-        v = _clean_smoke_number(payload.get("cigs_per_day"), "每日支数", 1, 200, is_int=True)
-        if v is None:
-            updated.pop("cigs_per_day", None)
-        else:
-            updated["cigs_per_day"] = v
-    if "pack_price" in payload:
-        v = _clean_smoke_number(payload.get("pack_price"), "每包价格", 0.1, 1000, is_int=False)
-        if v is None:
-            updated.pop("pack_price", None)
-        else:
-            updated["pack_price"] = v
-    if "cigs_per_pack" in payload:
-        v = _clean_smoke_number(payload.get("cigs_per_pack"), "每包支数", 1, 100, is_int=True)
-        if v is None or v == 20:
-            updated.pop("cigs_per_pack", None)
-        else:
-            updated["cigs_per_pack"] = v
-    return _coerce_smoke(updated)
 
 
 def _coerce_prefs(raw):
@@ -6711,44 +6578,68 @@ def api_deck_memo():
     return _deck_call(change)
 
 
-@app.put("/api/deck/smoke")
-def api_deck_smoke():
-    """{"date": "YYYY-MM-DD", "done": true / false}：记下或撤回某一天。给的是结果不是「切换」，重发一次也不会翻回去。"""
+def _smoke_date(value):
+    """写接口收的日期：不成形、或还没到的都不收（给时区留 14 小时余量）。"""
+    date = hub_smoke.valid_date(value) if isinstance(value, str) else ""
+    if not date:
+        raise ValueError("日期无效（格式 YYYY-MM-DD）")
+    if date > hub_smoke.latest_date():
+        raise ValueError("还没到这一天，不能提前打卡")
+    return date
+
+
+def _smoke_at(value):
+    at = hub_smoke.valid_at(value) if isinstance(value, str) else ""
+    if not at:
+        raise ValueError("时间无效（格式 YYYY-MM-DDTHH:MM:SS）")
+    _smoke_date(at[:10])
+    return at
+
+
+def _smoke_call(change):
+    """戒烟写接口：change(smoke, payload) 返回改好的那一份。给的都是结果不是「切换」，重发一次不会翻回去或多记。"""
     payload = request.get_json(silent=True)
     payload = payload if isinstance(payload, dict) else {}
+    return _deck_call(lambda deck: deck.update(smoke=change(deck["smoke"], payload)))
 
-    def change(deck):
-        date = _valid_deck_date(payload.get("date")) if isinstance(payload.get("date"), str) else ""
-        if not date:
-            raise ValueError("日期无效（格式 YYYY-MM-DD）")
-        latest = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=14)).date().isoformat()
-        if date > latest:
-            raise ValueError("还没到这一天，不能提前打卡")
-        done = payload.get("done")
-        if not isinstance(done, bool):
+
+@app.put("/api/deck/smoke")
+def api_deck_smoke():
+    """{"date": "YYYY-MM-DD", "done": true / false}：记下或撤回某一天没抽烟。"""
+    def change(smoke, payload):
+        date = _smoke_date(payload.get("date"))
+        if not isinstance(payload.get("done"), bool):
             raise ValueError("done 需为 true 或 false")
-        days = set(deck["smoke"]["days"])
-        if done:
-            days.add(date)
-        else:
-            days.discard(date)
-        updated = dict(deck["smoke"])
-        updated["days"] = sorted(days)[-MAX_SMOKE_DAYS:]
-        deck["smoke"] = _coerce_smoke(updated)
-    return _deck_call(change)
+        return hub_smoke.set_day(smoke, date, payload["done"])
+    return _smoke_call(change)
+
+
+@app.put("/api/deck/smoke/count")
+def api_deck_smoke_count():
+    """{"date": "YYYY-MM-DD", "count": N}：那天抽了几根；0 = 清掉。"""
+    return _smoke_call(lambda smoke, payload: hub_smoke.set_count(smoke, _smoke_date(payload.get("date")), payload.get("count")))
+
+
+@app.put("/api/deck/smoke/craving")
+def api_deck_smoke_craving():
+    """{"at": "YYYY-MM-DDTHH:MM:SS", "ok": true / false / null}：一次想抽烟，扛过去了没有；null = 去掉这一次。"""
+    return _smoke_call(lambda smoke, payload: hub_smoke.set_craving(smoke, _smoke_at(payload.get("at")), payload.get("ok")))
+
+
+@app.put("/api/deck/smoke/claim")
+def api_deck_smoke_claim():
+    """{"name": 目标名, "date": "YYYY-MM-DD"}：钱攒够了，把它从「正在攒」挪到「已经买到」。"""
+    return _smoke_call(lambda smoke, payload: hub_smoke.claim_goal(smoke, payload.get("name"), _smoke_date(payload.get("date"))))
 
 
 @app.put("/api/deck/smoke/config")
 def api_deck_smoke_config():
-    """配置可选的每日支数/烟价/每包支数，用于显示少抽根数与省钱金额。"""
-    payload = request.get_json(silent=True)
-    payload = payload if isinstance(payload, dict) else {}
-
-    def change(deck):
-        if not any(k in payload for k in ("cigs_per_day", "pack_price", "cigs_per_pack")):
-            raise ValueError("请提供 cigs_per_day、pack_price 或 cigs_per_pack")
-        deck["smoke"] = _apply_smoke_config(deck["smoke"], payload)
-    return _deck_call(change)
+    """平时每天几根、烟价、每包几根、想买的东西、哪天开始；只改带来的那几项。"""
+    def change(smoke, payload):
+        if not any(k in payload for k in hub_smoke.CONFIG_KEYS):
+            raise ValueError("请提供 cigs_per_day、pack_price、cigs_per_pack、goal 或 start")
+        return hub_smoke.apply_config(smoke, payload)
+    return _smoke_call(change)
 
 
 @app.get("/api/smoke/status")
@@ -6765,12 +6656,14 @@ def api_smoke_status():
     today = request.args.get("today", "").strip()
     if today and not _valid_deck_date(today):
         return jsonify({"ok": False, "error": "today 日期无效"}), 400
-    return jsonify({"ok": True, "smoke": smoke, "stats": compute_smoke_stats(smoke, today or None)})
+    return jsonify({"ok": True, "smoke": smoke, "stats": hub_smoke.compute_stats(smoke, today or None)})
 
 
 @app.put("/api/smoke/checkin")
 def api_smoke_checkin():
-    """外部联动打卡/撤回/改参数（Bearer HUB_SMOKE_TOKEN，幂等，只改 smoke）。"""
+    """外部联动（Bearer HUB_SMOKE_TOKEN，幂等，只改 smoke）：打卡 / 撤回、记根数、记一次烟瘾、改设置。
+
+    done 与 count 二选一；date 不给就是北京时间今天。craving 带 at 时按 at 去重，不带就是此刻。"""
     if not smoke_api_enabled():
         return jsonify({"ok": False, "error": "接口不存在"}), 404
     if not _smoke_bearer_ok():
@@ -6778,45 +6671,40 @@ def api_smoke_checkin():
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
         return jsonify({"ok": False, "error": "请求体需为 JSON 对象"}), 400
-    has_done = "done" in payload
-    has_cfg = any(k in payload for k in ("cigs_per_day", "pack_price", "cigs_per_pack"))
-    if not has_done and not has_cfg:
-        return jsonify({"ok": False, "error": "请提供 done 或配置字段"}), 400
-    target_date = None
-    if has_done:
-        raw_date = payload.get("date")
-        target_date = _smoke_today_bjt() if raw_date in (None, "") else (
-            _valid_deck_date(raw_date) if isinstance(raw_date, str) else ""
-        )
-        if not target_date:
-            return jsonify({"ok": False, "error": "日期无效（格式 YYYY-MM-DD）"}), 400
-        latest = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=14)).date().isoformat()
-        if target_date > latest:
-            return jsonify({"ok": False, "error": "还没到这一天，不能提前打卡"}), 400
-        if not isinstance(payload.get("done"), bool):
-            return jsonify({"ok": False, "error": "done 需为 true 或 false"}), 400
 
     def change(deck):
-        smoke = dict(deck["smoke"])
-        if has_done:
-            days = set(smoke.get("days") or [])
-            if payload["done"]:
-                days.add(target_date)
+        smoke = deck["smoke"]
+        if "done" in payload and "count" in payload:
+            raise ValueError("done 和 count 只能给一个")
+        touched = False
+        if "done" in payload or "count" in payload:
+            raw = payload.get("date")
+            date = hub_smoke.today_bjt() if raw in (None, "") else _smoke_date(raw)
+            touched = True
+            if "count" in payload:
+                smoke = hub_smoke.set_count(smoke, date, payload["count"])
+            elif isinstance(payload["done"], bool):
+                smoke = hub_smoke.set_day(smoke, date, payload["done"])
             else:
-                days.discard(target_date)
-            smoke["days"] = sorted(days)[-MAX_SMOKE_DAYS:]
-        if has_cfg:
-            smoke = _apply_smoke_config(smoke, payload)
-        deck["smoke"] = _coerce_smoke(smoke)
+                raise ValueError("done 需为 true 或 false")
+        if "craving" in payload:
+            touched = True
+            at = hub_smoke.now_bjt() if payload.get("at") in (None, "") else _smoke_at(payload.get("at"))
+            smoke = hub_smoke.set_craving(smoke, at, payload["craving"])
+        if any(k in payload for k in hub_smoke.CONFIG_KEYS):
+            touched = True
+            smoke = hub_smoke.apply_config(smoke, payload)
+        if not touched:
+            raise ValueError("请提供 done、count、craving 或配置字段")
+        deck["smoke"] = smoke
 
     try:
-        deck = mutate_deck(change)
+        smoke = mutate_deck(change)["smoke"]
     except ValueError as exc:
         return jsonify({"ok": False, "error": str(exc)}), 400
     except RuntimeError as exc:
         return jsonify({"ok": False, "error": str(exc)}), 500
-    smoke = deck["smoke"]
-    return jsonify({"ok": True, "smoke": smoke, "stats": compute_smoke_stats(smoke)})
+    return jsonify({"ok": True, "smoke": smoke, "stats": hub_smoke.compute_stats(smoke)})
 
 
 @app.put("/api/deck/prefs")

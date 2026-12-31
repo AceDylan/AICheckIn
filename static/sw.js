@@ -77,12 +77,15 @@
 // v124：部署后开着的页面空闲时自己换新版（版本写在页面里，换之前清掉这里的旧外壳）。
 // v125：替「AI 聊天」里的 HaloWebUI 打开置顶小窗（浏览器只许最外层的网页开）。
 // v126：收藏库扩展（library.js）：稍后看、阅读、多选整理、回收站、标签、体检、在线监测、订阅、搜索直达、归类规则、书签文件。
-const CACHE_VERSION = 'bh-shell-v126';
+// v127：戒烟卡片换成会长大的星球（smoke-planet.js + smoke-catalog.js）：愿望火箭、烟头陨石、记根数、图鉴、开始日倒数。
+const CACHE_VERSION = 'bh-shell-v127';
 const SHELL = [
   '/',
   '/static/app-v3.css',
   '/static/halo-motion.js',
   '/static/library.js',
+  '/static/smoke-catalog.js',
+  '/static/smoke-planet.js',
   '/static/design-pick.js',
   '/static/fonts/Mona-Sans.woff2',
   '/static/manifest.webmanifest',

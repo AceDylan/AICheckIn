@@ -2198,36 +2198,84 @@ button.today-chip:focus-visible { outline: 2px solid var(--accent); outline-offs
 .today-alert span { min-width: 0; overflow-wrap: anywhere; }
 
 /* ---------- 戒烟打卡 ---------- */
-/* 左边大号的连续天数，右边一颗按钮；下面「下一站」进度条和近 20 周的热力图（一列一周，周一在上）。
-   格子颜色按这一天是那一轮连续的第几天加深：lv-1 1–6 天 / lv-2 7–13 / lv-3 14–29 / lv-4 30 天以上。 */
+/* 从上到下：星球、大字天数 + 称号、星球日记、愿望火箭、两颗按钮、记根数、近 20 周热力图（一列一周，周一在上）。
+   星球那几块由 static/smoke-planet.js 画，它没取到时一直 hidden，打卡和热力图照常。
+   格子颜色按这一天是那一轮连续的第几天加深：lv-1 1–6 天 / lv-2 7–13 / lv-3 14–29 / lv-4 30 天以上；琥珀色是记了抽几根的那天。
+   画面是静止的：只有打卡那一下和 3 分钟挑战会动，而且只动 transform / opacity（折叠屏上不能有一直重绘的动画）。 */
+.smoke-box, .planet-modal, .craving { --pl-gold: #ffe2a0; --pl-line: #ffe2a0; --pl-ink: #dfe6f2; --pl-white: #ffffff; --pl-smog: #a3a5ad; --pl-dash: #6f7a8f; }
+html[data-theme="light"]:not(.wall-on) :is(.smoke-box, .planet-modal, .craving) { --pl-gold: var(--accent); --pl-line: #b8924f; --pl-ink: #46536b; --pl-white: #cfdaea; --pl-smog: #a7abb5; --pl-dash: #9aa7bd; }
 .smoke-box[hidden] { display: none; }
-.smoke-hero { display: flex; align-items: center; gap: 12px; }
-.smoke-count { display: flex; flex: 1; flex-direction: column; min-width: 0; }
-.smoke-label { color: var(--text-3); font-size: 12px; font-weight: 540; letter-spacing: .04em; }
-.smoke-num { display: flex; align-items: baseline; gap: 4px; color: var(--text-2); font-size: 13px; font-weight: 560; }
-.smoke-num b { color: var(--success); font-size: 40px; font-weight: 680; line-height: 1.05; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.smoke-box { max-width: 420px; margin: 0 auto; }
+.planet-wrap { position: relative; margin: -12px -8px 0; }
+.planet-dex { position: absolute; z-index: 1; top: 6px; right: 6px; padding: 3px 9px; border-radius: 999px; background: color-mix(in srgb, var(--surface) 72%, transparent); font-variant-numeric: tabular-nums; }
+.planet-stage { touch-action: pan-y; cursor: grab; -webkit-user-select: none; user-select: none; }
+.planet-stage:active { cursor: grabbing; }
+.planet-stage[hidden], .planet-say[hidden], .planet-track[hidden], .planet-more[hidden], .planet-count[hidden], .planet-start[hidden], .craving-btn[hidden], .smoke-sub[hidden], .planet-dex:empty { display: none; }
+.planet-svg { display: block; width: 100%; height: auto; max-height: 270px; margin: 0 auto; overflow: hidden; }
+.pl-stars { fill: #ffffff; }
+.pl-lit { fill: var(--pl-line); }
+.pl-halo { fill: #fff6d8; opacity: .18; }
+.pl-ring path { fill: none; stroke: var(--pl-line); }
+.pl-ring circle { fill: var(--pl-line); }
+.pl-fog, .pl-shade { pointer-events: none; }
+.pl-fog-0 { stop-color: var(--pl-smog); stop-opacity: .9; }
+.pl-fog-1 { stop-color: var(--pl-smog); stop-opacity: .5; }
+.pl-fog-2 { stop-color: var(--pl-smog); stop-opacity: 0; }
+html[data-theme="light"]:not(.wall-on) .pl-stars { display: none; }
+.smoke-hero { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.smoke-num { display: flex; align-items: baseline; gap: 5px; color: var(--text-2); font-size: 13px; font-weight: 560; }
+.smoke-num b { color: var(--success); font-size: 38px; font-weight: 680; line-height: 1.1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.is-waiting .smoke-num b, .planet-title { color: var(--pl-gold); }
+.planet-title { font-size: 13px; font-weight: 640; }
+.planet-title:not(:empty)::before { content: "· "; color: var(--text-3); }
+.smoke-sub, .planet-start { margin-left: auto; }
 .smoke-sub { overflow: hidden; color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
-.smoke-check {
-  display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; min-height: 42px; padding: 0 16px; border: 0; border-radius: 999px;
-  background: var(--success); color: #0c1f15; font: inherit; font-size: 13.5px; font-weight: 640; cursor: pointer;
-  box-shadow: 0 8px 20px -10px var(--success); transition: background .16s ease, color .16s ease, box-shadow .16s ease;
+.planet-say { margin: 8px 0 0; padding: 9px 12px; border-radius: 12px; background: var(--surface-hover); color: var(--text-2); font-size: 12.5px; line-height: 1.6; overflow-wrap: anywhere; }
+.planet-say b { color: var(--text); font-weight: 620; }
+.planet-say small { display: block; margin-top: 2px; color: var(--text-3); font-size: 11.5px; }
+.planet-track { margin-top: 10px; }
+.planet-goal { display: block; width: 100%; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--text-3); font: inherit; font-size: 12px; text-align: left; font-variant-numeric: tabular-nums; }
+button.planet-goal { cursor: pointer; }
+.planet-goal svg { display: block; width: 100%; height: auto; }
+.pl-path, .pl-flown { fill: none; stroke-linecap: round; }
+.pl-path { stroke: var(--pl-dash); stroke-width: 1.5; stroke-dasharray: 1 5; }
+.pl-flown { stroke: var(--pl-line); stroke-width: 2.2; }
+.planet-goal.is-empty svg { opacity: .55; }
+.planet-goal-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 10px; margin-top: 2px; }
+.planet-goal-line b { min-width: 0; color: var(--text); font-weight: 620; overflow-wrap: anywhere; }
+.planet-goal.is-there .planet-goal-line b { color: var(--pl-gold); font-size: 13px; }
+@media (hover: hover) { button.planet-goal:hover .planet-goal-line span { color: var(--text); } }
+.smoke-acts { display: flex; gap: 8px; margin-top: 12px; }
+.smoke-check, .craving-btn {
+  display: inline-flex; flex: 1 1 0; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 42px; padding: 0 10px; border: 0; border-radius: 999px;
+  font: inherit; font-size: 13.5px; font-weight: 640; white-space: nowrap; cursor: pointer; transition: background .16s ease, color .16s ease, box-shadow .16s ease;
 }
+.smoke-check { background: var(--success); color: #0c1f15; box-shadow: 0 8px 20px -10px var(--success); }
+.craving-btn { background: transparent; color: var(--text-2); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.craving-btn .ic { width: 16px; height: 16px; }
+.craving-btn:hover { background: var(--surface-hover); color: var(--text); }
 html[data-theme="light"]:not(.wall-on) .smoke-check:not(.is-done) { color: #ffffff; }
 .smoke-check .ic { width: 16px; height: 16px; stroke-width: 2.4; }
 .smoke-check:hover { box-shadow: 0 10px 24px -10px var(--success); }
 .smoke-check.is-done { background: color-mix(in srgb, var(--success) 14%, transparent); color: var(--success); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--success) 45%, transparent); }
 .smoke-check:focus-visible, .smoke-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.smoke-goal { display: flex; align-items: center; gap: 10px; margin-top: 12px; color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
-.smoke-goal > span { flex: 0 0 auto; }
-.smoke-goal b { color: var(--text); font-weight: 640; }
-.smoke-goal-bar { flex: 1; min-width: 40px; height: 5px; overflow: hidden; border-radius: 999px; background: var(--surface-hover); }
-.smoke-goal-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, color-mix(in srgb, var(--success) 45%, transparent), var(--success)); transition: width .4s ease; }
-.smoke-health { margin-top: 6px; color: var(--text-2); font-size: 11.5px; line-height: 1.45; }
-.smoke-metrics { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; margin-top: 4px; color: var(--text-3); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.planet-dex:focus-visible, .planet-goal:focus-visible, .craving-btn:focus-visible, .planet-step:focus-visible, .planet-day:focus-visible, .dex-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.planet-more { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 10px; color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.planet-more > span { margin-left: auto; }
+.planet-count { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; color: var(--text-2); font-size: 12.5px; }
+.planet-count b { min-width: 24px; color: var(--text); font-size: 18px; font-weight: 660; text-align: center; font-variant-numeric: tabular-nums; }
+.planet-step, .planet-day { display: grid; place-items: center; min-height: 34px; border: 1px solid var(--border-strong); border-radius: 999px; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+.planet-step { width: 34px; font-size: 17px; line-height: 1; }
+.planet-day { padding: 0 12px; font-size: 12.5px; }
+.planet-step:hover:not(:disabled), .planet-day:hover { background: var(--surface-hover); }
+.planet-step:disabled { opacity: .35; cursor: default; }
+.planet-usual { margin-left: auto; color: var(--text-3); font-size: 12px; }
 .smoke-cfg { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-hover); font-size: 12px; }
 .smoke-cfg[hidden] { display: none; }
 .smoke-cfg-field { display: flex; flex: 1 1 92px; flex-direction: column; gap: 3px; color: var(--text-3); font-size: 11px; }
 .smoke-cfg-field input { width: 100%; min-width: 0; min-height: 32px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-variant-numeric: tabular-nums; }
+.smoke-cfg-field.is-wide { flex-basis: 100%; }
+.smoke-cfg-field input[type="date"] { color-scheme: inherit; }
 .smoke-cfg-actions { display: flex; align-items: center; gap: 6px; }
 .smoke-map { margin-top: 12px; }
 .smoke-months, .smoke-grid { display: grid; grid-template-columns: 14px repeat(20, minmax(0, 1fr)); column-gap: 3px; }
@@ -2242,6 +2290,7 @@ html[data-theme="light"]:not(.wall-on) .smoke-check:not(.is-done) { color: #ffff
 .smoke-cell.lv-3, .smoke-scale .lv-3 { background: color-mix(in srgb, var(--success) 78%, transparent); }
 .smoke-cell.lv-4, .smoke-scale .lv-4 { background: var(--success); }
 .smoke-cell[class*="lv-"]:not(.lv-0) { box-shadow: none; }
+.smoke-cell.is-smoked, .smoke-scale .is-smoked { background: color-mix(in srgb, var(--warning) 42%, transparent); box-shadow: none; }
 .smoke-cell.is-today { outline: 1.5px solid var(--text-2); outline-offset: 1px; }
 @media (hover: hover) { .smoke-cell:not(.is-future):hover { box-shadow: inset 0 0 0 1.5px var(--success); } }
 .smoke-legend { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; margin-top: 8px; color: var(--text-3); font-size: 11px; }
@@ -2253,12 +2302,77 @@ html[data-theme="light"]:not(.wall-on) .smoke-check:not(.is-done) { color: #ffff
 @keyframes smoke-press { 0% { transform: scale(.94); } 60% { transform: scale(1.04); } 100% { transform: scale(1); } }
 .smoke-cell.is-pop { animation: smoke-pop .45s cubic-bezier(.3, 1.4, .5, 1) both; }
 .smoke-check.is-pop { animation: smoke-press .4s ease both; }
-@media (prefers-reduced-motion: reduce) { .smoke-cell.is-pop, .smoke-check.is-pop { animation: none; } .smoke-goal-bar i { transition: none; } }
+.pl-pop { transform-box: fill-box; transform-origin: 50% 100%; animation: planet-grow .8s cubic-bezier(.3, 1.4, .5, 1) .1s both; }
+@keyframes planet-grow { 0% { opacity: 0; transform: scale(0); } 60% { opacity: 1; transform: scale(1.25); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .smoke-cell.is-pop, .smoke-check.is-pop { animation: none; } .pl-pop { animation: none; } }
 /* 触屏按指针判断、不按宽度：折叠屏内屏 771px 宽也是手指点。 */
 /* 触屏（含 771px 宽的折叠屏内屏）：按钮、日期格子够手指点。 */
 @media (pointer: coarse) { .smoke-check { min-height: 46px; } .today-chip, .cal-chip { min-height: 32px; } .cal-day { min-height: 44px; } }
 @media (pointer: coarse) { .smoke-cfg-field input, .smoke-cfg-actions .btn { min-height: 40px; font-size: 16px; } }
+@media (pointer: coarse) { .craving-btn { min-height: 46px; } .planet-step, .planet-day { min-height: 44px; } .planet-step { width: 44px; } .planet-dex, .planet-start, .planet-more .deck-link { min-height: 36px; } }
 @media (forced-colors: active) { .smoke-cell { border: 1px solid CanvasText; } .smoke-cell[aria-pressed="true"] { background: Highlight; } }
+
+/* 星球图鉴：上面是能转的星球，下面自己滚。没长出来的只给剪影（全涂成一个颜色，不用 filter）。 */
+.modal.planet-modal { display: flex; flex-direction: column; overflow: hidden; }
+.planet-modal .modal-head { margin-bottom: 0; }
+.planet-modal .planet-svg { max-height: min(240px, 30vh); }
+.planet-modal .planet-say { flex: 0 0 auto; margin-top: 4px; }
+.dex-body { flex: 1 1 auto; min-height: 120px; margin: 12px -24px 0; padding: 0 24px 4px; overflow-y: auto; overscroll-behavior: contain; }
+.modal.planet-modal > .modal-actions:last-child { flex: 0 0 auto; margin-top: 0; }
+.dex-road { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.dex-road li { display: flex; flex-direction: column; gap: 1px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 12px; color: var(--text-3); font-size: 12px; }
+.dex-road b { color: var(--text-2); font-size: 11.5px; font-weight: 560; font-variant-numeric: tabular-nums; }
+.dex-road small { font-size: 11px; }
+.dex-road .is-on { border-color: color-mix(in srgb, var(--success) 45%, transparent); background: color-mix(in srgb, var(--success) 9%, transparent); }
+.dex-road .is-on span { color: var(--text); font-weight: 620; }
+.dex-facts { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 12px 0 0; color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.dex-body-tip { margin: 4px 0 0; color: var(--text-3); font-size: 12px; line-height: 1.5; }
+.dex-body-tip:empty { display: none; }
+.dex-head { display: flex; align-items: baseline; justify-content: space-between; margin: 18px 0 8px; font-size: 13.5px; font-weight: 620; }
+.dex-head span { color: var(--text-3); font-size: 12px; font-weight: 520; font-variant-numeric: tabular-nums; }
+.dex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); gap: 7px; }
+.dex-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 74px; padding: 7px 2px 6px; border: 0; border-radius: 12px; background: var(--surface-hover); color: var(--text-2); font: inherit; font-size: 11px; line-height: 1.25; }
+button.dex-cell { cursor: pointer; }
+@media (hover: hover) { button.dex-cell:hover { box-shadow: inset 0 0 0 1px var(--border-strong); color: var(--text); } }
+.dex-cell svg { width: 38px; height: 38px; }
+.dex-cell span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dex-cell.is-locked { color: var(--text-3); }
+.is-locked > svg, .is-locked > i svg { color: var(--text-3); opacity: .32; }
+.is-locked svg [fill]:not([fill="none"]) { fill: currentColor; }
+.is-locked svg [stroke] { stroke: currentColor; }
+.is-locked svg [fill^="url"] { display: none; }
+.dex-eggs, .dex-got { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.dex-eggs li { display: flex; align-items: center; gap: 11px; font-size: 12.5px; line-height: 1.45; }
+.dex-eggs i { display: grid; place-items: center; flex: 0 0 44px; height: 44px; overflow: hidden; border-radius: 12px; background: var(--surface-hover); }
+.dex-eggs svg { width: 34px; height: 34px; }
+.dex-eggs b, .dex-got b { display: block; color: var(--text); font-size: 13px; font-weight: 600; }
+.dex-eggs span, .dex-got span { color: var(--text-3); }
+.dex-got li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 12.5px; }
+.dex-got b { min-width: 0; overflow-wrap: anywhere; }
+.dex-got span { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+
+/* 烟头陨石：吸 4 秒护盾撑大把陨石顶出去，呼 6 秒收回来。每一拍由脚本换一次 class，动的只有 transform / opacity。 */
+.modal.craving { width: min(100%, 420px); text-align: center; }
+.craving-head { display: flex; align-items: center; justify-content: space-between; text-align: left; }
+.craving .icon-btn .ic { width: 18px; height: 18px; }
+.craving-sky { position: relative; max-width: 330px; margin: 0 auto; }
+.craving-sky .planet-stage { cursor: default; pointer-events: none; }
+.craving-shield { position: absolute; top: 50%; left: 50%; width: 68%; aspect-ratio: 1; margin: -34% 0 0 -34%; border: 2px solid #8fd8ff; border-radius: 50%; background: radial-gradient(circle, transparent 58%, rgba(143, 216, 255, .28)); opacity: .55; transform: scale(.94); transition: transform var(--craving-beat, 4s) ease-in-out, opacity var(--craving-beat, 4s) ease-in-out; }
+.craving-sky.is-in .craving-shield { opacity: 1; transform: scale(1.16); }
+.craving-meteor { position: absolute; top: 4%; right: 0; width: 34%; transform: translate(-22%, 34%) rotate(-38deg) scale(var(--craving-size, 1)); transition: transform var(--craving-beat, 4s) ease-in-out, opacity .8s ease; }
+.craving-meteor svg { display: block; width: 100%; }
+.craving-sky.is-in .craving-meteor { transform: translate(6%, -4%) rotate(-38deg) scale(var(--craving-size, 1)); }
+.craving-sky.is-burnt .craving-meteor, .craving-sky.is-burnt .craving-shield { opacity: 0; transition-duration: .8s; }
+.craving-time { margin-top: 2px; font-size: 40px; font-weight: 700; line-height: 1.1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.craving-breath { min-height: 1.5em; margin-top: 4px; color: var(--accent); font-size: 15px; font-weight: 580; }
+.craving-tip { min-height: 1.5em; color: var(--text-3); font-size: 12.5px; }
+.craving .planet-say { margin-top: 12px; text-align: left; }
+.craving-acts { display: flex; gap: 8px; margin-top: 14px; }
+.craving-acts .btn { flex: 1 1 0; min-height: 46px; border-radius: 999px; }
+.craving-acts .btn[hidden] { display: none; }
+@media (width < 520px) { .dex-road { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (height < 620px) { .craving-sky { max-width: 210px; } .planet-modal .planet-svg { max-height: 130px; } }
+@media (prefers-reduced-motion: reduce) { .craving-shield, .craving-meteor { transition: none; } }
 
 /* ---------- 官方订阅额度（手动刷新）---------- */
 .quotas-refresh-btn .ic { transition: transform .3s ease; }
