@@ -82,7 +82,8 @@
 // v129：数字城市
 // v130：数字城市视觉与交互重制（三时段天际线、8 座专属地标、近 7 天活跃度与城市档案）
 // v131：数字城市双行建筑卡片、日月中置构图与折叠屏双列对齐精修
-const CACHE_VERSION = 'bh-shell-v131';
+// v132：数字城市全景海湾科幻底图、全息地标柱与霓虹玻璃态仪表盘重制
+const CACHE_VERSION = 'bh-shell-v132';
 const SHELL = [
   '/',
   '/static/app-v3.css',
