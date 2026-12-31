@@ -402,7 +402,8 @@ def parse_feed(data, base_url=""):
     raw = data if isinstance(data, bytes) else str(data or "").encode("utf-8")
     head = raw[:4096].lstrip(b"\xef\xbb\xbf \t\r\n")
     # 自定义实体是「十亿笑声」那类炸弹的入口，正常的订阅源用不到：见到就不读。
-    if not head.startswith(b"<") or b"<!ENTITY" in raw:
+    # 开头带空字节的是没写 BOM 的 UTF-16，按字节找不到里面的 <!ENTITY，一并不读。
+    if not head.startswith(b"<") or b"\x00" in head or b"<!ENTITY" in raw:
         return None
     try:
         root = ET.fromstring(raw.lstrip(b" \t\r\n"))

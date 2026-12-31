@@ -90,7 +90,8 @@ class FeedTest(unittest.TestCase):
 
     def test_not_a_feed(self):
         for data in (b"", b"nope", b"<html></html>", b"<rss></rss>", b"<rss><channel>",
-                     b'<!DOCTYPE x [<!ENTITY a "aaaa"><!ENTITY b "&a;&a;">]><rss><channel><title>&b;</title></channel></rss>'):
+                     b'<!DOCTYPE x [<!ENTITY a "aaaa"><!ENTITY b "&a;&a;">]><rss><channel><title>&b;</title></channel></rss>',
+                     '<!DOCTYPE x [<!ENTITY a "aaaa">]><rss><channel><title>&a;</title></channel></rss>'.encode("utf-16-le")):
             self.assertIsNone(parse_feed(data))
 
     def test_discover(self):

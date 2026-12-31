@@ -79,6 +79,11 @@ class LibraryScriptTest(unittest.TestCase):
         out = self.run_js("return HubLib.blocksHtml(%s);" % json.dumps(blocks))
         self.assertEqual(out, "<h2>&lt;img src=x onerror=alert(1)&gt;</h2><ul><li>一</li><li>二<br>行</li></ul><p>a &amp; b</p><pre>x &lt; 1\n  y</pre><p>&lt;b&gt;</p>")
 
+    def test_checkup_keeps_pages_of_a_single_page_app_apart(self):
+        links = [link("a", "路由甲", "https://app.example/#/one"), link("b", "路由乙", "https://app.example/#/two"),
+                 link("c", "段落", "https://doc.example/x#part-1"), link("d", "整页", "https://doc.example/x")]
+        self.assertEqual(self.run_js("return HubLib.checkup().dups.map(r => r.map(x => x.l.id));", [("a", "甲", links)]), [["c", "d"]])
+
     def test_checkup_groups_duplicates_and_moves(self):
         links = [link("1", "a", "https://a.example/x"), link("2", "a2", "http://www.a.example/x/?utm_source=q"), link("3", "gone", "https://g.example/", check={"status": "missing"}),
                  link("4", "moved", "https://old.example/", check={"status": "ok", "to": "https://new.example/"}), link("5", "ignored", "https://i.example/", check={"status": "missing"}, skip_check=True)]

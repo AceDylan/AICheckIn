@@ -240,7 +240,7 @@ def locked(b):
         check("锁定：手敲看板地址也只到首页的解锁卡片", page.evaluate("() => LIB.page") == "@home")
         page.goto(base + "/#settings"); page.wait_for_timeout(500)
         st = page.evaluate("() => [[...document.querySelectorAll('#settingsGrid > .panel.needs-unlock')].map(p => !!p.offsetParent), !!document.getElementById('adminPanel').offsetParent]")
-        check("锁定：设置页收起定时签到 / 自动刷新 / 代理 / 自检 / 恢复（不再显示占位的 08:30 未启用）", st[0] == [False] * 5 and st[1], st)
+        check("锁定：设置页收起定时签到 / 自动刷新 / 代理 / 自检 / 恢复 / 收藏库工具（不再显示占位的 08:30 未启用）", st[0] == [False] * 6 and st[1], st)
         page.goto(base + "/"); page.wait_for_selector("#homeEmpty .empty-actions"); page.wait_for_timeout(300)
         page.get_by_role("button", name="输入密码解锁").click(); page.wait_for_timeout(300)
         check("点「输入密码解锁」：到设置页、光标在密码框", page.evaluate("() => [document.querySelector('.view.active').id, document.activeElement && document.activeElement.type]") == ["view-settings", "password"])

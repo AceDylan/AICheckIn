@@ -156,6 +156,18 @@ class TrashTest(LibraryCase):
         self.call("POST", "/api/trash/purge", {}, 400)
         self.assertEqual(self.call("POST", "/api/trash/purge", {"all": True})["library"]["trash_count"], 0)
 
+    def test_emptying_the_trash_spares_a_link_that_is_back_in_use(self):
+        """删掉之后又从「配置恢复」整份找回来：回收站里还躺着同一个 id，清空时不能带走正在用的备注、正文和监测。"""
+        self.web["https://docs.example/guide"] = ARTICLE
+        self.call("PUT", "/api/links/l1/extra", {"note": "还在用"})
+        self.call("POST", "/api/pages/l1")
+        self.call("PUT", "/api/links/l1/watch", {"on": True})
+        self.call("DELETE", "/api/link_groups/work/links/l1")
+        self.write_config({"configs": [], "bookmarks": [], "link_groups": copy.deepcopy(GROUPS)})
+        state = self.call("POST", "/api/trash/purge", {"all": True})["library"]
+        self.assertEqual((state["trash_count"], state["extras"]["l1"]["note"], list(state["watch"])), (0, "还在用", ["l1"]))
+        self.call("GET", "/api/pages/l1")
+
     def test_nothing_is_deleted_when_the_trash_cannot_be_written(self):
         (self.data_dir / "library.json").write_text("{broken", encoding="utf-8")
         for url in ("/api/link_groups/work/links/l1", "/api/link_groups/work"):

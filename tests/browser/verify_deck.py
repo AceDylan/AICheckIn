@@ -113,10 +113,10 @@ def desktop(b):
     check("smoke: focus stays in the heatmap after re-render", page.evaluate("() => !!document.activeElement.closest('#smokeMap')"))
     page.evaluate("() => { document.activeElement.blur(); }")
 
-    # 组件弹窗：五种；移除 / 加回、排序
+    # 组件弹窗：七种（稍后看、订阅默认不上首页）；移除 / 加回、排序
     page.click("#homeToolsToggle")
     page.click("#homeDeckBtn")
-    check("manager: modal lists the five kinds", page.locator("#deckPicker .deck-pick").count() == 5)
+    check("manager: modal lists the seven kinds", page.locator("#deckPicker .deck-pick").count() == 7)
     page.locator('[data-deck-pick="smoke"] [data-deck-move="-1"]').click()
     check("manager: arrow button moves a card up", visible_cards(page) == ["calendar", "today", "smoke", "todo", "quotas"], visible_cards(page))
     page.locator('[data-deck-pick="today"] .switch').click()

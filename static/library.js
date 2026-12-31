@@ -688,7 +688,9 @@ globalThis.HubLib = (() => {
   // ----- 体检 -----
   function checkup() {
     const rows = allLinks(), byKey = new Map();
-    for (const row of rows) { const key = dedupeKey(row.l.url); if (key) byKey.set(key, (byKey.get(key) || []).concat(row)); }
+    // 合并会删掉多余的：#/ 或 #! 开头的是单页应用的不同页面，不算重复（平时的「已收藏过」提示不分这个）。
+    const pageKey = (url) => { const key = dedupeKey(url); return key && key + (/#[/!].+$/.exec(url) || [''])[0]; };
+    for (const row of rows) { const key = pageKey(row.l.url); if (key) byKey.set(key, (byKey.get(key) || []).concat(row)); }
     return {
       total: rows.filter(r => !r.l.skip_check).length,
       dead: rows.filter(r => linkCheckState(r.l)),

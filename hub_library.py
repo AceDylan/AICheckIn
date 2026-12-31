@@ -617,7 +617,13 @@ def _drop_expired_trash(lib):
 
 def _forget_links(lib, links):
     """网址彻底没了：备注、监测名单、存下的正文跟着走。"""
+    try:                       # 配置恢复 / 导入会让删掉的网址带着原 id 回来：回收站里那份过期了，也不能动它正在用的备注
+        alive = {link["id"] for _, link in _all_links(core.read_store())}
+    except RuntimeError:       # 分不清还在不在，就都留着
+        return
     for link in links:
+        if link["id"] in alive:
+            continue
         lib["extras"].pop(link["id"], None)
         if link["id"] in lib["watch"]:
             lib["watch"].remove(link["id"])
