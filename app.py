@@ -7230,9 +7230,10 @@ def read_city():
         if isinstance(data, dict):
             return {key: row for key, row in data.items()
                     if key in ("tower", "lab", "plaza", "power", "library", "studio", "radar", "port")
-                    and isinstance(row, list) and len(row) == 3
+                    and isinstance(row, list) and len(row) in (3, 4)
                     and all(type(v) is int and 0 <= v < 10**10 for v in row)
-                    and row[1] <= row[0]}
+                    and row[1] <= row[0]
+                    and (len(row) == 3 or row[3] <= row[0])}
     except (OSError, ValueError):
         pass
     return None

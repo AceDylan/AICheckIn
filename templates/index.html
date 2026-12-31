@@ -348,7 +348,7 @@
                   </section>
                   <section class="deck-card deck-city" id="deckCity" data-deck="city" aria-labelledby="deckCityTitle" hidden>
                     <div class="deck-head">
-                      <h2 class="deck-title" id="deckCityTitle"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.75 16.25a8.25 8.25 0 1 1 14.5 0"/><path d="M12 13.5 15.75 9.25"/><circle cx="12" cy="13.5" r="1.25" fill="currentColor" stroke="none"/></svg>数字城市</h2>
+                      <h2 class="deck-title" id="deckCityTitle"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 20h17M5.5 20V10l4.5-2v12M10 20V5.5L14.5 4v16M14.5 20v-8.5l4 1.5V20M7.8 12.5h.01M7.8 15.5h.01M12.2 8.5h.01M12.2 11.5h.01M12.2 14.5h.01M16.5 15h.01"/></svg>数字城市</h2>
                       <span class="deck-meta" id="deckCityMeta" aria-live="polite"></span>
                       <span class="deck-sum" data-deck-sum="city" hidden></span>
                       <button type="button" class="deck-icon-btn" data-deck-menu="city" aria-haspopup="menu" aria-expanded="false" title="移动或移除这个组件" aria-label="数字城市：移动或移除"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
@@ -5245,6 +5245,10 @@
       if (id === 'quotas') {
         if (deckLocked() || !QUOTAS.loaded) return '';
         return quotasSummaryText();
+      }
+      if (id === 'city') {
+        if (deckLocked() || !STATE.city) return '';
+        return globalThis.HubCity?.summary() || '';
       }
       if (id === 'later' || id === 'feeds') return globalThis.HubLib?.deckSummary(id) || '';
       return '';

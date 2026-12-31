@@ -394,7 +394,7 @@ class FlaskContractTest(StoreIsolationMixin, unittest.TestCase):
         response = app_module.app.test_client().get("/api/configs")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(set(response.get_json()), set("""
-            admin_required admin_unlocked bookmarks chat configs configs_hidden deck deck_error deck_locked
+            admin_required admin_unlocked bookmarks chat city configs configs_hidden deck deck_error deck_locked
             gateway_embed holidays library link_groups locked monitor_embed ok private proxy_configured proxy_url
             quotas_ready quotas_reason refresh route_card schedule scheduler_running todos todos_error todos_locked vault vault_embed wallpaper
         """.split()))

@@ -80,7 +80,8 @@
 // v127：戒烟卡片换成会长大的星球（smoke-planet.js + smoke-catalog.js）：愿望火箭、烟头陨石、记根数、图鉴、开始日倒数。
 // v128：戒烟星球二期（smoke-game.js）：前 72 小时按小时到站、等级和盒子、成就、三件小事、装扮、能敲的陨石；去掉记根数，目标一根不抽，约好的开始日零点自动计时。
 // v129：数字城市
-const CACHE_VERSION = 'bh-shell-v129';
+// v130：数字城市视觉与交互重制（三时段天际线、8 座专属地标、近 7 天活跃度与城市档案）
+const CACHE_VERSION = 'bh-shell-v130';
 const SHELL = [
   '/',
   '/static/app-v3.css',
