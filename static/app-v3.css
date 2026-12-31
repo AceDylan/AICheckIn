@@ -4937,3 +4937,23 @@ html[data-theme="light"]:not(.wall-on) .bookmark-card:is(.alert-error, .alert-ex
 }
 html[data-theme="light"]:not(.wall-on) .bookmark-card:is(.alert-low, .alert-soon) { --bm-mark: var(--warning); }
 html[data-theme="light"]:not(.wall-on) .bookmark-card:is(.alert-error, .alert-expired, .alert-low, .alert-soon):hover { border-color: rgb(19 29 51 / .16); box-shadow: 0 2px 6px rgb(19 29 51 / .05), 0 26px 44px -26px rgb(19 29 51 / .26); }
+
+/* 数字城市 */
+.city-box {font-size:13px;line-height:1.65;min-width:0}
+.city-scene {position:relative;border-radius:14px;overflow:hidden}
+.city-scene svg {display:block;width:100%;height:auto}
+.city-hit {position:absolute;inset:0;display:grid;grid-template-columns:repeat(8,minmax(0,1fr))}
+.city-box button {color:inherit;cursor:pointer;border:none;background:transparent;min-height:38px;padding:0}
+.city-title {display:flex;align-items:center;justify-content:space-between}
+.city-lots {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-bottom:10px}
+.city-lots button,.city-title button {font-size:12px;border-radius:10px;background:rgba(128,152,202,.14)}
+.city-title button {padding:0 12px;margin:6px 0}
+.city-lots button[aria-pressed=true] {background:#65e2d6;color:#102845;font-weight:bold}
+.city-box p {margin:4px 0}
+.city-box progress {width:100%;height:8px;accent-color:#21bcb1}
+.city-box details {font-size:12px;opacity:.85}
+.city-box summary {cursor:pointer;padding:6px 0}
+@media (min-width:600px) and (max-width:899px) {
+ .city-box {display:grid;grid-template-columns:1.15fr 1fr;gap:2px 16px}
+ .city-scene {grid-row:1/7;align-self:center}
+}

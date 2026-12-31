@@ -161,7 +161,7 @@
                   <button type="button" data-home-view="cards" title="卡片：显示描述、标签与全部监控字段" aria-label="卡片"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="6" rx="1.5"/><rect x="4" y="13.5" width="16" height="6" rx="1.5"/></svg><span>卡片</span></button>
                 </div>
                 <button type="button" class="btn ghost sm home-look-btn" id="homeLookBtn" title="壁纸、遮罩与导航（全部页面生效）" aria-label="外观"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="m4.5 17 4.8-4.6 3.4 3.2 2.6-2.4 4.2 3.8"/></svg><span>外观</span></button>
-                <button type="button" class="btn ghost sm" id="homeDeckBtn" title="首页组件：日历、今日、待办、戒烟、官方额度——选择显示哪些、排什么顺序" aria-label="组件"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="9" rx="2"/><rect x="13" y="4" width="7" height="5" rx="2"/><rect x="13" y="11" width="7" height="9" rx="2"/><rect x="4" y="15" width="7" height="5" rx="2"/></svg><span>组件</span></button>
+                <button type="button" class="btn ghost sm" id="homeDeckBtn" title="首页组件：日历、今日、待办、戒烟、官方额度、数字城市——选择显示哪些、排什么顺序" aria-label="组件"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="9" rx="2"/><rect x="13" y="4" width="7" height="5" rx="2"/><rect x="13" y="11" width="7" height="9" rx="2"/><rect x="4" y="15" width="7" height="5" rx="2"/></svg><span>组件</span></button>
                 <button type="button" class="btn ghost sm" id="homeAddLink" title="添加网址并展示到首页">＋ 添加</button>
                 <button type="button" class="btn ghost sm" id="homeEditBtn" title="整理首页：拖动图标调整顺序、移除图标、选择要展示的网址" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17z"/><path d="m14.5 7.5 3 3"/></svg><span>编辑</span></button>
               </div>
@@ -344,6 +344,18 @@
                     <div class="deck-body" id="deckQuotasBody">
                       <div class="deck-state" id="quotasState" hidden></div>
                       <div class="quotas-box" id="quotasBox" hidden></div>
+                    </div>
+                  </section>
+                  <section class="deck-card deck-city" id="deckCity" data-deck="city" aria-labelledby="deckCityTitle" hidden>
+                    <div class="deck-head">
+                      <h2 class="deck-title" id="deckCityTitle"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.75 16.25a8.25 8.25 0 1 1 14.5 0"/><path d="M12 13.5 15.75 9.25"/><circle cx="12" cy="13.5" r="1.25" fill="currentColor" stroke="none"/></svg>数字城市</h2>
+                      <span class="deck-meta" id="deckCityMeta" aria-live="polite"></span>
+                      <span class="deck-sum" data-deck-sum="city" hidden></span>
+                      <button type="button" class="deck-icon-btn" data-deck-menu="city" aria-haspopup="menu" aria-expanded="false" title="移动或移除这个组件" aria-label="数字城市：移动或移除"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
+                      <button type="button" class="deck-icon-btn deck-fold" data-deck-fold="city" aria-expanded="true" aria-controls="deckCityBody" title="收起数字城市"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+                    </div>
+                    <div class="deck-body" id="deckCityBody">
+                      <div class="city-box" id="cityBox"></div>
                     </div>
                   </section>
                   <!-- 稍后看 / 订阅：内容由 static/library.js 画，默认不上首页，在「组件」里添加。 -->
@@ -959,6 +971,7 @@
   <script src="/static/halo-motion.js"></script>
   <script src="/static/library.js"></script>
   <script src="/static/smoke-catalog.js"></script>
+  <script src="/static/city.js"></script>
   <script src="/static/smoke-game.js"></script>
   <script src="/static/smoke-planet.js"></script>
   <script>
@@ -5124,6 +5137,7 @@
       { id: 'quotas', el: 'deckQuotas', name: '官方额度', icon: 'gauge', desc: '点击刷新查看官方 Claude、offiagy 与 Hermes Codex 剩余额度，不自动请求' },
       { id: 'later', el: 'deckLater', name: '稍后看', icon: 'later', desc: '还没看的几条，点开就读存下来的正文' },
       { id: 'feeds', el: 'deckFeeds', name: '订阅', icon: 'feed', desc: '关注的博客和更新日志有了新内容，一小时取一次；在「工具 → 订阅」里添加' },
+      { id: 'city', el: 'deckCity', name: '数字城市', icon: 'widgets', desc: '每完成一项项目建议，城市就长高一点。点建筑查看建设与维修进度' },
     ];
     // 2026-12 起首页精简并新增戒烟打卡与官方额度：旧 Cookie 里的天气 / 时间进度并成「今日」（日历照旧保留），倒数日、便签等丢掉，
     // 并把戒烟打卡补在最后——升级后不用自己再去「组件」里挑。倒数日 / 便签 / 世界时钟的数据仍在 deck.json 里，只是不再显示。
@@ -5190,6 +5204,7 @@
       if (order.includes('today')) renderToday();
       if (order.includes('smoke')) renderSmoke();
       if (order.includes('quotas')) renderQuotas();
+      globalThis.HubCity?.render(order.includes('city') && !deckLocked() ? STATE.city : null);
       if (order.includes('later')) globalThis.HubLib?.renderLaterDeck();
       if (order.includes('feeds')) globalThis.HubLib?.renderFeedsDeck();
       renderDeckTabs(order, open);

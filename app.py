@@ -3966,6 +3966,7 @@ def api_configs():
         "private": private_mode_active(),
         "locked": False,
         "wallpaper": public_wallpaper(),
+        "city": read_city() if unlocked else None,
         "todos": todos, "todos_locked": not unlocked, "todos_error": todos_error,
         "deck": deck, "deck_locked": not unlocked, "deck_error": deck_error,
         # 稍后看、备注、监测状态这些：和待办一样只给管理员，没解锁连条数都不说。
@@ -7220,6 +7221,21 @@ def _fetch_official_quotas(issuer, fresh=True):
         detail = _extract_peer_detail(payload)
         raise QuotasError(detail or "读取官方额度失败（HTTP {0}）".format(status), status=502, reason="upstream_error")
     raise QuotasError("读取官方额度失败，请稍后重试", status=502, reason="unauthorized")
+
+
+def read_city():
+    """Fail closed on a missing or damaged snapshot. Never forward arbitrary fields."""
+    try:
+        data = json.loads((Path(DATA_DIR) / "city.json").read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            return {key: row for key, row in data.items()
+                    if key in ("tower", "lab", "plaza", "power", "library", "studio", "radar", "port")
+                    and isinstance(row, list) and len(row) == 3
+                    and all(type(v) is int and 0 <= v < 10**10 for v in row)
+                    and row[1] <= row[0]}
+    except (OSError, ValueError):
+        pass
+    return None
 
 
 @app.get("/api/deck/quotas")
