@@ -1,9 +1,16 @@
 import json
+import sys
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from tests._support import StoreIsolationMixin, app_module
+from tools import city_summary
 from tools.city_summary import summarize
+
+with patch.dict(sys.modules, city_summary=city_summary):  # installed side by side, imported by bare name
+    from tools import sync_city
 
 
 class CityTest(StoreIsolationMixin, unittest.TestCase):
@@ -25,6 +32,34 @@ class CityTest(StoreIsolationMixin, unittest.TestCase):
             'studio': [1, 0, now - 1800, 1],
             'port': [1, 0, now - 1800, 1],
         })
+
+    def test_finished_items_stay_after_the_source_forgets_them(self):
+        now = 1_798_720_000
+        with tempfile.TemporaryDirectory() as tmp:
+            source, receipt, ledger = (Path(tmp) / name for name in ('source.json', 'receipt.json', 'ledger.json'))
+            sent = []
+
+            def sync(*items):
+                source.write_text(json.dumps({'items': items}))
+                with patch.object(sync_city.subprocess, 'run', lambda args, **_kw: sent.append(args)), \
+                        patch.object(city_summary.time, 'time', lambda: now):
+                    sync_city.main(source, 'ctl', 'host', receipt, ledger)
+                return json.loads(receipt.read_text())
+
+            one = dict(id=1, state='done', project='HaloWebUI', title='修复 secret words', at=now - 20 * 86400)
+            two = dict(id=2, state='done', project='Hermes', title='b', at=now - 60)
+            self.assertEqual(sync(one, two), {'tower': [1, 1, now - 20 * 86400, 0], 'lab': [1, 0, now - 60, 1]})
+            self.assertNotIn('secret', ledger.read_text())
+            # Item 1 is forgotten by the source: still counted, and nothing new to send.
+            self.assertEqual(sync(two)['tower'], [1, 1, now - 20 * 86400, 0])
+            self.assertEqual(len(sent), 1)
+            # One taken back by the user is no longer done.
+            self.assertEqual(sync(dict(two, state='open')), {'tower': [1, 1, now - 20 * 86400, 0]})
+            # A damaged ledger must stop the run, not restart the count.
+            ledger.write_text('{"1": [')
+            with self.assertRaises(ValueError):
+                sync(two)
+            self.assertEqual(len(sent), 2)
 
     def test_city_only_for_unlocked_users(self):
         client = app_module.app.test_client()

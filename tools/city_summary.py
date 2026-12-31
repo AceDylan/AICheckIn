@@ -1,4 +1,8 @@
-"""Summarize completed suggestions locally. Only project codes and integers leave this script."""
+"""Summarize completed suggestions locally. Only project codes and integers leave this script.
+
+Hermes forgets a finished suggestion after 14 days, so the counts come from a ledger of every one
+ever seen (`collect`), not from what the source still holds.
+"""
 import json
 import re
 import sys
@@ -36,27 +40,39 @@ def _classify(project, title):
     return 'port'
 
 
-def summarize(items, now=None):
-    city = {}
-    seen = set()
-    cutoff = (time.time() if now is None else float(now)) - 7 * 86400
+def collect(ledger, items):
+    """The ledger ({id: [building, repair, finished at]}) brought up to date with *items*.
+
+    What the source no longer lists stays; what it lists as anything but done (reopened, turned
+    down) goes, and so does a PMP item.
+    """
+    book = dict(ledger)
     for item in items:
-        if item.get('state') != 'done' or item['id'] in seen:
-            continue
-        seen.add(item['id'])
+        key = str(item['id'])
         title = str(item.get('title', ''))
         project = str(item.get('project') or '').strip().lower()
-        if 'pmp' in project or PMP_RE.search(title):
+        if item.get('state') != 'done' or 'pmp' in project or PMP_RE.search(title):
+            book.pop(key, None)
             continue
-        code = _classify(project, title)
-        at = max(0, int(item.get('at') or 0))
+        book[key] = [_classify(project, title), int(bool(REPAIR_RE.search(title))), max(0, int(item.get('at') or 0))]
+    return book
+
+
+def rollup(ledger, now=None):
+    """{building: [done, repairs, latest, done in the last 7 days]}."""
+    city = {}
+    cutoff = (time.time() if now is None else float(now)) - 7 * 86400
+    for code, repair, at in ledger.values():
         row = city.setdefault(code, [0, 0, 0, 0])
         row[0] += 1
-        row[1] += int(bool(REPAIR_RE.search(title)))
+        row[1] += repair
         row[2] = max(row[2], at)
-        if at >= cutoff:
-            row[3] += 1
+        row[3] += int(at >= cutoff)
     return city
+
+
+def summarize(items, now=None):
+    return rollup(collect({}, items), now)
 
 
 if __name__ == '__main__':
