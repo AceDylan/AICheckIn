@@ -7,14 +7,14 @@ globalThis.HubCity = (() => {
   'use strict';
 
   const LOTS = [
-    { id: 'studio',  name: '摄影棚',   project: 'HaloCamera',  role: '影像创作', color: '#e58ca8', accent: '#f6bfd1' },
-    { id: 'plaza',   name: '城市广场', project: 'Hub',         role: '起始页与中枢', color: '#e5b265', accent: '#f8daa2' },
-    { id: 'lab',     name: '研究所',   project: 'Hermes',      role: '自主代理系统', color: '#58c49a', accent: '#a8ebd0' },
-    { id: 'tower',   name: '指挥塔',   project: 'HaloWebUI',   role: '主力 AI 工作台', color: '#64b5f6', accent: '#b7e0ff' },
-    { id: 'power',   name: '能源核心', project: 'llm-gateway', role: '模型路由网关', color: '#9f8cf7', accent: '#d2c7ff' },
-    { id: 'port',    name: '自由港',   project: '综合与基建',  role: '跨项与运维建设', color: '#eb946e', accent: '#f9cbb6' },
-    { id: 'radar',   name: '雷达站',   project: 'cfsm-sao',    role: '专项探测工具', color: '#70a5e8', accent: '#bdd8fa' },
-    { id: 'library', name: '图书馆',   project: 'WebObsidian', role: '长期知识沉淀', color: '#c78ef0', accent: '#e7c9fc' }
+    { id: 'studio',  short: '摄影棚', name: '摄影棚',   project: 'HaloCamera',  role: '影像创作', color: '#e58ca8', accent: '#f6bfd1' },
+    { id: 'plaza',   short: '广场',   name: '城市广场', project: 'Hub',         role: '起始页与中枢', color: '#e5b265', accent: '#f8daa2' },
+    { id: 'lab',     short: '研究所', name: '研究所',   project: 'Hermes',      role: '自主代理系统', color: '#58c49a', accent: '#a8ebd0' },
+    { id: 'tower',   short: '指挥塔', name: '指挥塔',   project: 'HaloWebUI',   role: '主力 AI 工作台', color: '#64b5f6', accent: '#b7e0ff' },
+    { id: 'power',   short: '能源站', name: '能源核心', project: 'llm-gateway', role: '模型路由网关', color: '#9f8cf7', accent: '#d2c7ff' },
+    { id: 'port',    short: '自由港', name: '自由港',   project: '综合与基建',  role: '跨项与运维建设', color: '#eb946e', accent: '#f9cbb6' },
+    { id: 'radar',   short: '雷达站', name: '雷达站',   project: 'cfsm-sao',    role: '专项探测工具', color: '#70a5e8', accent: '#bdd8fa' },
+    { id: 'library', short: '图书馆', name: '图书馆',   project: 'WebObsidian', role: '长期知识沉淀', color: '#c78ef0', accent: '#e7c9fc' }
   ];
 
   const LEVELS = [0, 1, 3, 6, 10, 16, 25, 40, 60, 85, 115, 150, 200];
@@ -219,11 +219,11 @@ globalThis.HubCity = (() => {
     let skyDecor = '';
     if (sky.isLight) {
       skyDecor = `<g fill="#ffffff" opacity=".42">
-        <path d="M36 42q8-12 22-8q10-12 24-2q12-2 15 10Z"/>
+        <path d="M24 54q8-11 21-7q9-11 22-2q11-2 14 9Z"/>
         <path d="M236 52q7-9 18-6q8-9 20-1q9-2 11 7Z" opacity=".75"/>
       </g>
-      <circle cx="64" cy="40" r="32" fill="url(#${id}sun)"/>
-      <circle cx="64" cy="40" r="12" fill="#fff6d6"/>`;
+      <circle cx="176" cy="36" r="30" fill="url(#${id}sun)"/>
+      <circle cx="176" cy="36" r="11" fill="#fff6d6"/>`;
     } else {
       let stars = '';
       const count = sky === SKIES.night ? 46 : 20;
@@ -235,8 +235,8 @@ globalThis.HubCity = (() => {
         stars += `<circle cx="${sx}" cy="${sy}" r="${sr}" fill="#eef5ff" opacity="${op}"/>`;
       }
       const orb = sky === SKIES.night
-        ? `<circle cx="58" cy="40" r="24" fill="url(#${id}sun)" opacity=".45"/>
-           <path d="M62 29a11 11 0 1 0 9.4 16.5A9.2 9.2 0 0 1 62 29Z" fill="#fff2c2"/>`
+        ? `<circle cx="182" cy="36" r="24" fill="url(#${id}sun)" opacity=".45"/>
+           <path d="M186 25a11 11 0 1 0 9.4 16.5A9.2 9.2 0 0 1 186 25Z" fill="#fff2c2"/>`
         : `<circle cx="180" cy="116" r="54" fill="url(#${id}sun)" opacity=".7"/>
            <circle cx="180" cy="116" r="18" fill="#ffe1a8" opacity=".88"/>`;
       skyDecor = `<g>${stars}</g>${orb}`;
@@ -375,14 +375,25 @@ globalThis.HubCity = (() => {
           </div>
           <div class="city-hit">${LOTS.map((l, i) => `<button type="button" data-lot="${i}" aria-label="${l.project} · ${l.name}" aria-pressed="${i === selected}"></button>`).join('')}</div>
         </div>
+        <button type="button" class="city-ledger-btn" data-ledger aria-expanded="${ledgerOpen}">
+          <span>城市档案 · ${nextDist ? `距${nextDist.name}还差 ${nextDist.min - total} 项` : '已晋升星际都会'}</span>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        ${ledgerOpen ? `<div class="city-ledger">
+          <div class="city-dist-row">
+            ${DISTRICTS.map((d) => `<span class="${total >= d.min ? 'is-done' : ''}">${d.name}</span>`).join('')}
+          </div>
+          <span class="city-bar is-dist" aria-hidden="true"><i style="width:${(distRatio * 100).toFixed(1)}%"></i></span>
+          <div class="city-share" role="img" aria-label="各项目建设占比">${segs}</div>
+          <p class="city-note">按已完成建议自动累计，维修数依标题估算；连续 7 天未更新的楼宇进入静谧休整，单楼满 100 项点亮金色地标星芒。</p>
+        </div>` : ''}
       </div>
       <div class="city-panel">
         <div class="city-lots" role="group" aria-label="选择城市建筑">${LOTS.map((l, i) => {
           const lvI = tierOf(rowOf(city, l.id)[0]);
           return `<button type="button" class="city-lot${i === selected ? ' is-on' : ''}${lvI === 0 ? ' is-empty' : ''}" data-lot="${i}" aria-pressed="${i === selected}" style="--lot-c:${l.color}">
-            <span class="city-lot-dot" aria-hidden="true"></span>
-            <span class="city-lot-name">${l.name}</span>
-            <span class="city-lot-lv">${lvI ? `L${lvI}` : '·'}</span>
+            <span class="city-lot-top"><span class="city-lot-dot" aria-hidden="true"></span><span class="city-lot-lv">${lvI ? `Lv.${lvI}` : '待建'}</span></span>
+            <span class="city-lot-name">${l.short}</span>
           </button>`;
         }).join('')}</div>
 
@@ -407,19 +418,6 @@ globalThis.HubCity = (() => {
             <span class="city-bar" aria-hidden="true"><i style="width:${(ratio * 100).toFixed(1)}%"></i></span>
           </div>
         </div>
-
-        <button type="button" class="city-ledger-btn" data-ledger aria-expanded="${ledgerOpen}">
-          <span>城市档案 · ${nextDist ? `距${nextDist.name}还差 ${nextDist.min - total} 项` : '已晋升星际都会'}</span>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
-        ${ledgerOpen ? `<div class="city-ledger">
-          <div class="city-dist-row">
-            ${DISTRICTS.map((d) => `<span class="${total >= d.min ? 'is-done' : ''}">${d.name}</span>`).join('')}
-          </div>
-          <span class="city-bar is-dist" aria-hidden="true"><i style="width:${(distRatio * 100).toFixed(1)}%"></i></span>
-          <div class="city-share" role="img" aria-label="各项目建设占比">${segs}</div>
-          <p class="city-note">按已完成建议自动累计，维修数依标题估算；连续 7 天未更新的楼宇进入静谧休整，单楼满 100 项点亮金色地标星芒。</p>
-        </div>` : ''}
       </div>`;
     }
 
