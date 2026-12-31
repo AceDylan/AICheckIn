@@ -3297,7 +3297,7 @@ def cache_builtin_wallpapers(resp):
 
 # 开着的页面靠外壳的版本知道「部署过了」（见 templates/index.html「部署后自动换新版」）。版本 = 渲染结果加这几个
 # 静态文件的内容哈希：只改样式 / 脚本、页面正文一个字没动，也算新版。写进 <meta name="bh-build">，同时就是首页的 ETag。
-SHELL_FILES = ("app-v3.css", "halo-motion.js", "library.js", "smoke-catalog.js", "smoke-planet.js", "design-pick.js", "sw.js")
+SHELL_FILES = ("app-v3.css", "halo-motion.js", "library.js", "smoke-catalog.js", "smoke-game.js", "smoke-planet.js", "design-pick.js", "sw.js")
 SHELL_BUILD_SLOT = b"__BH_BUILD__"
 
 
@@ -6306,7 +6306,7 @@ DECK_WEATHER_NAME_MAX = 40
 DECK_WEATHER_REGION_MAX = 60
 DECK_CLOCKS_MAX = 6
 DECK_CLOCK_NAME_MAX = 16
-# 戒烟星球的数据规则（没抽的日子、根数、烟瘾、愿望、开始日）在 hub_smoke.py，这里只管鉴权、读写和路由。
+# 戒烟星球的数据规则（没抽的日子、上一根、烟瘾、愿望、开始日）在 hub_smoke.py，这里只管鉴权、读写和路由。
 _CLOCK_TZ_RE = re.compile(r"^(?:UTC|[A-Z][A-Za-z_]+(?:/[A-Za-z0-9_+\-]+){1,2})$")
 _DECK_DATE_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
 # 跟着登录同步的偏好：名字白名单与页面里的 SYNC_PREFS 一致；值只收 Cookie 本来就允许的字符（不会拼坏 Cookie）。
@@ -6596,6 +6596,11 @@ def _smoke_at(value):
     return at
 
 
+def _smoke_now(payload):
+    """打卡的人现在几点：浏览器会带上本地时间，没带就按北京时间。"""
+    return hub_smoke.now_bjt() if payload.get("at") in (None, "") else _smoke_at(payload.get("at"))
+
+
 def _smoke_call(change):
     """戒烟写接口：change(smoke, payload) 返回改好的那一份。给的都是结果不是「切换」，重发一次不会翻回去或多记。"""
     payload = request.get_json(silent=True)
@@ -6614,16 +6619,42 @@ def api_deck_smoke():
     return _smoke_call(change)
 
 
-@app.put("/api/deck/smoke/count")
-def api_deck_smoke_count():
-    """{"date": "YYYY-MM-DD", "count": N}：那天抽了几根；0 = 清掉。"""
-    return _smoke_call(lambda smoke, payload: hub_smoke.set_count(smoke, _smoke_date(payload.get("date")), payload.get("count")))
+@app.put("/api/deck/smoke/last")
+def api_deck_smoke_last():
+    """{"last": "YYYY-MM-DDTHH:MM:SS" | null, "at": 现在几点}：上一根烟是什么时候；null = 不计时了。"""
+    def change(smoke, payload):
+        last, now = payload.get("last"), _smoke_now(payload)
+        if last is not None:
+            last = _smoke_at(last)
+            if last > now:
+                raise ValueError("上一根不会在以后")
+        return hub_smoke.set_last(smoke, last, now)
+    return _smoke_call(change)
+
+
+@app.put("/api/deck/smoke/task")
+def api_deck_smoke_task():
+    """{"date": "YYYY-MM-DD", "key": 哪件事, "done": true / false}：当天三件小事里的一件。"""
+    return _smoke_call(lambda smoke, payload: hub_smoke.set_task(smoke, _smoke_date(payload.get("date")), payload.get("key"), payload.get("done")))
+
+
+@app.put("/api/deck/smoke/open")
+def api_deck_smoke_open():
+    """{"n": 第几个盒子}：升一级有一个，按顺序拆；重发不会多拆。"""
+    # 浏览器可能比服务器早进入新的一小时，这里按最早的时区算，宁可宽一点
+    return _smoke_call(lambda smoke, payload: hub_smoke.open_box(smoke, payload.get("n"), hub_smoke.latest_now()))
+
+
+@app.put("/api/deck/smoke/wear")
+def api_deck_smoke_wear():
+    """{"slot": 哪个位置, "key": 哪件装扮 | null}：给星球换样子，只能穿拆出来的。"""
+    return _smoke_call(lambda smoke, payload: hub_smoke.set_wear(smoke, payload.get("slot"), payload.get("key")))
 
 
 @app.put("/api/deck/smoke/craving")
 def api_deck_smoke_craving():
-    """{"at": "YYYY-MM-DDTHH:MM:SS", "ok": true / false / null}：一次想抽烟，扛过去了没有；null = 去掉这一次。"""
-    return _smoke_call(lambda smoke, payload: hub_smoke.set_craving(smoke, _smoke_at(payload.get("at")), payload.get("ok")))
+    """{"at": "YYYY-MM-DDTHH:MM:SS", "ok": true / false / null, "hit": 敲下几块（可不给）}：一次想抽烟，扛过去了没有；null = 去掉这一次。"""
+    return _smoke_call(lambda smoke, payload: hub_smoke.set_craving(smoke, _smoke_at(payload.get("at")), payload.get("ok"), payload.get("hit")))
 
 
 @app.put("/api/deck/smoke/claim")
@@ -6661,9 +6692,9 @@ def api_smoke_status():
 
 @app.put("/api/smoke/checkin")
 def api_smoke_checkin():
-    """外部联动（Bearer HUB_SMOKE_TOKEN，幂等，只改 smoke）：打卡 / 撤回、记根数、记一次烟瘾、改设置。
+    """外部联动（Bearer HUB_SMOKE_TOKEN，幂等，只改 smoke）：打卡 / 撤回、记一次烟瘾、报上一根、勾小事、改设置。
 
-    done 与 count 二选一；date 不给就是北京时间今天。craving 带 at 时按 at 去重，不带就是此刻。"""
+    date 不给就是北京时间今天。craving 带 at 时按 at 去重，不带就是此刻。"""
     if not smoke_api_enabled():
         return jsonify({"ok": False, "error": "接口不存在"}), 404
     if not _smoke_bearer_ok():
@@ -6674,28 +6705,32 @@ def api_smoke_checkin():
 
     def change(deck):
         smoke = deck["smoke"]
-        if "done" in payload and "count" in payload:
-            raise ValueError("done 和 count 只能给一个")
         touched = False
-        if "done" in payload or "count" in payload:
+        if "done" in payload:
             raw = payload.get("date")
             date = hub_smoke.today_bjt() if raw in (None, "") else _smoke_date(raw)
             touched = True
-            if "count" in payload:
-                smoke = hub_smoke.set_count(smoke, date, payload["count"])
-            elif isinstance(payload["done"], bool):
-                smoke = hub_smoke.set_day(smoke, date, payload["done"])
-            else:
+            if not isinstance(payload["done"], bool):
                 raise ValueError("done 需为 true 或 false")
+            smoke = hub_smoke.set_day(smoke, date, payload["done"])
         if "craving" in payload:
             touched = True
-            at = hub_smoke.now_bjt() if payload.get("at") in (None, "") else _smoke_at(payload.get("at"))
-            smoke = hub_smoke.set_craving(smoke, at, payload["craving"])
+            smoke = hub_smoke.set_craving(smoke, _smoke_now(payload), payload["craving"])
+        if "last" in payload:
+            touched = True
+            last, now = payload["last"], hub_smoke.now_bjt()
+            last = now if last == "now" else None if last is None else _smoke_at(last)
+            if last and last > now:
+                raise ValueError("上一根不会在以后")
+            smoke = hub_smoke.set_last(smoke, last, now)
+        if "task" in payload:
+            touched = True
+            smoke = hub_smoke.set_task(smoke, hub_smoke.today_bjt(), payload["task"], True)
         if any(k in payload for k in hub_smoke.CONFIG_KEYS):
             touched = True
             smoke = hub_smoke.apply_config(smoke, payload)
         if not touched:
-            raise ValueError("请提供 done、count、craving 或配置字段")
+            raise ValueError("请提供 done、craving、last、task 或配置字段")
         deck["smoke"] = smoke
 
     try:

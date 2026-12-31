@@ -2198,19 +2198,20 @@ button.today-chip:focus-visible { outline: 2px solid var(--accent); outline-offs
 .today-alert span { min-width: 0; overflow-wrap: anywhere; }
 
 /* ---------- 戒烟打卡 ---------- */
-/* 从上到下：星球、大字天数 + 称号、星球日记、愿望火箭、两颗按钮、记根数、近 20 周热力图（一列一周，周一在上）。
-   星球那几块由 static/smoke-planet.js 画，它没取到时一直 hidden，打卡和热力图照常。
-   格子颜色按这一天是那一轮连续的第几天加深：lv-1 1–6 天 / lv-2 7–13 / lv-3 14–29 / lv-4 30 天以上；琥珀色是记了抽几根的那天。
-   画面是静止的：只有打卡那一下和 3 分钟挑战会动，而且只动 transform / opacity（折叠屏上不能有一直重绘的动画）。 */
-.smoke-box, .planet-modal, .craving { --pl-gold: #ffe2a0; --pl-line: #ffe2a0; --pl-ink: #dfe6f2; --pl-white: #ffffff; --pl-smog: #a3a5ad; --pl-dash: #6f7a8f; }
-html[data-theme="light"]:not(.wall-on) :is(.smoke-box, .planet-modal, .craving) { --pl-gold: var(--accent); --pl-line: #b8924f; --pl-ink: #46536b; --pl-white: #cfdaea; --pl-smog: #a7abb5; --pl-dash: #9aa7bd; }
+/* 从上到下：星球、大字时长 / 天数 + 称号、下一站、星球日记、两颗按钮、盒子、三件小事、愿望火箭、近 20 周热力图（一列一周，周一在上）。
+   星球那几块由 static/smoke-planet.js 画，下一站、盒子、小事、等级由 static/smoke-game.js 画，没取到时一直 hidden，打卡和热力图照常。
+   格子颜色按这一天是那一轮连续的第几天加深：lv-1 1–6 天 / lv-2 7–13 / lv-3 14–29 / lv-4 30 天以上。
+   画面是静止的：只有打卡那一下、拆盒子和 3 分钟挑战会动，而且只动 transform / opacity（折叠屏上不能有一直重绘的动画）。 */
+.smoke-box, .planet-modal, .craving, .reward { --pl-gold: #ffe2a0; --pl-line: #ffe2a0; --pl-ink: #dfe6f2; --pl-white: #ffffff; --pl-smog: #a3a5ad; --pl-dash: #6f7a8f; }
+html[data-theme="light"]:not(.wall-on) :is(.smoke-box, .planet-modal, .craving, .reward) { --pl-gold: var(--accent); --pl-line: #b8924f; --pl-ink: #46536b; --pl-white: #cfdaea; --pl-smog: #a7abb5; --pl-dash: #9aa7bd; }
 .smoke-box[hidden] { display: none; }
 .smoke-box { max-width: 420px; margin: 0 auto; }
 .planet-wrap { position: relative; margin: -12px -8px 0; }
 .planet-dex { position: absolute; z-index: 1; top: 6px; right: 6px; padding: 3px 9px; border-radius: 999px; background: color-mix(in srgb, var(--surface) 72%, transparent); font-variant-numeric: tabular-nums; }
 .planet-stage { touch-action: pan-y; cursor: grab; -webkit-user-select: none; user-select: none; }
 .planet-stage:active { cursor: grabbing; }
-.planet-stage[hidden], .planet-say[hidden], .planet-track[hidden], .planet-more[hidden], .planet-count[hidden], .planet-start[hidden], .craving-btn[hidden], .smoke-sub[hidden], .planet-dex:empty { display: none; }
+.planet-stage[hidden], .planet-say[hidden], .planet-track[hidden], .planet-more[hidden], .planet-start[hidden], .craving-btn[hidden], .smoke-sub[hidden], .planet-dex:empty { display: none; }
+.planet-level[hidden], .planet-stops[hidden], .planet-stops:empty, .planet-last[hidden], .planet-last-form [hidden], .planet-tasks[hidden], .planet-box[hidden], .dex-tabs[hidden] { display: none; }
 .planet-svg { display: block; width: 100%; height: auto; max-height: 270px; margin: 0 auto; overflow: hidden; }
 .pl-stars { fill: #ffffff; }
 .pl-lit { fill: var(--pl-line); }
@@ -2230,6 +2231,40 @@ html[data-theme="light"]:not(.wall-on) .pl-stars { display: none; }
 .planet-title:not(:empty)::before { content: "· "; color: var(--text-3); }
 .smoke-sub, .planet-start { margin-left: auto; }
 .smoke-sub { overflow: hidden; color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+/* 左上角等级、下一站（前 72 小时 13 格，之后是到下一次变样的进度）、报上一根、三件小事、没拆的盒子 */
+.planet-level { position: absolute; z-index: 1; top: 6px; left: 6px; display: flex; align-items: center; gap: 7px; padding: 4px 10px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--surface) 72%, transparent); color: var(--text-2); font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.planet-level b { color: var(--pl-gold); font-weight: 680; }
+.planet-level > i { width: 38px; height: 4px; overflow: hidden; border-radius: 9px; background: var(--border-strong); }
+.planet-level > i > i { display: block; height: 100%; border-radius: inherit; background: var(--pl-line); }
+.planet-stops { margin-top: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.planet-pips { display: flex; gap: 3px; }
+.planet-pips i { flex: 1 1 0; height: 6px; border-radius: 9px; background: var(--border-strong); }
+.planet-pips .is-on { background: var(--success); }
+.planet-pips .is-next { background: linear-gradient(90deg, color-mix(in srgb, var(--success) 70%, transparent) var(--fill), var(--border-strong) var(--fill)); }
+.game-bar { display: block; height: 6px; overflow: hidden; border-radius: 9px; background: var(--border-strong); }
+.game-bar i { display: block; height: 100%; border-radius: inherit; background: var(--success); }
+.planet-stop-line, .planet-near, .planet-clock { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; margin-top: 6px; color: var(--text-3); }
+.planet-stop-line b, .planet-near b, .planet-clock b { color: var(--text); font-weight: 620; }
+.planet-near, .planet-clock, .planet-box, .planet-task { width: 100%; border: 0; background: transparent; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.planet-near { padding: 0; }
+.planet-near b { color: var(--text-2); font-weight: 560; }
+.planet-near.is-fill b { color: var(--pl-gold); }
+.planet-clock { margin-top: 0; padding: 10px 12px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--border-strong); }
+.planet-last { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-hover); font-size: 12.5px; }
+.planet-last > b { font-weight: 620; }
+.planet-last-quick, .planet-last-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.planet-last-quick .planet-day { flex: 1 1 auto; padding: 0 6px; }
+.planet-last-form .deck-link { margin-left: auto; }
+.planet-last-form input { flex: 1 1 100%; min-width: 0; min-height: 34px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
+.planet-tasks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+.planet-task { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 34px; padding: 4px 5px; border-radius: 10px; background: var(--surface-hover); color: var(--text-2); line-height: 1.3; text-align: center; text-wrap: balance; }
+.planet-task .ic { flex: 0 0 auto; width: 13px; height: 13px; stroke-width: 2.4; opacity: .35; }
+.planet-task[aria-pressed="true"] { background: color-mix(in srgb, var(--success) 14%, transparent); color: var(--success); }
+.planet-task[aria-pressed="true"] .ic { opacity: 1; }
+.planet-box { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 7px 12px; border-radius: 12px; background: color-mix(in srgb, var(--pl-line) 14%, transparent); color: var(--text-2); font-size: 13px; }
+.planet-box svg { flex: 0 0 auto; width: 30px; height: 30px; }
+.planet-box b { flex: 1 1 auto; color: var(--text); font-weight: 640; }
+@media (hover: hover) { .planet-clock:hover, .planet-task:hover { background: color-mix(in srgb, var(--text) 9%, transparent); } .planet-near:hover span, .planet-level:hover { color: var(--text); } .planet-box:hover { background: color-mix(in srgb, var(--pl-line) 22%, transparent); } }
 .planet-say { margin: 8px 0 0; padding: 9px 12px; border-radius: 12px; background: var(--surface-hover); color: var(--text-2); font-size: 12.5px; line-height: 1.6; overflow-wrap: anywhere; }
 .planet-say b { color: var(--text); font-weight: 620; }
 .planet-say small { display: block; margin-top: 2px; color: var(--text-3); font-size: 11.5px; }
@@ -2259,17 +2294,12 @@ html[data-theme="light"]:not(.wall-on) .smoke-check:not(.is-done) { color: #ffff
 .smoke-check:hover { box-shadow: 0 10px 24px -10px var(--success); }
 .smoke-check.is-done { background: color-mix(in srgb, var(--success) 14%, transparent); color: var(--success); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--success) 45%, transparent); }
 .smoke-check:focus-visible, .smoke-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.planet-dex:focus-visible, .planet-goal:focus-visible, .craving-btn:focus-visible, .planet-step:focus-visible, .planet-day:focus-visible, .dex-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.planet-level:focus-visible, .planet-clock:focus-visible, .planet-near:focus-visible, .planet-task:focus-visible, .planet-box:focus-visible, .craving-meteor:focus-visible, .planet-dex:focus-visible, .planet-goal:focus-visible, .craving-btn:focus-visible, .planet-day:focus-visible, .dex-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .planet-more { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 10px; color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
-.planet-more > span { margin-left: auto; }
-.planet-count { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; color: var(--text-2); font-size: 12.5px; }
-.planet-count b { min-width: 24px; color: var(--text); font-size: 18px; font-weight: 660; text-align: center; font-variant-numeric: tabular-nums; }
-.planet-step, .planet-day { display: grid; place-items: center; min-height: 34px; border: 1px solid var(--border-strong); border-radius: 999px; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
-.planet-step { width: 34px; font-size: 17px; line-height: 1; }
+.planet-more > span { margin-right: auto; }
+.planet-day { display: grid; place-items: center; min-height: 34px; border: 1px solid var(--border-strong); border-radius: 999px; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
 .planet-day { padding: 0 12px; font-size: 12.5px; }
-.planet-step:hover:not(:disabled), .planet-day:hover { background: var(--surface-hover); }
-.planet-step:disabled { opacity: .35; cursor: default; }
-.planet-usual { margin-left: auto; color: var(--text-3); font-size: 12px; }
+.planet-day:hover { background: var(--surface-hover); }
 .smoke-cfg { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-hover); font-size: 12px; }
 .smoke-cfg[hidden] { display: none; }
 .smoke-cfg-field { display: flex; flex: 1 1 92px; flex-direction: column; gap: 3px; color: var(--text-3); font-size: 11px; }
@@ -2290,7 +2320,6 @@ html[data-theme="light"]:not(.wall-on) .smoke-check:not(.is-done) { color: #ffff
 .smoke-cell.lv-3, .smoke-scale .lv-3 { background: color-mix(in srgb, var(--success) 78%, transparent); }
 .smoke-cell.lv-4, .smoke-scale .lv-4 { background: var(--success); }
 .smoke-cell[class*="lv-"]:not(.lv-0) { box-shadow: none; }
-.smoke-cell.is-smoked, .smoke-scale .is-smoked { background: color-mix(in srgb, var(--warning) 42%, transparent); box-shadow: none; }
 .smoke-cell.is-today { outline: 1.5px solid var(--text-2); outline-offset: 1px; }
 @media (hover: hover) { .smoke-cell:not(.is-future):hover { box-shadow: inset 0 0 0 1.5px var(--success); } }
 .smoke-legend { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; margin-top: 8px; color: var(--text-3); font-size: 11px; }
@@ -2309,7 +2338,8 @@ html[data-theme="light"]:not(.wall-on) .smoke-check:not(.is-done) { color: #ffff
 /* 触屏（含 771px 宽的折叠屏内屏）：按钮、日期格子够手指点。 */
 @media (pointer: coarse) { .smoke-check { min-height: 46px; } .today-chip, .cal-chip { min-height: 32px; } .cal-day { min-height: 44px; } }
 @media (pointer: coarse) { .smoke-cfg-field input, .smoke-cfg-actions .btn { min-height: 40px; font-size: 16px; } }
-@media (pointer: coarse) { .craving-btn { min-height: 46px; } .planet-step, .planet-day { min-height: 44px; } .planet-step { width: 44px; } .planet-dex, .planet-start, .planet-more .deck-link { min-height: 36px; } }
+@media (pointer: coarse) { .craving-btn { min-height: 46px; } .planet-day { min-height: 44px; } .planet-dex, .planet-level, .planet-start, .planet-more .deck-link { min-height: 36px; } }
+@media (pointer: coarse) { .planet-clock, .planet-task, .planet-box { min-height: 44px; } .planet-near { min-height: 32px; align-items: center; } .planet-last-form :is(input, .btn, .deck-link) { min-height: 44px; } .planet-last-form input { font-size: 16px; } }
 @media (forced-colors: active) { .smoke-cell { border: 1px solid CanvasText; } .smoke-cell[aria-pressed="true"] { background: Highlight; } }
 
 /* 星球图鉴：上面是能转的星球，下面自己滚。没长出来的只给剪影（全涂成一个颜色，不用 filter）。 */
@@ -2337,6 +2367,27 @@ button.dex-cell { cursor: pointer; }
 .dex-cell svg { width: 38px; height: 38px; }
 .dex-cell span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dex-cell.is-locked { color: var(--text-3); }
+.dex-cell[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--success); color: var(--text); }
+.dex-tabs { flex: 0 0 auto; margin: 10px 0 4px; }
+/* 成就：一行一个系列，拿到的写名字，没拿到的下一枚带进度 */
+.game-level { display: flex; align-items: center; gap: 12px; margin-top: 4px; color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.game-level b { color: var(--pl-gold); font-size: 22px; font-weight: 700; }
+.game-level .game-bar { flex: 1 1 auto; }
+.medal-list, .reward-list { display: flex; flex-direction: column; gap: 14px; margin: 14px 0 0; padding: 0; list-style: none; }
+.medal-row { display: flex; gap: 12px; }
+.medal-row > i { flex: 0 0 34px; }
+.medal-row > i svg { display: block; width: 34px; }
+.medal-row.is-none > i { opacity: .3; }
+.medal-row > div { flex: 1 1 auto; min-width: 0; }
+.medal-row b { display: flex; justify-content: space-between; color: var(--text); font-size: 13px; font-weight: 620; }
+.medal-row b span { color: var(--text-3); font-size: 12px; font-weight: 520; font-variant-numeric: tabular-nums; }
+.medal-names { display: flex; flex-wrap: wrap; gap: 4px; margin: 5px 0 0; }
+.medal-names span { padding: 1px 8px; border-radius: 999px; background: var(--surface-hover); color: var(--text-2); font-size: 11.5px; line-height: 1.7; }
+.medal-names .is-silver { box-shadow: inset 0 0 0 1px var(--border-strong); color: var(--text); }
+.medal-names .is-gold { background: color-mix(in srgb, var(--pl-line) 20%, transparent); color: var(--text); font-weight: 600; }
+.medal-row .game-bar { height: 4px; margin-top: 8px; }
+.medal-row small { display: flex; justify-content: space-between; gap: 10px; margin-top: 4px; color: var(--text-3); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.medal-row small span { flex: 0 0 auto; }
 .is-locked > svg, .is-locked > i svg { color: var(--text-3); opacity: .32; }
 .is-locked svg [fill]:not([fill="none"]) { fill: currentColor; }
 .is-locked svg [stroke] { stroke: currentColor; }
@@ -2359,10 +2410,19 @@ button.dex-cell { cursor: pointer; }
 .craving-sky .planet-stage { cursor: default; pointer-events: none; }
 .craving-shield { position: absolute; top: 50%; left: 50%; width: 68%; aspect-ratio: 1; margin: -34% 0 0 -34%; border: 2px solid #8fd8ff; border-radius: 50%; background: radial-gradient(circle, transparent 58%, rgba(143, 216, 255, .28)); opacity: .55; transform: scale(.94); transition: transform var(--craving-beat, 4s) ease-in-out, opacity var(--craving-beat, 4s) ease-in-out; }
 .craving-sky.is-in .craving-shield { opacity: 1; transform: scale(1.16); }
-.craving-meteor { position: absolute; top: 4%; right: 0; width: 34%; transform: translate(-22%, 34%) rotate(-38deg) scale(var(--craving-size, 1)); transition: transform var(--craving-beat, 4s) ease-in-out, opacity .8s ease; }
+.craving-meteor { position: absolute; top: 4%; right: 0; width: 34%; padding: 0; border: 0; border-radius: 12px; background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent; transform: translate(-22%, 34%) rotate(-38deg) scale(var(--craving-size, 1)); transition: transform var(--craving-beat, 4s) ease-in-out, opacity .8s ease; }
 .craving-meteor svg { display: block; width: 100%; }
 .craving-sky.is-in .craving-meteor { transform: translate(6%, -4%) rotate(-38deg) scale(var(--craving-size, 1)); }
 .craving-sky.is-burnt .craving-meteor, .craving-sky.is-burnt .craving-shield { opacity: 0; transition-duration: .8s; }
+/* 敲一下掉一块：火花只飞一次，飞完就从页面上拿掉 */
+.craving-sky { cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+.craving-spark { position: absolute; top: 20%; right: 20%; width: 7px; height: 7px; border-radius: 2px; background: #ffb35c; pointer-events: none; animation: craving-chip .6s ease-out both; }
+@keyframes craving-chip { from { opacity: 1; transform: none; } to { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(140deg) scale(.4); } }
+.craving-score { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 20px; margin-top: 4px; color: var(--text-2); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.craving-pips { display: flex; gap: 4px; }
+.craving-pips i { width: 20px; height: 5px; border-radius: 9px; background: var(--border-strong); }
+.craving-pips .is-on { background: var(--success); }
+.craving-hits:empty { display: none; }
 .craving-time { margin-top: 2px; font-size: 40px; font-weight: 700; line-height: 1.1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .craving-breath { min-height: 1.5em; margin-top: 4px; color: var(--accent); font-size: 15px; font-weight: 580; }
 .craving-tip { min-height: 1.5em; color: var(--text-3); font-size: 12.5px; }
@@ -2370,9 +2430,28 @@ button.dex-cell { cursor: pointer; }
 .craving-acts { display: flex; gap: 8px; margin-top: 14px; }
 .craving-acts .btn { flex: 1 1 0; min-height: 46px; border-radius: 999px; }
 .craving-acts .btn[hidden] { display: none; }
+/* 今天的收获 / 拆盒子：星光只炸开一次 */
+.modal.reward { width: min(100%, 420px); text-align: center; }
+.reward .icon-btn .ic { width: 18px; height: 18px; }
+.reward-stage { position: relative; max-width: 330px; margin: 0 auto; }
+.reward-stage.is-box svg { display: block; width: 150px; margin: 26px auto 18px; animation: reward-wobble .9s ease .2s both; transform-origin: 50% 80%; }
+.reward-burst { position: absolute; top: 50%; left: 50%; pointer-events: none; }
+.reward-burst i { position: absolute; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: var(--pl-line); animation: reward-burst .9s cubic-bezier(.2, .7, .3, 1) both; }
+.reward-burst i:nth-child(3n) { background: #f28a7c; }
+.reward-burst i:nth-child(3n + 1) { background: #7cc8f5; }
+@keyframes reward-burst { from { opacity: 1; transform: rotate(var(--a)) translateX(30px); } to { opacity: 0; transform: rotate(var(--a)) translateX(170px); } }
+@keyframes reward-wobble { 0%, 100% { transform: none; } 20%, 60% { transform: rotate(-6deg); } 40%, 80% { transform: rotate(6deg); } }
+.reward-say { margin: 6px 0 0; color: var(--pl-gold); font-size: 17px; font-weight: 660; font-variant-numeric: tabular-nums; }
+.is-box + .reward-say, .is-open + .reward-say { color: var(--text-2); font-size: 13.5px; font-weight: 520; }
+.reward-list { gap: 10px; max-height: min(260px, 32vh); overflow-y: auto; overscroll-behavior: contain; text-align: left; }
+.reward-list li { display: flex; align-items: center; gap: 12px; }
+.reward-list i { display: grid; flex: 0 0 38px; place-items: center; height: 38px; border-radius: 11px; background: var(--surface-hover); }
+.reward-list svg { width: 28px; height: 28px; }
+.reward-list b { display: block; color: var(--text); font-size: 13.5px; font-weight: 620; }
+.reward-list span { color: var(--text-3); font-size: 12.5px; }
 @media (width < 520px) { .dex-road { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (height < 620px) { .craving-sky { max-width: 210px; } .planet-modal .planet-svg { max-height: 130px; } }
-@media (prefers-reduced-motion: reduce) { .craving-shield, .craving-meteor { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .craving-shield, .craving-meteor { transition: none; } .reward-burst { display: none; } .reward-stage.is-box svg { animation: none; } }
 
 /* ---------- 官方订阅额度（手动刷新）---------- */
 .quotas-refresh-btn .ic { transition: transform .3s ease; }

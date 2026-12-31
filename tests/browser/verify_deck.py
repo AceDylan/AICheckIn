@@ -93,13 +93,14 @@ def desktop(b):
     page.click("#smokeCheck")
     page.wait_for_function("() => !SMOKE.busy")
     check("smoke: tapping marks today", page.inner_text("#smokeStreak") == "4" and page.inner_text("#smokeCheckText") == "今天已打卡")
+    page.evaluate("() => document.getElementById('rewardModal').classList.remove('show')")     # 「今天的收获」弹窗由 verify_planet 看
     check("smoke: saved on the server", shanghai_today() in api("/api/deck")["deck"]["smoke"]["days"])
     page.screenshot(path=SHOTS + "/v-desk-smoke.png", full_page=False)
     # 再点一下撤回；提示条里的「撤销」把它找回来
     page.click("#smokeCheck")
     page.wait_for_function("() => !SMOKE.busy")
     check("smoke: tapping again takes it back", page.inner_text("#smokeStreak") == "3" and shanghai_today() not in api("/api/deck")["deck"]["smoke"]["days"])
-    page.locator(".toast.has-action .toast-action").last.click()
+    page.locator(".toast.has-action .toast-action", has_text="撤销").last.click()
     page.wait_for_function("() => !SMOKE.busy && document.getElementById('smokeStreak').textContent === '4'")
     check("smoke: undo restores today", shanghai_today() in api("/api/deck")["deck"]["smoke"]["days"])
     # 热力图：键盘走到 4 天前，回车补记 → 连续 5 天
