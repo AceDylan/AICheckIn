@@ -23,14 +23,14 @@ class CityTest(StoreIsolationMixin, unittest.TestCase):
         res = summarize([
             item, item,
             dict(item, id=2, state='open'),
-            dict(item, id=3, title='PMP 错题'),
+            dict(item, id=3, title='PMP 错题'), dict(item, id=7, state='open', title='PMP 刷题'), dict(item, id=8, state='dropped'),
             old, cam, misc,
         ], now=now)
         self.assertEqual(res, {
-            'tower': [1, 1, now - 3600, 1],
-            'library': [1, 0, now - 10 * 86400, 0],
-            'studio': [1, 0, now - 1800, 1],
-            'port': [1, 0, now - 1800, 1],
+            'tower': [1, 1, now - 3600, 1, 1],      # 第 5 个数：还等着用户拿主意的（id=2）
+            'library': [1, 0, now - 10 * 86400, 0, 0],
+            'studio': [1, 0, now - 1800, 1, 0],
+            'port': [1, 0, now - 1800, 1, 0],
         })
 
     def test_finished_items_stay_after_the_source_forgets_them(self):
@@ -48,13 +48,13 @@ class CityTest(StoreIsolationMixin, unittest.TestCase):
 
             one = dict(id=1, state='done', project='HaloWebUI', title='修复 secret words', at=now - 20 * 86400)
             two = dict(id=2, state='done', project='Hermes', title='b', at=now - 60)
-            self.assertEqual(sync(one, two), {'tower': [1, 1, now - 20 * 86400, 0], 'lab': [1, 0, now - 60, 1]})
+            self.assertEqual(sync(one, two), {'tower': [1, 1, now - 20 * 86400, 0, 0], 'lab': [1, 0, now - 60, 1, 0]})
             self.assertNotIn('secret', ledger.read_text())
             # Item 1 is forgotten by the source: still counted, and nothing new to send.
-            self.assertEqual(sync(two)['tower'], [1, 1, now - 20 * 86400, 0])
+            self.assertEqual(sync(two)['tower'], [1, 1, now - 20 * 86400, 0, 0])
             self.assertEqual(len(sent), 1)
             # One taken back by the user is no longer done.
-            self.assertEqual(sync(dict(two, state='open')), {'tower': [1, 1, now - 20 * 86400, 0]})
+            self.assertEqual(sync(dict(two, state='open')), {'tower': [1, 1, now - 20 * 86400, 0, 0], 'lab': [0, 0, 0, 0, 1]})
             # A damaged ledger must stop the run, not restart the count.
             ledger.write_text('{"1": [')
             with self.assertRaises(ValueError):
@@ -64,21 +64,23 @@ class CityTest(StoreIsolationMixin, unittest.TestCase):
     def test_city_only_for_unlocked_users(self):
         client = app_module.app.test_client()
         snapshot = self.data_dir / 'city.json'
-        # Accepts both legacy 3-int and new 4-int rows; rejects text, unknown keys, and inconsistent counts.
+        # Accepts 3-, 4- and 5-int rows (older snapshots stay readable); rejects text, unknown keys, and inconsistent counts.
         snapshot.write_text(json.dumps(dict(
             tower=[12, 3, 4],
             plaza=[18, 2, 100, 5],
             power=[5, 1, 100, 9],
-            lab=['private', 1, 3],
+            lab=['private', 1, 3], port=[45, 4, 100, 45, 3], radar=[0, 0, 0, 0, 2], studio=[1, 0, 3, 1, 'x'],
             other=[1, 0, 3],
         )))
         with patch.object(app_module, 'ADMIN_PASSWORD', ''):
             self.assertEqual(
                 client.get('/api/configs').get_json()['city'],
-                {'tower': [12, 3, 4], 'plaza': [18, 2, 100, 5]},
+                {'tower': [12, 3, 4], 'plaza': [18, 2, 100, 5], 'port': [45, 4, 100, 45, 3], 'radar': [0, 0, 0, 0, 2]},
             )
             snapshot.write_text('bad')
             self.assertIsNone(client.get('/api/configs').get_json()['city'])
         snapshot.write_text('{"tower":[12, 3, 4]}')
         with patch.object(app_module, 'ADMIN_PASSWORD', 'example-long-secret-for-tests'):
-            self.assertIsNone(client.get('/api/configs').get_json().get('city'))
+            locked = client.get('/api/configs').get_json()
+            self.assertIsNone(locked.get('city'))
+            self.assertIsNone(locked.get('city_game'))

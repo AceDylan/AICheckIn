@@ -18,7 +18,7 @@ jobs:
         with:
           node-version: '22'
       - run: pip install -r requirements.txt
-      - run: python -m unittest tests.test_city tests.test_deck_quotas tests.test_home_deck_ui tests.test_route_card tests.test_script_boot tests.test_smoke_api tests.test_smoke_planet
+      - run: python -m unittest tests.test_city tests.test_city_game tests.test_deck_quotas tests.test_home_deck_ui tests.test_route_card tests.test_script_boot tests.test_smoke_api tests.test_smoke_planet
       - name: Build from tracked sources and export the tested revision
         run: |
           git archive HEAD | docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "aicheckin:$GITHUB_SHA" -

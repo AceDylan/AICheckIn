@@ -83,14 +83,19 @@
 // v130：数字城市视觉与交互重制（三时段天际线、8 座专属地标、近 7 天活跃度与城市档案）
 // v131：数字城市双行建筑卡片、日月中置构图与折叠屏双列对齐精修
 // v132：数字城市全景海湾科幻底图、全息地标柱与霓虹玻璃态仪表盘重制
-const CACHE_VERSION = 'bh-shell-v132';
+// v133：数字城市重做成能玩的等距小岛（city-rules.js / city-room.js / city-merge.js）：楼高仍按真实完成数，新增收金币、布置、填海、居民心愿、今日三件事和「开荒」。
+const CACHE_VERSION = 'bh-shell-v133';
 const SHELL = [
   '/',
   '/static/app-v3.css',
   '/static/halo-motion.js',
   '/static/library.js',
   '/static/smoke-catalog.js',
+  '/static/city-rules.js',
   '/static/city.js',
+  '/static/city-room.js',
+  '/static/city-room.css',
+  '/static/city-merge.js',
   '/static/smoke-game.js',
   '/static/smoke-planet.js',
   '/static/design-pick.js',

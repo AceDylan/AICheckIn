@@ -7,7 +7,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from city_summary import collect, rollup
+from city_summary import collect, rollup, waiting
 
 
 def write(path, text):
@@ -27,7 +27,7 @@ def main(source, controller, target, receipt, ledger):
     new = collect(old, items)
     if new != old:
         write(book, json.dumps(new, sort_keys=True))
-    data = json.dumps(rollup(new), sort_keys=True)
+    data = json.dumps(rollup(new, pending=waiting(items)), sort_keys=True)
     saved = Path(receipt)
     if saved.exists() and saved.read_text() == data:
         return

@@ -58,12 +58,24 @@ def collect(ledger, items):
     return book
 
 
-def rollup(ledger, now=None):
-    """{building: [done, repairs, latest, done in the last 7 days]}."""
-    city = {}
+def waiting(items):
+    """{building: how many suggestions still wait for the user's decision}. PMP stays out, as in the ledger."""
+    counts = {}
+    for item in items:
+        title = str(item.get('title', ''))
+        project = str(item.get('project') or '').strip().lower()
+        if item.get('state') == 'open' and 'pmp' not in project and not PMP_RE.search(title):
+            code = _classify(project, title)
+            counts[code] = counts.get(code, 0) + 1
+    return counts
+
+
+def rollup(ledger, now=None, pending=None):
+    """{building: [done, repairs, latest, done in the last 7 days, waiting]}."""
+    city = {code: [0, 0, 0, 0, n] for code, n in (pending or {}).items()}
     cutoff = (time.time() if now is None else float(now)) - 7 * 86400
     for code, repair, at in ledger.values():
-        row = city.setdefault(code, [0, 0, 0, 0])
+        row = city.setdefault(code, [0, 0, 0, 0, 0])
         row[0] += 1
         row[1] += repair
         row[2] = max(row[2], at)
@@ -72,7 +84,7 @@ def rollup(ledger, now=None):
 
 
 def summarize(items, now=None):
-    return rollup(collect({}, items), now)
+    return rollup(collect({}, items), now, waiting(items))
 
 
 if __name__ == '__main__':

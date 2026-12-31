@@ -383,6 +383,7 @@ class FlaskContractTest(StoreIsolationMixin, unittest.TestCase):
             routes[method] += "\n" + paths
         routes["PUT"] += "\n/api/deck/smoke/craving /api/deck/smoke/claim"      # 戒烟星球（外壳 v127）
         routes["PUT"] += "\n/api/deck/smoke/last /api/deck/smoke/task /api/deck/smoke/open /api/deck/smoke/wear"      # 计时、小事、盒子、装扮（外壳 v128）
+        routes["PUT"] += "\n/api/city/game"      # 数字城市的存档（外壳 v133）
         expected = {(method, path) for method, paths in routes.items() for path in paths.split()}
         expected.update(("HEAD", path) for path in routes["GET"].split())
         expected.update(("OPTIONS", path) for paths in routes.values() for path in paths.split())
@@ -394,7 +395,7 @@ class FlaskContractTest(StoreIsolationMixin, unittest.TestCase):
         response = app_module.app.test_client().get("/api/configs")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(set(response.get_json()), set("""
-            admin_required admin_unlocked bookmarks chat city configs configs_hidden deck deck_error deck_locked
+            admin_required admin_unlocked bookmarks chat city city_game configs configs_hidden deck deck_error deck_locked
             gateway_embed holidays library link_groups locked monitor_embed ok private proxy_configured proxy_url
             quotas_ready quotas_reason refresh route_card schedule scheduler_running todos todos_error todos_locked vault vault_embed wallpaper
         """.split()))
