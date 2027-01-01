@@ -295,6 +295,82 @@ class QuotasFrontendScriptTest(DeckScriptCase):
             assert.equal(deckSummary('quotas'), '有耗尽');
         """, wide=True)
 
+    def test_fuel_bay_renders_pilots_best_banner_glass_tanks_and_supply_ship(self):
+        self._run_quotas_js("""
+            let now = Date.parse('2026-12-26T00:00:00+08:00');
+            Date.now = () => now;
+            _quotaMock = async () => ({
+              ok: true,
+              fetched_at: now / 1000,
+              quotas: [
+                {
+                  runner: 'officlaude',
+                  available: true,
+                  checked_at: now / 1000,
+                  windows: [
+                    { key: 'five_hour', label: '5 小时', utilization: 20, resets_at: '2026-12-26T02:30:00+08:00' },
+                    { key: 'seven_day', label: '每周', utilization: 40, resets_at: '2026-12-29T12:00:00+08:00' },
+                  ],
+                },
+                {
+                  runner: 'offiagy',
+                  available: true,
+                  checked_at: now / 1000,
+                  windows: [
+                    { key: 'gemini_five_hour', label: 'Gemini 5 小时', utilization: 95, resets_at: '2026-12-26T01:00:00+08:00' },
+                    { key: 'argon', label: 'Argon', utilization: 10, resets_at: null },
+                  ],
+                },
+                {
+                  runner: 'openai-codex',
+                  available: true,
+                  checked_at: now / 1000,
+                  plan: 'Plus',
+                  banked_resets: 1,
+                  windows: [
+                    { key: 'five_hour', label: '5 小时', utilization: 10, resets_at: '2026-12-26T04:00:00+08:00' },
+                  ],
+                },
+              ],
+            });
+            // 未点击刷新前零图片请求
+            assert.ok(!$('quotasBox').innerHTML.includes('/static/fuel/'));
+            await loadQuotas();
+            const html = $('quotasBox').innerHTML;
+            assert.ok(html.includes('data-quota-fuel-best'));
+            assert.ok(html.includes('/static/fuel/icon-battery.webp'));
+            assert.ok(html.includes('现在油最多的是 Codex，还剩 90%'));
+            assert.ok(html.includes('/static/fuel/pilot-0.webp'));
+            assert.ok(html.includes('/static/fuel/pilot-1.webp'));
+            assert.ok(html.includes('/static/fuel/pilot-2.webp'));
+            assert.ok(html.includes('油够，航线随便挑。'));
+            assert.ok(html.includes('油箱是满的，我检查过两遍。'));
+            assert.ok(html.includes('呜，只够滑行了……'));
+            assert.ok(html.includes('/static/fuel/cargo-freighter.webp'));
+            assert.ok(html.includes('translateX(50%)'));
+            assert.ok(html.includes('补给船几点到还不知道'));
+            assert.ok(html.includes('class="fuel-tank is-low" role="alert"'));
+
+            // 时间推进 1 小时，补给船航程同步前进且不发请求
+            now += 3600000;
+            deckTick();
+            assert.ok($('quotasBox').innerHTML.includes('translateX(70%)'));
+            assert.equal(_fetchLog.filter(r => r.url.includes('/api/deck/quotas')).length, 1);
+
+            // 三位剩余额度相同时提示「三位的油一样多」
+            _quotaMock = async () => ({
+              ok: true,
+              fetched_at: now / 1000,
+              quotas: [
+                { runner: 'officlaude', available: true, windows: [{ key: 'five_hour', label: '5 小时', utilization: 25 }] },
+                { runner: 'offiagy', available: true, windows: [{ key: 'gemini_five_hour', label: 'Gemini 5 小时', utilization: 25 }] },
+                { runner: 'openai-codex', available: true, windows: [{ key: 'five_hour', label: '5 小时', utilization: 25 }] },
+              ],
+            });
+            await loadQuotas();
+            assert.ok($('quotasBox').innerHTML.includes('三位的油一样多'));
+        """, wide=True)
+
     def test_error_preserves_previous_data_and_escapes_html(self):
         sample = json.dumps(SAMPLE_UPSTREAM)
         self._run_quotas_js(f"""

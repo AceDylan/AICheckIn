@@ -334,7 +334,7 @@
                   </section>
                   <section class="deck-card deck-quotas" id="deckQuotas" data-deck="quotas" aria-labelledby="deckQuotasTitle" hidden>
                     <div class="deck-head">
-                      <h2 class="deck-title" id="deckQuotasTitle"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.75 16.25a8.25 8.25 0 1 1 14.5 0"/><path d="M12 13.5 15.75 9.25"/><circle cx="12" cy="13.5" r="1.25" fill="currentColor" stroke="none"/></svg>官方额度</h2>
+                      <h2 class="deck-title" id="deckQuotasTitle" title="燃料舱 · 官方订阅额度"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.75 16.25a8.25 8.25 0 1 1 14.5 0"/><path d="M12 13.5 15.75 9.25"/><circle cx="12" cy="13.5" r="1.25" fill="currentColor" stroke="none"/></svg>燃料舱 · 额度</h2>
                       <span class="deck-meta" id="deckQuotasMeta" aria-live="polite"></span>
                       <span class="deck-sum" data-deck-sum="quotas" hidden></span>
                       <button type="button" class="deck-icon-btn quotas-refresh-btn" id="quotasRefresh" hidden title="手动刷新官方额度" aria-label="刷新官方额度"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66L20 8.5M20 4v4.5h-4.5"/></svg></button>
@@ -6311,6 +6311,14 @@
     // 不在页面加载、切回标签页、展开组件或时钟节拍时发起请求，只在用户主动点刷新时查询一次。
     const QUOTAS = { loading: false, loaded: false, items: [], fetchedAt: 0, error: '', reqSeq: 0, sig: '' };
     const QUOTA_ORDER = { officlaude: 0, offiagy: 1, 'openai-codex': 2 };
+    const QUOTA_CREW = [
+      { name: 'Claude', color: '#ffa24d', img: '/static/fuel/pilot-0.webp',
+        lines: { healthy: '油够，航线随便挑。', caution: '剩得不多了，挑要紧的派给我。', low: '快见底了，先让别人去吧。', empty: '靠岸等补给，正好把书读完。' } },
+      { name: 'Codex', color: '#a992ff', img: '/static/fuel/pilot-1.webp',
+        lines: { healthy: '油箱是满的，我检查过两遍。', caution: '省着点用，还能跑几趟短的。', low: '油表在闪。我先做维护。', empty: '没油了。修别的东西去。' } },
+      { name: 'AGY', color: '#4fd3f5', img: '/static/fuel/pilot-2.webp',
+        lines: { healthy: '满油！现在就出发吗？', caution: '再飞两趟就要找补给船啦。', low: '呜，只够滑行了……', empty: '趴窝了！补给船快来！' } },
+    ];
     const QUOTA_REASON_HINTS = {
       chat_off: '未配置 HaloWebUI 地址（HUB_CHAT_URL），暂时无法获取官方额度。',
       secret_unset: '未配置 HUB_TRUSTED_EMBED_ADMIN_SECRET，无法通过 HaloWebUI 获取官方额度。',
@@ -6394,30 +6402,78 @@
       if (minRem <= 0) return '有耗尽';
       return minRem <= 100 ? `最低 ${quotaRemainingLabel(minRem)}` : '';
     }
-    function quotasCardHtml(q) {
+    function quotaPilotOf(runner) {
+      const a = String(runner || '').toLowerCase();
+      return a.includes('claude') ? 0 : a.includes('codex') ? 1 : a.includes('agy') ? 2 : -1;
+    }
+    function quotaTankSummary(q) {
+      const who = quotaPilotOf(quotaMeta(q).runner);
+      const wins = q && q.available ? visibleQuotaWindows(q) : [];
+      if (who < 0 || !wins.length) return null;
+      const maxUsed = Math.max(...wins.map(w => (typeof w.utilization === 'number' && isFinite(w.utilization) ? Math.max(0, Math.min(100, w.utilization)) : 0)));
+      const m = quotaMetrics(maxUsed);
+      return { who, left: m.remainingPct, level: m.level };
+    }
+    function quotaSailed(w, nowMs) {
+      const key = String((w && w.key) || '');
+      const hours = /five_hour|(?:^|_)5h$/i.test(key) ? 5 : /seven_day|weekly|(?:^|_)7d$/i.test(key) ? 168 : 0;
+      const d = quotaDate(w && w.resets_at);
+      if (!hours || !d) return null;
+      const left = d.getTime() - nowMs;
+      return Math.min(1, Math.max(0, 1 - left / (hours * 3600000)));
+    }
+    function quotasBestHtml(ordered) {
+      const tanks = ordered.map(quotaTankSummary).filter(Boolean);
+      if (tanks.length < 2) return '';
+      const fullest = tanks.reduce((best, one) => (one.left > best.left ? one : best));
+      const bestLabel = quotaRemainingLabel(fullest.left);
+      const even = tanks.every(one => quotaRemainingLabel(one.left) === bestLabel);
+      const text = even
+        ? (tanks.length >= 3 ? '三位的油一样多' : '大家的油一样多')
+        : `现在油最多的是 ${QUOTA_CREW[fullest.who].name}，还剩 ${bestLabel}`;
+      return `<p class="fuel-best" data-quota-fuel-best><img src="/static/fuel/icon-battery.webp" alt="" width="24" height="24"><span>${escapeHtml(text)}</span></p>`;
+    }
+    function quotasCardHtml(q, nowMs) {
       const meta = quotaMeta(q), wins = visibleQuotaWindows(q), ok = !!(q.available && wins.length);
-      const badges = (q.plan ? `<span class="quota-pill is-plan">${escapeHtml(q.plan)}</span>` : '') +
-        (q.banked_resets > 0 ? `<span class="quota-pill is-banked">备用重置 ${Number(q.banked_resets)} 次</span>` : '');
-      const body = ok ? `<div class="quota-wins">${wins.map(w => {
-        const m = quotaMetrics(w.utilization), cd = formatQuotaCountdown(w.resets_at);
-        const tag = m.level === 'empty' ? '<span class="quota-alert-tag is-empty">已用完</span>'
-          : m.level === 'low' ? '<span class="quota-alert-tag is-low">额度紧张</span>' : '';
-        const resetText = w.resets_at ? `重置 ${formatQuotaTime(w.resets_at)}${cd ? `（${cd}）` : ''}` : '重置时间未知';
-        const barStyle = `width:${m.remainingPct}%` + (m.remainingPct > 0 && m.remainingPct < 4 ? ';min-width:4px' : '');
-        return `<div class="quota-win is-${m.level}" data-quota-win="${escapeHtml(w.key || '')}">
-          <div class="quota-win-top"><span class="quota-win-name">${escapeHtml(w.label || w.key || '')}${tag}</span><span class="quota-win-pct is-${m.level} is-theme-${meta.theme}">剩余 ${escapeHtml(quotaRemainingLabel(m.remainingPct))}</span></div>
-          <div class="quota-bar" aria-hidden="true"><i class="is-${m.level} is-theme-${meta.theme}" style="${barStyle}"></i></div>
-          <div class="quota-win-sub"><span>${escapeHtml(resetText)}</span><span>已用 ${escapeHtml(String(m.usedPct))}%</span></div>
+      const who = quotaPilotOf(meta.runner), crew = who >= 0 ? QUOTA_CREW[who] : null;
+      const tank = quotaTankSummary(q);
+      const color = crew ? crew.color : '#9db4d8';
+      const bust = crew ? `<span class="fuel-bust"><img src="${crew.img}" alt=""></span>` : '';
+      const badges = (q.plan ? `<em class="fuel-pill">${escapeHtml(q.plan)}</em>` : '') +
+        (q.banked_resets > 0 ? `<em class="fuel-pill">备用重置 ${Number(q.banked_resets)} 次</em>` : '');
+      const line = crew && tank ? `<p class="fuel-line">${escapeHtml(crew.lines[tank.level] || '')}</p>` : '';
+      const body = ok ? `<div class="fuel-tanks">${wins.map(w => {
+        const m = quotaMetrics(w.utilization), cd = formatQuotaCountdown(w.resets_at), way = quotaSailed(w, nowMs);
+        const alertAttr = m.level === 'low' || m.level === 'empty' ? ' role="alert"' : '';
+        const tag = m.level === 'empty' ? '<em>已用完</em>'
+          : m.level === 'low' ? '<em>额度紧张</em>' : '';
+        const fillStyle = `height:${m.remainingPct}%` + (m.remainingPct > 0 && m.remainingPct < 5 ? ';min-height:3px' : '');
+        const route = way === null ? '' : `<span class="fuel-route" aria-hidden="true"><span class="fuel-rail" style="transform:translateX(${Math.round(way * 100)}%)"><img src="/static/fuel/cargo-freighter.webp" alt="" width="30" height="22"></span></span>`;
+        const shipText = w.resets_at
+          ? `补给船 ${escapeHtml(formatQuotaTime(w.resets_at))} 到${cd ? `<small>（${escapeHtml(cd)}）</small>` : ''}`
+          : '补给船几点到还不知道';
+        return `<div class="fuel-tank is-${m.level}"${alertAttr} data-quota-win="${escapeHtml(w.key || '')}">
+          <span class="fuel-glass" aria-hidden="true"><i style="${fillStyle}"></i></span>
+          <div class="fuel-read">
+            <span class="fuel-label">${escapeHtml(w.label || w.key || '')}</span>
+            <b>剩余 ${escapeHtml(quotaRemainingLabel(m.remainingPct))}</b>
+            <small>已用 ${escapeHtml(String(m.usedPct))}%${tag}</small>
+          </div>
+          <div class="fuel-ship">${route}<span>${shipText}</span></div>
         </div>`;
       }).join('')}</div>`
-        : `<div class="quota-unavail">${escapeHtml(q.notice || '暂时无法获取该账号的实时额度')}</div>`;
-      return `<div class="quota-item is-theme-${meta.theme}" data-quota-runner="${escapeHtml(meta.runner)}">
-        <div class="quota-item-head">
-          <div class="quota-item-id"><span class="quota-dot is-theme-${meta.theme}" aria-hidden="true"></span><b class="quota-item-title">${escapeHtml(meta.title)}</b>${badges}</div>
-          <span class="quota-item-time">${escapeHtml(formatQuotaTime(q.checked_at, true))}</span>
+        : `<p class="fuel-none">${escapeHtml(q.notice || '暂时无法获取该账号的实时额度')}</p>`;
+      return `<section class="fuel-dock" style="--fuel-c:${color}" data-quota-runner="${escapeHtml(meta.runner)}">
+        <div class="fuel-head">
+          ${bust}
+          <div class="fuel-who">
+            <h3>${escapeHtml(meta.title)}${badges}</h3>
+            ${line}
+            <small class="fuel-from"><span>${escapeHtml(meta.subtitle)}</span><span>查询于 ${escapeHtml(formatQuotaTime(q.checked_at, true))}</span></small>
+          </div>
         </div>
         ${body}
-      </div>`;
+      </section>`;
     }
     function renderQuotas() {
       const locked = deckLocked();
@@ -6456,8 +6512,8 @@
       } else metaEl.textContent = '点击刷新';
 
       if (QUOTAS.loading && !QUOTAS.loaded) {
-        boxEl.innerHTML = `<div class="quotas-loading" role="status" aria-live="polite">
-          <div class="quotas-loading-title">正在查询官方订阅额度…</div>
+        boxEl.innerHTML = `<div class="quotas-loading is-fuel" role="status" aria-live="polite">
+          <div class="quotas-loading-title">正在检查燃料舱油量…</div>
           <div class="quotas-loading-sub">并行探测官方 Claude、offiagy 与 Hermes Codex，offiagy 约需 10–15 秒</div>
         </div>`;
         return;
@@ -6471,7 +6527,8 @@
         return;
       }
       if (!QUOTAS.loaded) {
-        boxEl.innerHTML = `<div class="quotas-empty">
+        boxEl.innerHTML = `<div class="quotas-empty is-fuel">
+          <div class="quotas-empty-head"><span class="fuel-dots" aria-hidden="true"><i style="background:#ffa24d"></i><i style="background:#4fd3f5"></i><i style="background:#a992ff"></i></span><span class="quotas-empty-title">燃料舱待命</span></div>
           <div class="quotas-empty-sub">点击下方按钮获取官方 Claude、offiagy 与 Hermes Codex 实时额度，不会自动查询。</div>
           <button type="button" class="btn sm quotas-fetch-btn" data-quotas-refresh>${icon('refresh')}<span>刷新额度</span></button>
         </div>`;
@@ -6479,9 +6536,10 @@
       }
       const errBar = QUOTAS.error ? `<div class="quotas-err-bar" role="alert"><span>${escapeHtml(QUOTAS.error)}</span><button type="button" class="deck-link" data-quotas-refresh${QUOTAS.loading ? ' disabled' : ''}>重试</button></div>` : '';
       const ordered = orderOfficialQuotas(QUOTAS.items);
+      const nowMs = Date.now();
       const listHtml = ordered.length
-        ? `<div class="quotas-list">${ordered.map(quotasCardHtml).join('')}</div>`
-        : `<div class="quotas-empty"><div class="quotas-empty-sub">暂无可展示的官方订阅额度，请确认 Hermes 已登录官方账号。</div><button type="button" class="btn sm" data-quotas-refresh${QUOTAS.loading ? ' disabled' : ''}>${icon('refresh')}<span>重新查询</span></button></div>`;
+        ? `<div class="fuel-bay">${quotasBestHtml(ordered)}${ordered.map(q => quotasCardHtml(q, nowMs)).join('')}</div>`
+        : `<div class="quotas-empty is-fuel"><div class="quotas-empty-sub">暂无可展示的官方订阅额度，请确认 Hermes 已登录官方账号。</div><button type="button" class="btn sm quotas-fetch-btn" data-quotas-refresh${QUOTAS.loading ? ' disabled' : ''}>${icon('refresh')}<span>重新查询</span></button></div>`;
       const foot = `<div class="quotas-foot"><span>只读查询 · 不消耗额度</span><span>查询于 ${escapeHtml(formatQuotaTime(QUOTAS.fetchedAt, true))}</span></div>`;
       boxEl.innerHTML = errBar + listHtml + foot;
     }

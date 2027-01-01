@@ -71,6 +71,8 @@ class RuntimeFilesAreKeptTest(unittest.TestCase):
         "static/app-v3.css", "static/library.js", "static/smoke-catalog.js", "static/smoke-game.js", "static/smoke-planet.js", "static/sw.js", "static/manifest.webmanifest",
         "static/icon-192.png", "static/icon-512.png",
         "static/icon-maskable-512.png", "static/apple-touch-icon.png",
+        "static/fuel/icon-battery.webp", "static/fuel/cargo-freighter.webp",
+        "static/fuel/pilot-0.webp", "static/fuel/pilot-1.webp", "static/fuel/pilot-2.webp",
     ]
 
     def test_every_runtime_file_survives(self):

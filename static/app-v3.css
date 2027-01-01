@@ -2456,17 +2456,38 @@ button.dex-cell { cursor: pointer; }
 @media (height < 620px) { .craving-sky { max-width: 210px; } .planet-modal .planet-svg { max-height: 130px; } }
 @media (prefers-reduced-motion: reduce) { .craving-shield, .craving-meteor { transition: none; } .reward-burst { display: none; } .reward-stage.is-box svg { animation: none; } }
 
-/* ---------- 官方订阅额度（手动刷新）---------- */
+/* ---------- 官方订阅额度（燃料舱 · 手动刷新，与 HaloWebUI 燃料舱一致）---------- */
+.deck-quotas .deck-head { gap: 6px; }
 .quotas-refresh-btn .ic { transition: transform .3s ease; }
 .quotas-refresh-btn:disabled { opacity: .55; cursor: default; }
 .quotas-refresh-btn.is-spinning .ic { transform: rotate(180deg); }
-@media (prefers-reduced-motion: reduce) { .quotas-refresh-btn .ic { transition: none; } }
 .quotas-empty, .quotas-loading {
   display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
-  padding: 10px 12px; border: 1px dashed var(--border-strong); border-radius: 12px; background: var(--surface-hover);
+  padding: 12px 13px; border: 1px dashed var(--border-strong); border-radius: 14px; background: var(--surface-hover);
 }
+.quotas-empty.is-fuel, .quotas-loading.is-fuel {
+  border: 0; border-radius: 16px;
+  background:
+    radial-gradient(1.2px 1.2px at 66% 14%, #fff, transparent 60%),
+    radial-gradient(1px 1px at 84% 26%, #ffe9a8, transparent 60%),
+    radial-gradient(1.3px 1.3px at 92% 10%, #cfe7ff, transparent 60%),
+    linear-gradient(150deg, #1a1140 0%, #33236d 55%, #1b3f6b 100%);
+  color: #f4ecff;
+}
+.quotas-empty.is-fuel .quotas-empty-title, .quotas-loading.is-fuel .quotas-loading-title { color: #f4ecff; }
+.quotas-empty.is-fuel .quotas-empty-sub, .quotas-loading.is-fuel .quotas-loading-sub { color: #c5b9e6; }
+#deckQuotas .quotas-empty.is-fuel .btn.quotas-fetch-btn {
+  border-color: rgba(244, 236, 255, .3); background: rgba(255, 255, 255, .15); color: #f4ecff; box-shadow: none;
+}
+#deckQuotas .quotas-empty.is-fuel .btn.quotas-fetch-btn:hover:not(:disabled) {
+  border-color: rgba(244, 236, 255, .48); background: rgba(255, 255, 255, .24); color: #fff; box-shadow: none;
+}
+#deckQuotas .quotas-empty.is-fuel .btn.quotas-fetch-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.quotas-empty-head { display: flex; align-items: center; gap: 7px; }
+.fuel-dots { display: inline-flex; align-items: center; gap: 4px; }
+.fuel-dots i { display: block; width: 7px; height: 7px; border-radius: 50%; }
 .quotas-empty.is-err { border-style: solid; border-color: color-mix(in srgb, var(--danger) 35%, transparent); background: color-mix(in srgb, var(--danger) 8%, transparent); }
-.quotas-empty-title, .quotas-loading-title { color: var(--text); font-size: 13px; font-weight: 580; }
+.quotas-empty-title, .quotas-loading-title { color: var(--text); font-size: 13px; font-weight: 600; }
 .quotas-empty-sub, .quotas-loading-sub { color: var(--text-2); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .quotas-empty .btn { display: inline-flex; align-items: center; gap: 6px; }
 .quotas-empty .btn .ic { width: 14px; height: 14px; }
@@ -2476,51 +2497,76 @@ button.dex-cell { cursor: pointer; }
   background: color-mix(in srgb, var(--danger) 10%, transparent); color: var(--danger); font-size: 12px; line-height: 1.45;
 }
 .quotas-err-bar span { min-width: 0; flex: 1; overflow-wrap: anywhere; }
-.quotas-list { display: flex; flex-direction: column; gap: 8px; }
-.quota-item {
-  --q-accent: var(--accent);
-  padding: 9px 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2);
+.fuel-bay { display: grid; gap: 10px; }
+.fuel-best {
+  display: flex; align-items: center; gap: 6px; margin: 0;
+  color: var(--text); font-size: 13px; font-weight: 600; line-height: 1.4;
 }
-.quota-item.is-theme-amber { --q-accent: #f59e0b; border-color: color-mix(in srgb, #f59e0b 26%, var(--border)); }
-.quota-item.is-theme-cyan { --q-accent: #06b6d4; border-color: color-mix(in srgb, #06b6d4 26%, var(--border)); }
-.quota-item.is-theme-emerald { --q-accent: #10b981; border-color: color-mix(in srgb, #10b981 26%, var(--border)); }
-html[data-theme="light"]:not(.wall-on) .quota-item.is-theme-amber { --q-accent: #d97706; }
-html[data-theme="light"]:not(.wall-on) .quota-item.is-theme-cyan { --q-accent: #0891b2; }
-html[data-theme="light"]:not(.wall-on) .quota-item.is-theme-emerald { --q-accent: #059669; }
-.quota-item-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; }
-.quota-item-id { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; }
-.quota-dot { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 50%; background: var(--q-accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--q-accent) 22%, transparent); }
-.quota-item-title { color: var(--text); font-size: 13px; font-weight: 600; line-height: 1.25; }
-.quota-pill { padding: 1px 6px; border-radius: 999px; font-size: 10.5px; font-weight: 560; line-height: 1.4; font-variant-numeric: tabular-nums; }
-.quota-pill.is-plan { background: color-mix(in srgb, var(--q-accent) 16%, transparent); color: var(--q-accent); }
-.quota-pill.is-banked { background: var(--accent-soft); color: var(--accent); }
-.quota-item-time { color: var(--text-3); font-size: 10.5px; font-variant-numeric: tabular-nums; }
-.quota-wins { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
-.quota-win { padding: 6px 8px; border-radius: 9px; background: var(--surface-hover); }
-.quota-win.is-low { background: color-mix(in srgb, #f97316 11%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, #f97316 32%, transparent); }
-.quota-win.is-empty { background: color-mix(in srgb, var(--danger) 11%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 35%, transparent); }
-.quota-win-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12px; }
-.quota-win-name { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; color: var(--text-2); font-weight: 520; }
-.quota-alert-tag { padding: 0 5px; border-radius: 999px; font-size: 10px; font-weight: 620; line-height: 16px; }
-.quota-alert-tag.is-low { background: color-mix(in srgb, #f97316 20%, transparent); color: #ea580c; }
-.quota-alert-tag.is-empty { background: color-mix(in srgb, var(--danger) 20%, transparent); color: var(--danger); }
-html:not([data-theme="light"]) .quota-alert-tag.is-low, html.wall-on .quota-alert-tag.is-low { color: #fb923c; }
-.quota-win-pct { flex: 0 0 auto; font-size: 12px; font-weight: 640; font-variant-numeric: tabular-nums; color: var(--q-accent); }
-.quota-win-pct.is-caution { color: #d97706; }
-.quota-win-pct.is-low { color: #ea580c; }
-.quota-win-pct.is-empty { color: var(--danger); }
-html:not([data-theme="light"]) .quota-win-pct.is-caution, html.wall-on .quota-win-pct.is-caution { color: #fbbf24; }
-html:not([data-theme="light"]) .quota-win-pct.is-low, html.wall-on .quota-win-pct.is-low { color: #fb923c; }
-.quota-bar { height: 6px; margin-top: 5px; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--border-strong) 75%, transparent); }
-.quota-bar i { display: block; height: 100%; border-radius: inherit; background: var(--q-accent); transition: width .3s ease; }
-.quota-bar i.is-caution { background: #f59e0b; }
-.quota-bar i.is-low { background: #f97316; }
-.quota-bar i.is-empty { background: var(--danger); }
-@media (prefers-reduced-motion: reduce) { .quota-bar i { transition: none; } }
-.quota-win-sub { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; margin-top: 4px; color: var(--text-3); font-size: 11px; font-variant-numeric: tabular-nums; }
-.quota-unavail { margin-top: 7px; padding: 7px 9px; border: 1px dashed var(--border-strong); border-radius: 9px; color: var(--text-3); font-size: 11.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.fuel-best img { flex: none; width: 24px; height: 24px; object-fit: contain; }
+.fuel-dock {
+  padding: 0 11px 11px; overflow: hidden; border-radius: 16px;
+  background:
+    radial-gradient(1.2px 1.2px at 62% 9%, #fff, transparent 60%),
+    radial-gradient(1px 1px at 78% 17%, #ffe9a8, transparent 60%),
+    radial-gradient(1.3px 1.3px at 91% 8%, #cfe7ff, transparent 60%),
+    radial-gradient(1px 1px at 46% 20%, #fff, transparent 60%),
+    linear-gradient(150deg, #1a1140 0%, #33236d 55%, #1b3f6b 100%);
+  color: #f4ecff;
+}
+.fuel-head { display: flex; align-items: flex-end; gap: 9px; }
+.fuel-bust { position: relative; flex: none; align-self: flex-end; width: 66px; height: 76px; overflow: hidden; }
+.fuel-bust img { position: absolute; top: 5px; left: 50%; width: 82px; max-width: none; height: auto; transform: translateX(-50%); }
+.fuel-who { flex: 1; min-width: 0; padding: 11px 0 8px; }
+.fuel-who h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0; color: #f4ecff; font-size: 14px; font-weight: 700; line-height: 1.3; }
+.fuel-pill {
+  padding: 1px 7px; border-radius: 99px; background: rgba(255, 255, 255, .14);
+  color: #f4ecff; font-size: 10.5px; font-style: normal; font-weight: 600; line-height: 1.5; font-variant-numeric: tabular-nums;
+}
+.fuel-line { margin: 2px 0 1px; color: #f4ecff; font-size: 12.5px; line-height: 1.45; }
+.fuel-dock small { color: #c5b9e6; font-size: 11px; font-variant-numeric: tabular-nums; }
+.fuel-from { display: flex; flex-wrap: wrap; gap: 0 8px; }
+.fuel-tanks { display: grid; grid-template-columns: repeat(auto-fit, minmax(142px, 1fr)); gap: 8px; }
+.fuel-tank {
+  display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 8px 9px;
+  padding: 9px; border-radius: 13px; background: rgba(10, 5, 34, .42);
+}
+.fuel-tank.is-caution { --fuel-c: #ffd24a; }
+.fuel-tank.is-low, .fuel-tank.is-empty { --fuel-c: #ff6b6b; box-shadow: inset 0 0 0 1px rgba(255, 107, 107, .6); }
+.fuel-glass {
+  position: relative; height: 66px; overflow: hidden;
+  border: 2px solid rgba(244, 236, 255, .72); border-radius: 9px 9px 12px 12px; background: rgba(255, 255, 255, .07);
+}
+.fuel-glass i {
+  position: absolute; inset: auto 0 0; display: block;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--fuel-c) 70%, #fff) 0 3px, var(--fuel-c) 3px);
+  transition: height .5s ease-out;
+}
+/* 玻璃高光与 1/4、1/2、3/4 刻度线 */
+.fuel-glass::after {
+  position: absolute; inset: 0; content: "";
+  background:
+    linear-gradient(90deg, transparent 16%, rgba(255, 255, 255, .34) 16% 27%, transparent 27%),
+    repeating-linear-gradient(0deg, transparent 0 calc(25% - 1px), rgba(255, 255, 255, .5) calc(25% - 1px) 25%) right / 8px 100% no-repeat;
+}
+.fuel-read { display: grid; min-width: 0; gap: 1px; }
+.fuel-label { color: #f4ecff; font-size: 12px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.fuel-read b { color: color-mix(in srgb, var(--fuel-c) 62%, #fff); font-size: 14.5px; font-variant-numeric: tabular-nums; line-height: 1.3; white-space: nowrap; }
+.fuel-read small { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 5px; }
+.fuel-read em {
+  padding: 1px 7px; border-radius: 99px;
+  background: #ff6b6b; color: #2a0a14; font-size: 10.5px; font-style: normal; font-weight: 700; line-height: 1.5; white-space: nowrap;
+}
+.fuel-ship { grid-column: 1 / -1; min-width: 0; color: #f4ecff; font-size: 11.5px; font-variant-numeric: tabular-nums; line-height: 1.45; overflow-wrap: anywhere; }
+.fuel-route { position: relative; display: block; height: 22px; margin-bottom: 2px; }
+.fuel-route::before { position: absolute; top: 12px; right: 0; left: 0; border-top: 2px dotted rgba(244, 236, 255, .34); content: ""; }
+/* 轨道右侧留出船身宽度：移动自身宽度的百分比正好把船从左端送到右端 */
+.fuel-rail { position: absolute; inset: 0 30px 0 0; }
+.fuel-rail img { display: block; width: 30px; height: 22px; object-fit: contain; }
+.fuel-none { margin: 0; padding: 10px 12px; border-radius: 12px; background: rgba(10, 5, 34, .42); color: #f4ecff; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .quotas-foot { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; margin-top: 8px; color: var(--text-3); font-size: 11px; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .quotas-refresh-btn .ic, .fuel-glass i { transition: none; } }
 @media (pointer: coarse) { .quotas-empty .btn { min-height: 40px; padding-inline: 14px; } }
+@media (forced-colors: active) { .fuel-dock, .fuel-tank, .fuel-glass { border: 1px solid CanvasText; } .fuel-glass i { background: Highlight; } }
 
 /* 放假安排同步（管理员；今年和明年都收录了就收起来） */
 .cal-plan { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; margin-top: 6px; color: var(--text-3); font-size: 12px; line-height: 1.5; }
