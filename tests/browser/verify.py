@@ -323,7 +323,7 @@ def layout(b):
     ctx, page = open_page(b, 1440, 900)
     c1 = page.evaluate("() => HOME_GRID.cols")
     open_tools(page); page.locator("#homeDeckBtn").click(); page.wait_for_timeout(300)
-    check("「组件」弹窗：默认开五项（日历、今日、待办、戒烟、官方额度），稍后看和订阅自己挑", page.locator("#deckPicker [data-deck-toggle]:checked").count() == 5 and page.locator("#deckPicker [data-deck-pick]").count() == 7)
+    check("「组件」弹窗：共八项，默认开五项（日历、今日、待办、戒烟、官方额度），稍后看、订阅和数字城市自己挑", page.locator("#deckPicker [data-deck-toggle]:checked").count() == 5 and page.locator("#deckPicker [data-deck-pick]").count() == 8)
     page.locator('[data-deck-pick="calendar"] .switch').click(); page.wait_for_timeout(200)
     page.locator('[data-deck-pick="today"] .switch').click(); page.wait_for_timeout(200)
     c_mid = page.evaluate("() => HOME_GRID.cols")
@@ -352,6 +352,32 @@ def layout(b):
         check(f"回归：{tag} 正常渲染、不溢出", page.locator("#homeList .home-section").count() >= 7 and page.evaluate("() => document.documentElement.scrollWidth - innerWidth") <= 0)
         shot(page, f"V7-home-{tag}-1440")
         ctx.close()
+    # 折叠屏 711px 卡片密度：深色与浅色无壁纸均为双列且列宽一致，手机 390px 保持单列
+    fold_widths = {}
+    for tag, cookies in [("dark", {"bh_home_view": "cards", "bh_theme": "dark", "bh_wallpaper": "off"}),
+                         ("light-nowall", {"bh_home_view": "cards", "bh_theme": "light", "bh_wallpaper": "off"})]:
+        ctx, page = open_page(b, 711, 770, mobile=True, cookies=cookies)
+        info = page.evaluate("""() => {
+          const cards = [...document.querySelectorAll('#homeList .home-section .bookmark-grid .bookmark-card')];
+          const links = [...document.querySelectorAll('#homeList .home-section .link-grid .link-card')];
+          return {
+            bmCols: new Set(cards.map(el => Math.round(el.getBoundingClientRect().left))).size,
+            bmW: cards.length ? Math.round(cards[0].getBoundingClientRect().width) : 0,
+            linkCols: new Set(links.slice(0, 4).map(el => Math.round(el.getBoundingClientRect().left))).size,
+            over: document.documentElement.scrollWidth - innerWidth,
+          };
+        }""")
+        fold_widths[tag] = info["bmW"]
+        check(f"折叠屏 711px（{tag}）：书签与网址卡片双列排布、不溢出", info["bmCols"] == 2 and info["linkCols"] == 2 and info["over"] <= 0, info)
+        ctx.close()
+    check("折叠屏 711px：深浅色书签卡片列宽一致", abs(fold_widths["dark"] - fold_widths["light-nowall"]) <= 1, fold_widths)
+    ctx, page = open_page(b, 390, 844, mobile=True, cookies={"bh_home_view": "cards", "bh_theme": "dark", "bh_wallpaper": "off"})
+    phone_bm = page.evaluate("""() => {
+      const cards = [...document.querySelectorAll('#homeList .home-section .bookmark-grid .bookmark-card')];
+      return { bmCols: new Set(cards.map(el => Math.round(el.getBoundingClientRect().left))).size, over: document.documentElement.scrollWidth - innerWidth };
+    }""")
+    check("手机 390px：书签卡片保持单列、不溢出", phone_bm["bmCols"] == 1 and phone_bm["over"] <= 0, phone_bm)
+    ctx.close()
     # 侧栏只放一级入口；分组在收藏页顶上的分段条里，放不下就横向滑动（不撑宽页面），切到靠后的分组会被带进视野
     for nav in ("rail", "full"):
         ctx, page = open_page(b, 1280, 720, cookies={"bh_home_nav": nav})

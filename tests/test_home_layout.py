@@ -87,6 +87,16 @@ class HomeLayoutGuardsTest(unittest.TestCase):
             self.assertIn(prefix + ".home-body.has-deck { display: grid; grid-template-columns: minmax(0, 1fr) var(--deck-col);", block)
             self.assertNotIn("justify-content: center", block)
 
+    def test_foldable_card_grids_scale_by_width_across_themes(self):
+        mobile_start = self.css.index("@media (max-width: 760px) {")
+        mobile = self.css[mobile_start:self.css.index("@media (max-width: 359px)", mobile_start)]
+        self.assertIn(".bookmark-grid, .home-section .bookmark-grid { grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); }", mobile)
+        self.assertIn(".link-grid, .home-section .link-grid { grid-template-columns: repeat(auto-fill, minmax(min(264px, 100%), 1fr)); }", mobile)
+        self.assertNotIn(".bookmark-grid { grid-template-columns: 1fr; }", mobile)
+        self.assertNotIn(".home-section .bookmark-grid { grid-template-columns: 1fr; }", mobile)
+        # 不再只为浅色无壁纸单独写 600–760px 双列覆写，确保深浅色与壁纸一致。
+        self.assertNotIn('html[data-theme="light"]:not(.wall-on) .bookmark-grid,', self.css)
+
     def test_column_count_is_measured_not_guessed(self):
         self.assertIn("const HOME_GRID = { cols: 4, max: 12 };", self.script)
         self.assertIn("new ResizeObserver(relayoutHomeGrid).observe($('homeBody'))", self.script)

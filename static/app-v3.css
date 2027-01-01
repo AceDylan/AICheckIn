@@ -470,7 +470,7 @@ details > summary::-webkit-details-marker { display: none; }
 .panel-title .spacer { flex: 1; }
 
 /* ---------- 站点看板卡片（带接口字段监控） ---------- */
-.bookmark-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.bookmark-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 14px; }
 .bookmark-card {
   position: relative; min-width: 0;
   display: flex; flex-direction: column; padding: 18px;
@@ -617,7 +617,7 @@ a.bookmark-open:hover .open-mark { color: var(--accent); transform: translate(1p
 .bookmark-card.is-busy .bm-fields-block { opacity: .55; transition: opacity .15s ease; }
 
 /* ---------- 链接分组页面卡片 ---------- */
-.link-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(244px, 1fr)); gap: 14px; }
+.link-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(244px, 100%), 1fr)); gap: 14px; }
 .home-section + .home-section { margin-top: 30px; }
 /* 自定义首页弹窗：头尾固定、清单滚动；宽屏两列，少滚一半。 */
 .modal.home-picker { display: flex; flex-direction: column; overflow: hidden; }
@@ -1198,8 +1198,8 @@ details.hist-item[open] .hist-toggle { color: var(--accent); background: var(--a
 .seg-count:empty { display: none; }
 .checkin-panel { animation: view-in .2s ease both; }
 .home-section .section-label { margin: 0 0 14px; gap: 12px; }
-.home-section .bookmark-grid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
-.home-section .link-grid { grid-template-columns: repeat(auto-fit, minmax(244px, 1fr)); }
+.home-section .bookmark-grid { grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); }
+.home-section .link-grid { grid-template-columns: repeat(auto-fill, minmax(min(264px, 100%), 1fr)); }
 .menu-trigger { font-family: Arial, sans-serif; line-height: 1; letter-spacing: 0; }
 .home-section .section-label .btn { padding: 0; border: 0; background: transparent; box-shadow: none; color: var(--text); font-size: 13.5px; font-weight: 600; letter-spacing: -.005em; }
 .home-section .section-label .btn:hover { color: var(--text-2); background: transparent; }
@@ -1746,8 +1746,9 @@ html.wall-on .home-engine-btn { background: rgba(255, 255, 255, .1); border-colo
   .search-box { flex-basis: 100%; max-width: none; }
   .search-box .kbd { display: none; }
   .toolbar-meta { order: 3; }
-  .bookmark-grid { grid-template-columns: 1fr; }
-  .link-grid, .home-section .link-grid { grid-template-columns: 1fr; }
+  /* 手机单列、折叠屏 / 小平板（≥600px）自动双列：深浅色与壁纸统一按可用宽度排布。 */
+  .bookmark-grid, .home-section .bookmark-grid { grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); }
+  .link-grid, .home-section .link-grid { grid-template-columns: repeat(auto-fill, minmax(min(264px, 100%), 1fr)); }
   .bookmark-card { min-height: 0; }
   /* 状态行会折成两行：第二行开头不该挂一条竖线，改成只用间距分隔。 */
   .overview { gap: 10px 18px; }
@@ -1839,7 +1840,6 @@ html.wall-on .home-engine-btn { background: rgba(255, 255, 255, .1); border-colo
   .widget-value { font-size: 16px; }
   .home-look-btn span { display: none; }
   .home-look-btn { padding: 0 9px; }
-  .home-section .bookmark-grid { grid-template-columns: 1fr; }
   .picker-rows { grid-template-columns: 1fr; }
   .picker-rows .home-check { min-height: 44px; }
   .picker-bar .input { font-size: 16px; }   /* iOS：小于 16px 聚焦时会放大整页 */
@@ -1867,7 +1867,7 @@ html.wall-on .home-engine-btn { background: rgba(255, 255, 255, .1); border-colo
 /* 收藏库网址：图标、名称 / 域名、操作同一行。原先三个按钮竖着叠在右侧，把每张卡片撑到 116px 高，
    现在约 64px，同一屏能看到的网址多出一倍；有描述 / 标签的卡片照常长高，内容顶端对齐。 */
 .link-grid {
-  grid-template-columns: repeat(auto-fill, minmax(264px, 1fr)); gap: 2px 6px; padding: 6px;
+  grid-template-columns: repeat(auto-fill, minmax(min(264px, 100%), 1fr)); gap: 2px 6px; padding: 6px;
   border: 1px solid var(--border); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow-1), var(--highlight);
 }
 .link-grid:empty { display: none; }
@@ -4584,15 +4584,7 @@ html[data-theme="light"]:not(.wall-on) .empty-state .empty-art {
 html[data-theme="light"]:not(.wall-on) .empty-state h3 { color: var(--sc-text); }
 html[data-theme="light"]:not(.wall-on) .empty-state p { color: var(--sc-muted); }
 
-/* 5. 折叠屏 / 小平板（600–760px）双列卡片网格 */
-@media (min-width: 600px) and (max-width: 760px) {
-  html[data-theme="light"]:not(.wall-on) .bookmark-grid,
-  html[data-theme="light"]:not(.wall-on) .home-section .bookmark-grid,
-  html[data-theme="light"]:not(.wall-on) .link-grid,
-  html[data-theme="light"]:not(.wall-on) .home-section .link-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
+/* 5. 折叠屏 / 小平板双列卡片网格已统一为按可用宽度自适应（见主样式 .bookmark-grid / .link-grid），深浅色与壁纸一致 */
 
 /* 6. 浅色装饰动效收口：星轨和微光只留页首、空态与选中反馈，页首外一律静止；触屏 / 窄屏 / 减少动态停掉页首循环动效 */
 html.hub-scifi[data-theme="light"]:not(.wall-on) .brand-mark::before {

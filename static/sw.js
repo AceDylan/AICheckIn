@@ -86,7 +86,8 @@
 // v133：数字城市重做成能玩的等距小岛（city-rules.js / city-room.js / city-merge.js）：楼高仍按真实完成数，新增收金币、布置、填海、居民心愿、今日三件事和「开荒」。
 // v134：官方额度卡片升级为燃料舱风格（与 HaloWebUI 燃料舱一致，含立绘、玻璃油箱与补给船航线）。
 // v135：首页与组件取消居中限制，改用全宽响应式比例布局与卡片容器查询（燃料舱 / 日历 / 数字城市自适应多列）。
-const CACHE_VERSION = 'bh-shell-v135';
+// v136：统一折叠屏 / 小平板书签与网址卡片网格按可用宽度排布，消除深浅色 600–760px 列数差异。
+const CACHE_VERSION = 'bh-shell-v136';
 const SHELL = [
   '/',
   '/static/app-v3.css',
