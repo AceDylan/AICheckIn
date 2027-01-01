@@ -63,7 +63,7 @@ def todo_ids(ctx):
 
 
 def open_todo_card(page, mobile=False):
-    """让待办卡片可操作：右侧一列里它排在日历下面、多半在首屏以下，要先滚进来；标签条布局（手机 / 窄屏）下要先点开「待办」这一枚。"""
+    """让待办卡片可操作：看板里它多半在首屏以下，要先滚进来；标签条布局（手机 / 窄屏）下要先点开「待办」这一枚。"""
     tab = page.locator('#deckTabs [data-deck-tab="todo"]')
     if tab.is_visible() and tab.get_attribute("aria-expanded") != "true":
         (tab.tap() if mobile else tab.click()); page.wait_for_timeout(300)
@@ -319,7 +319,7 @@ def layout(b):
         page.locator("#homeToolsToggle").click(); page.wait_for_timeout(150)
         check(f"版面 {tag}：再点一下收回去", page.locator("#homeTools").is_hidden() and page.locator("#homeToolsToggle").get_attribute("aria-expanded") == "false")
         ctx.close()
-    # 右侧那一列组件全部移除 → 图标区变宽、列数变多；窗口缩放 → 列数跟着变
+    # 组件在图标下面：加减组件不影响图标列数；窗口缩放 → 列数跟着变
     ctx, page = open_page(b, 1440, 900)
     c1 = page.evaluate("() => HOME_GRID.cols")
     open_tools(page); page.locator("#homeDeckBtn").click(); page.wait_for_timeout(300)
@@ -333,14 +333,14 @@ def layout(b):
     page.locator("#deckModalClose").click(); page.wait_for_timeout(200)
     c2 = page.evaluate("() => HOME_GRID.cols")
     gone = page.evaluate("() => [document.getElementById('homeDeck').hidden, document.getElementById('homeBody').classList.contains('has-deck'), document.cookie.includes('bh_home_deck=none')]")
-    check("组件全部移除：右侧一列消失、偏好记成 none（不是回落到默认）", gone == [True, False, True], gone)
+    check("组件全部移除：看板消失、偏好记成 none（不是回落到默认）", gone == [True, False, True], gone)
     page.set_viewport_size({"width": 1100, "height": 800}); page.wait_for_timeout(400)
     c3 = page.evaluate("() => [HOME_GRID.cols, [...document.querySelectorAll('.home-section')].map(s => getComputedStyle(s).getPropertyValue('--span')).join(',')]")
-    check("列数随版面变化：只要还剩一张组件就不变，全部移除后变多；窗口缩到 1100 再重算且各分组跨度同步", c_mid == c1 and c2 > c1 and c3[0] < c2 and all(int(v) <= c3[0] for v in c3[1].split(",")), (c1, c_mid, c2, c3))
+    check("列数只跟主区宽度走：加减组件不变；窗口缩到 1100 再重算且各分组跨度同步", c_mid == c1 and c2 == c1 and c3[0] < c2 and all(int(v) <= c3[0] for v in c3[1].split(",")), (c1, c_mid, c2, c3))
     page.set_viewport_size({"width": 1440, "height": 900}); page.wait_for_timeout(300)
     open_tools(page); page.locator("#homeDeckBtn").click(); page.locator("#deckReset").click(); page.wait_for_timeout(300)
     page.locator("#deckModalClose").click(); page.wait_for_timeout(200)
-    check("「恢复默认」：日历 + 今日 + 待办 + 戒烟 + 官方额度回到右侧一列，列数回到原样", page.evaluate("() => [...document.querySelectorAll('#deckCards > .deck-card')].filter(e => !e.hidden).map(e => e.dataset.deck).join('.')") == "calendar.today.todo.smoke.quotas" and page.evaluate("() => HOME_GRID.cols") == c1)
+    check("「恢复默认」：日历 + 今日 + 待办 + 戒烟 + 官方额度回到看板，列数不变", page.evaluate("() => [...document.querySelectorAll('#deckCards > .deck-card')].filter(e => !e.hidden).map(e => e.dataset.deck).join('.')") == "calendar.today.todo.smoke.quotas" and page.evaluate("() => HOME_GRID.cols") == c1)
     ctx.close()
     # 升级上来的老用户：旧 Cookie 说「不要待办」，新版面就不把待办塞回来
     ctx, page = open_page(b, 1440, 900, cookies={"bh_home_todo": "off"})
@@ -624,8 +624,8 @@ def extras(b):
     page.reload(); page.wait_for_selector("#homeList .home-section"); page.wait_for_timeout(500)
     names = page.evaluate("() => [...document.querySelectorAll('.is-frequent .home-tile:not([hidden]) .tile-title')].map(e => e.textContent)")
     check("常用：下次打开首页出现在最前，按次数排序（中键点击也算，只点 1 次的不算）", names == ["Claude", "中转站 A", "GitHub", "Grafana"] and page.evaluate("() => document.querySelector('#homeList .home-section').classList.contains('is-frequent')"), names)
-    al = page.evaluate("""() => { const s = document.querySelector('.is-frequent'); const ic = s.querySelector('.section-label .ic').getBoundingClientRect().left, av = s.querySelector('.tile-avatar').getBoundingClientRect().left, other = document.querySelectorAll('#homeList .home-section')[1].getBoundingClientRect().left; return [Math.round(ic - av), Math.round(s.getBoundingClientRect().left - other)]; }""")
-    check("常用：和其他分组同一条左边线，标题与图标对齐", abs(al[0]) <= 2 and al[1] == 0, al)
+    al = page.evaluate("""() => { const s = document.querySelector('.is-frequent'); const ic = s.querySelector('.section-label .ic').getBoundingClientRect().left, av = s.querySelector('.tile-avatar').getBoundingClientRect().left, rows = {}; document.querySelectorAll('#homeList .home-section').forEach(x => { const r = x.getBoundingClientRect(), k = Math.round(r.top); rows[k] = Math.min(rows[k] ?? Infinity, Math.round(r.left)); }); return [Math.round(ic - av), new Set(Object.values(rows)).size, Math.round(s.getBoundingClientRect().left) - Math.min(...Object.values(rows))]; }""")
+    check("常用：和每一行的第一个分组同一条左边线，标题与图标对齐", abs(al[0]) <= 2 and al[1] == 1 and al[2] == 0, al)
     shot(page, "W5-frequent-1440")
     # 多到超过一行：始终正好一行
     page.evaluate("() => { ['https://www.youtube.com','https://www.bilibili.com','https://www.zhihu.com','https://weibo.com','https://x.com','https://www.reddit.com','https://chatgpt.com','https://pypi.org'].forEach(u => { recordHit(u); recordHit(u); }); renderHome(); }")

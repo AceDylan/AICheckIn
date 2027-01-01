@@ -252,7 +252,7 @@ class TodoRenderTest(unittest.TestCase):
     def test_legacy_cookie_still_decides_visibility_and_collapse_until_the_deck_is_customised(self):
         """老用户升级：以前把待办藏起来 / 收起来的，换成组件之后还是藏着 / 收着；一旦动过组件设置，就以新 Cookie 为准。"""
         self.run_js("""
-            globalThis.matchMedia = () => ({ matches: true, addEventListener() {} });      // 宽屏：右侧一列
+            globalThis.matchMedia = () => ({ matches: true, addEventListener() {} });      // 宽屏：看板
             assert.equal(legacyTodoPref(), 'off');
             assert.deepEqual(deckOrder(), ['calendar', 'today', 'smoke', 'quotas']);
             assert.equal($('homeTodo').hidden, true);

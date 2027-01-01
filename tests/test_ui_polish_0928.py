@@ -46,11 +46,11 @@ class PolishGuardsTest(unittest.TestCase):
         self.assertRegex(self.css, r'html\[data-theme="light"\] \{[^}]*--avatar-ink-l: 28%;')
         self.assertIn("--avatar-sat: 70%; --avatar-l: 74%; --avatar-ink-l: 74%;", self.css)
 
-    def test_side_deck_fades_at_the_end_that_has_more(self):
-        self.assertRegex(self.css, r"\.home-deck\.fade-bottom \{[^}]*mask-image: linear-gradient")
-        self.assertRegex(self.css, r"\.home-deck\.fade-top\.fade-bottom \{[^}]*mask-image: linear-gradient")
-        self.assertIn("$('homeDeck').addEventListener('scroll', () => syncScrollFade($('homeDeck')), { passive: true });", self.script)
-        self.assertIn("deckFade.observe($('deckCards'));", self.script)
+    def test_deck_has_no_scroll_area_of_its_own(self):
+        """组件跟着整页滚动：不再有限高、自己滚的那一列，也就不需要它的淡出遮罩。"""
+        self.assertNotIn(".home-deck.fade-", self.css)
+        self.assertNotRegex(self.css, r"\.home-deck \{[^}]*(overflow-y|position: sticky)")
+        self.assertNotIn("syncScrollFade($('homeDeck'))", self.script)
 
 
 @unittest.skipIf(NODE is None, '未安装 node')

@@ -69,23 +69,20 @@ class HomeLayoutGuardsTest(unittest.TestCase):
     # ---- 列网格 ----
 
     def test_icon_view_is_one_column_grid_shared_by_every_group(self):
-        self.assertIn("grid-template-columns: repeat(var(--cols, 8), var(--tile-w)); justify-content: start;", self.css)
+        self.assertIn("grid-template-columns: repeat(var(--cols, 8), var(--tile-w)); justify-content: center;", self.css)
         self.assertIn(".home-list.is-tiles .home-section { grid-column: span var(--span, 4); min-width: 0; margin: 0; }", self.css)
         # 分组内的图标靠左起排（居中的话，标题和第一个图标就对不齐了）；标题缩进到图标的可见边缘。
         self.assertRegex(self.css, r"\n\.tile-grid \{[^}]*justify-content: start;")
-        self.assertIn(".home-list.is-tiles .home-section .section-label { padding-inline: var(--tile-pad, 18px); }", self.css)
+        self.assertIn(".home-list.is-tiles .home-section .section-label { padding-inline: var(--tile-pad); }", self.css)
         self.assertIn(".home-widget { padding-left: var(--tile-pad, 18px); }", self.css)
         # 旧的「每个分组按自己的宽度各自居中」不能回来。
         self.assertNotIn("flex: 0 1 calc(max(var(--n", self.css)
 
-    def test_icons_and_deck_fill_width_proportionally_without_centering(self):
+    def test_icons_share_the_clock_axis_and_deck_spans_the_page(self):
+        """图标和时钟、搜索框同一条中轴；组件在下面铺满主区，不再是右边一列。"""
         self.assertIn(".content { width: 100%; margin: 0;", self.css)
-        deck = self.css[self.css.index("首页组件（"):]
-        rail = deck[deck.index("@media (min-width: 1100px)"):deck.index("@media (min-width: 1280px)")]
-        full = deck[deck.index("@media (min-width: 1280px)"):deck.index("@media (max-width: 760px)")]
-        for block, prefix in ((rail, "html.nav-rail "), (full, "")):
-            self.assertIn(prefix + ".home-body.has-deck { display: grid; grid-template-columns: minmax(0, 1fr) var(--deck-col);", block)
-            self.assertNotIn("justify-content: center", block)
+        self.assertNotIn("--deck-col", self.css)
+        self.assertNotIn("grid-template-columns: minmax(0, 1fr) var(--deck", self.css)
 
     def test_foldable_card_grids_scale_by_width_across_themes(self):
         mobile_start = self.css.index("@media (max-width: 760px) {")
@@ -98,11 +95,9 @@ class HomeLayoutGuardsTest(unittest.TestCase):
         self.assertNotIn('html[data-theme="light"]:not(.wall-on) .bookmark-grid,', self.css)
 
     def test_column_count_is_measured_not_guessed(self):
-        self.assertIn("const HOME_GRID = { cols: 4, max: 12 };", self.script)
+        self.assertIn("const HOME_GRID = { cols: 4, max: 16 };", self.script)
         self.assertIn("new ResizeObserver(relayoutHomeGrid).observe($('homeBody'))", self.script)
         self.assertIn("else window.addEventListener('resize', relayoutHomeGrid);", self.script)
-        # 右侧组件那一列出现 / 消失，主区宽度跟着变，要重新量。
-        self.assertIn("if (box.hidden !== wasHidden) relayoutHomeGrid();", self.script)
 
     # ---- 侧栏 ----
 
@@ -222,44 +217,48 @@ class HomeLayoutScriptTest(unittest.TestCase):
             assert.equal($('homeBody').style['--cols'], '8');
         """)
 
-    def test_measure_leaves_room_for_the_deck_column(self):
+    def test_columns_follow_the_full_body_width(self):
         self.run_js("""
-            const vars = { '--tile-base': '96px', '--tile-gap': '10px' };
-            let side = true, gridTracks = '';
-            globalThis.getComputedStyle = (el) => ({ getPropertyValue: k => vars[k] || '', display: el === $('homeBody') && side ? 'grid' : 'flex', columnGap: '32px', gridTemplateColumns: el === $('homeBody') && side ? gridTracks : '' });
-            $('homeBody').clientWidth = 1278; $('homeDeck').offsetWidth = 320; $('homeDeck').hidden = false;
+            const vars = { '--tile-w': '96px', '--tile-gap': '10px' };
+            globalThis.getComputedStyle = () => ({ getPropertyValue: k => vars[k] || '' });
+            $('homeBody').clientWidth = 1278; $('homeDeck').offsetWidth = 1278; $('homeDeck').hidden = false;
             measureHomeGrid();
-            assert.equal(HOME_GRID.cols, 8);                                 // (1278 − 320 − 32 + 10) / 106 = 8.8
-            assert.equal($('homeBody').style['--tile-fit'], '107px');        // floor((926 − 70) / 8) = 107
-            vars['--deck-col'] = 'clamp(392px, 40%, 840px)'; measureHomeGrid();
-            assert.equal(HOME_GRID.cols, 7);                                 // 40% of 1278 = 511.2, room = 734.8 -> (734.8 + 10) / 106 = 7.03
-            assert.equal($('homeBody').style['--tile-fit'], '96px');
-            gridTracks = '921px 635px'; $('homeBody').clientWidth = 1588; measureHomeGrid();
-            assert.equal(HOME_GRID.cols, 8);                                 // 浏览器解析后的轨道宽优先
-            assert.equal($('homeBody').style['--tile-fit'], '106px');
-            gridTracks = ''; delete vars['--deck-col'];
-            side = false; $('homeBody').clientWidth = 1400; measureHomeGrid();  // 组件叠在上方：整行都给图标，最多 12 列
-            assert.equal(HOME_GRID.cols, 12);
-            $('homeBody').clientWidth = 200; measureHomeGrid();
+            assert.equal(HOME_GRID.cols, 12);                                 // (1278 + 10) / 106 = 12.1，组件在下面、不占图标的宽度
+            vars['--tile-w'] = '108px'; $('homeBody').clientWidth = 2416; measureHomeGrid();
+            assert.equal(HOME_GRID.cols, 16);                                 // 最多 16 列
+            vars['--tile-w'] = '96px'; $('homeBody').clientWidth = 200; measureHomeGrid();
             assert.equal(HOME_GRID.cols, 3);                                  // 再窄也留 3 列
-            assert.equal($('homeBody').style['--tile-fit'], '96px');
             globalThis.matchMedia = (q) => ({ matches: q === HOME_PHONE_QUERY, addEventListener() {} });
             measureHomeGrid();
             assert.equal(HOME_GRID.cols, 4);                                  // 手机固定 4 列，格子宽度随屏
-            assert.equal($('homeBody').style['--grid-w'], '');
-            assert.equal($('homeBody').style['--tile-fit'], '');
         """)
 
-    def test_grid_keeps_measured_columns_without_shrinking_for_centering(self):
-        """取消整体居中后，图标网格靠左铺满主区，不再按内容把列数收窄。"""
+    def test_grid_shrinks_to_the_columns_it_actually_uses(self):
+        """分组整组换行，某些宽度下每一行都填不满（8 列里 4+2、3+3）：收到实际用到的列数，居中才是真的居中。"""
         self.run_js("""
             $('homeBody').classList.add('is-tiles');
+            const secs = (units) => units.map(u => ({ dataset: { units: String(u) }, hidden: false }));
+            let fake = secs([4, 2, 3, 3]);
+            $('homeList').querySelectorAll = (sel) => sel === '.home-section' ? fake : [];
+            const cols = () => $('homeBody').style['--cols'];
             setHomeCols(8); fitHomeGrid();
-            assert.equal($('homeBody').style['--cols'], '8');
-            assert.equal(HOME_GRID.cols, 8);
+            assert.equal(cols(), '6');
+            assert.equal(HOME_GRID.cols, 8);                               // 「放得下几列」不变：跨度、「常用」一行仍照它算
+            fake = secs([4, 3, 1]); setHomeCols(8); fitHomeGrid();          // 有一行正好排满：不收
+            assert.equal(cols(), '8');
+            fake = secs([11, 2]); setHomeCols(8); fitHomeGrid();            // 大分组跨满整行
+            assert.equal(cols(), '8');
+            fake = secs([2, 3]); setHomeCols(8); fitHomeGrid();             // 内容本来就少：收到 5 列
+            assert.equal(cols(), '5');
+            fake = []; setHomeCols(8); fitHomeGrid();                        // 没有分组（锁定 / 加载中）：放回放得下的列数
+            assert.equal(cols(), '8');
+            $('homeBody').classList.remove('is-tiles');                      // 卡片密度不用列网格：不动
+            fake = secs([2]); setHomeCols(8); fitHomeGrid();
+            assert.equal(cols(), '8');
+            $('homeBody').classList.add('is-tiles');
             globalThis.matchMedia = (q) => ({ matches: q === HOME_PHONE_QUERY, addEventListener() {} });
-            setHomeCols(4); fitHomeGrid();
-            assert.equal($('homeBody').style['--cols'], '4');
+            setHomeCols(4); fitHomeGrid();                                   // 手机固定 4 列，不收
+            assert.equal(cols(), '4');
         """)
 
     def test_render_and_relayout_both_fit_the_grid(self):

@@ -198,7 +198,7 @@
               <!-- 首页组件（今日 / 待办 / 戒烟打卡）。哪些上首页、排什么顺序记在本机 Cookie 里，
                    由 renderDeck() 决定各卡片的 hidden 与先后（挪动节点，不重写 HTML）。卡片全是静态节点：
                    renderHome() 只重绘 #homeList，输入到一半的字和焦点不会被搜索 / 刷新冲掉。
-                   宽屏是图标右侧的一列；窄屏和手机收成一行标签条，点哪个展开哪个，不把图标挤出首屏。
+                   宽屏在图标下面整行铺开（排法见 layoutDeck()）；窄屏和手机收成一行标签条，点哪个展开哪个，不把图标挤出首屏。
                    各输入框自成表单并带着与搜索框相同的密码管理器忽略标记，理由见上方搜索框的注释。 -->
               <div class="home-deck" id="homeDeck" hidden>
                 <div class="deck-tabs" id="deckTabs" role="group" aria-label="首页组件"></div>
@@ -848,7 +848,7 @@
       </div>
       <div class="field"><label id="homeDeckLabel">首页组件</label>
         <div class="freq-row"><span class="note" id="homeDeckSummary" style="margin:0"></span><button type="button" class="btn ghost sm" id="openDeckModal">选择与排序…</button></div>
-        <div class="hint">日历、今日（日期、农历、节日、天气、今年过去多少）、待办、戒烟打卡、官方额度（手动点击刷新）。宽屏排在图标右侧一列，手机上收成一行标签、点哪个展开哪个。</div>
+        <div class="hint">日历、今日（日期、农历、节日、天气、今年过去多少）、待办、戒烟打卡、官方额度（手动点击刷新）。宽屏在图标下面整行铺开，收起的排在最上面一条、点一下就展开；手机上收成一行标签、点哪个展开哪个。</div>
       </div>
       <div class="field"><label id="homeFreqLabel">常用一行</label>
         <div class="freq-row"><div class="segmented" id="homeFreqSeg" role="radiogroup" aria-labelledby="homeFreqLabel"><button type="button" data-home-freq="on">显示</button><button type="button" data-home-freq="off">关闭</button></div><button type="button" class="btn ghost sm" id="homeFreqClear">清空记录</button></div>
@@ -858,7 +858,7 @@
     </div>
   </div>
 
-  <!-- 组件菜单：卡片标题行的「···」弹出。和待办排序菜单一样挂在 <body> 下，不会被右侧那一列的滚动区裁掉。 -->
+  <!-- 组件菜单：卡片标题行的「···」弹出。和待办排序菜单一样挂在 <body> 下，不会被卡片边缘裁掉。 -->
   <div class="todo-sort-menu deck-menu" id="deckMenu" role="menu" aria-label="组件操作" hidden>
     <button type="button" role="menuitem" data-deck-act="up"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V6m0 0-5 5m5-5 5 5"/></svg>上移</button>
     <button type="button" role="menuitem" data-deck-act="down"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v13m0 0-5-5m5 5 5-5"/></svg>下移</button>
@@ -1767,7 +1767,7 @@
     $('navToggle').addEventListener('click', () => {
       writePref('bh_home_nav', homeNavPref() === 'rail' ? 'full' : 'rail');
       applyLook();
-      if (STATE_LOADED) renderDeck();   // 首页组件排不排在右侧一列，门槛跟着导航形态走
+      if (STATE_LOADED) renderDeck();   // 首页组件铺不铺成看板，门槛跟着导航形态走
     });
 
     // 图标栏里文字全收起来了，分组一多只能靠原生 title 认，而它要悬停一秒多才出来。这里给侧栏一个即时提示：
@@ -4840,43 +4840,19 @@
 
     // ----- 首页列网格 -----
     // 图标视图是一张统一的列网格：每个分组占 min(自己的格数, 总列数) 列，所有分组落在同一组列线上——
-    // 左边线对齐、分组标题和它的第一个图标对齐，两三个网址的小分组照旧并排。列数与格宽按主区实际可用宽度算出
-    // （侧栏形态、组件是否占右侧一列都会变），写成样式变量：--cols / --tile-fit / --grid-w 在 #homeBody 上，
-    // --span 在各分组上。手机固定 4 列，格子宽度随屏。
-    const HOME_GRID = { cols: 4, max: 12 };
+    // 分组标题和它的第一个图标对齐，两三个网址的小分组照旧并排。列数按主区宽度量出来（侧栏形态会改变它），
+    // CSS 自己算不出「min(格数, 列数)」的跨度，所以由这里写成样式变量：--cols 在 #homeBody 上，--span 在各分组上。
+    // 手机固定 4 列，格子宽度随屏。
+    const HOME_GRID = { cols: 4, max: 16 };
     const HOME_PHONE_QUERY = '(max-width: 760px)';
-    function resolveDeckColWidth(bodyCss, total, deck) {
-      const tracks = String(bodyCss.gridTemplateColumns || '').trim().split(/\s+/).map(parseFloat).filter(n => n > 0);
-      if (tracks.length >= 2) return tracks[1];
-      const raw = String(bodyCss.getPropertyValue('--deck-col') || '').trim();
-      const cm = /^clamp\(\s*([\d.]+)px\s*,\s*([\d.]+)%\s*,\s*([\d.]+)px\s*\)$/.exec(raw);
-      if (cm && total > 0) return Math.max(parseFloat(cm[1]), Math.min(parseFloat(cm[3]), total * parseFloat(cm[2]) / 100));
-      const px = parseFloat(raw);
-      if (px > 0) return px;
-      return deck.offsetWidth;
-    }
     function measureHomeGrid() {
       const body = $('homeBody'), list = $('homeList');
       // 手机固定 4 列，用不着量宽度：先看媒体查询，免得为此当场排一次版。
-      if (window.matchMedia && window.matchMedia(HOME_PHONE_QUERY).matches) {
-        setCssVar(body, '--grid-w', '');
-        setCssVar(body, '--tile-fit', '');
-        return setHomeCols(4);
-      }
+      if (window.matchMedia && window.matchMedia(HOME_PHONE_QUERY).matches) return setHomeCols(4);
       if (!body.clientWidth || typeof getComputedStyle !== 'function') return false;   // 首页没显示 / 没有样式系统：沿用上次的结果
       const css = getComputedStyle(list);
-      const tile = parseFloat(css.getPropertyValue('--tile-base')) || parseFloat(css.getPropertyValue('--tile-w')) || 96;
-      const gap = parseFloat(css.getPropertyValue('--tile-gap')) || 10;
-      // 组件占右侧一列时（#homeBody 此时是两列网格），主区 = 总宽 − 组件列 − 列距。
-      const bodyCss = getComputedStyle(body), deck = $('homeDeck');
-      const side = bodyCss.display === 'grid' && !deck.hidden;
-      const col = side ? resolveDeckColWidth(bodyCss, body.clientWidth, deck) : 0;
-      const room = Math.max(0, body.clientWidth - (side ? col + (parseFloat(bodyCss.columnGap) || 0) : 0));
-      const cols = Math.max(3, Math.min(HOME_GRID.max, Math.floor((room + gap) / (tile + gap))));
-      const fitTile = Math.max(tile, Math.min(tile + 20, Math.floor((room - (cols - 1) * gap) / cols)));
-      setCssVar(body, '--tile-fit', fitTile + 'px');
-      setCssVar(body, '--grid-w', (cols * (fitTile + gap) - gap) + 'px');
-      return setHomeCols(cols);
+      const tile = parseFloat(css.getPropertyValue('--tile-w')) || 96, gap = parseFloat(css.getPropertyValue('--tile-gap')) || 10;
+      return setHomeCols(Math.max(3, Math.min(HOME_GRID.max, Math.floor((body.clientWidth + gap) / (tile + gap)))));
     }
     function setHomeCols(cols) {
       const changed = cols !== HOME_GRID.cols;
@@ -4884,7 +4860,7 @@
       setCssVar($('homeBody'), '--cols', String(cols));
       return changed;
     }
-    // 窗口 / 侧栏宽度变了：重新量；列数真变了才去改各分组的跨度。
+    // 窗口 / 侧栏宽度变了：重新量；列数真变了才去改各分组的跨度。量完（会把列数放回「放得下」的那么多）再按内容收一次。
     function relayoutHomeGrid() {
       if (measureHomeGrid()) {
         $('homeList').querySelectorAll('.home-section').forEach(sec => {
@@ -4894,11 +4870,20 @@
       }
       fitHomeGrid();
     }
-    // 不再为了整体居中而收窄列数：图标网格靠左铺满主区，保持 measureHomeGrid() 算出的列数。
+    // 图标和时钟、搜索框在同一条中轴上：把网格收到实际用到的列数，居中才是真的居中（否则右边空着几列，看着偏左）。
+    // 顺序换行是贪心的：用 U（< 放得下的列数）重新排，每一行的分组和原来完全一样，所以只是收窄、不会重新洗牌。
+    // HOME_GRID.cols 仍是量出来的「放得下几列」，分组跨度和「常用」一行放几个都照它算。手机固定 4 列，不收。
     function fitHomeGrid() {
       const body = $('homeBody');
       if (!body.classList.contains('is-tiles') || (window.matchMedia && window.matchMedia(HOME_PHONE_QUERY).matches)) return;
-      setCssVar(body, '--cols', String(HOME_GRID.cols));
+      const cols = HOME_GRID.cols;
+      let used = 0, row = 0;
+      $('homeList').querySelectorAll('.home-section').forEach(sec => {
+        const span = Math.min(Number(sec.dataset.units) || 1, cols);
+        row = row + span > cols ? span : row + span;
+        used = Math.max(used, row);
+      });
+      setCssVar(body, '--cols', String(used || cols));
     }
     if (typeof ResizeObserver === 'function') new ResizeObserver(relayoutHomeGrid).observe($('homeBody'));
     else window.addEventListener('resize', relayoutHomeGrid);
@@ -4997,7 +4982,7 @@
       out.sort((a, b) => b.n - a.n || a.at - b.at);
       return out.length >= HITS.minTiles ? out.slice(0, HOME_GRID.max) : [];
     }
-    // 多备几个（最多 10 个），超出当前列数的先藏起来：窗口变宽时 relayoutHomeGrid 直接放出来，始终正好一行。
+    // 多备几个（最多 HOME_GRID.max 个），超出当前列数的先藏起来：窗口变宽时 relayoutHomeGrid 直接放出来，始终正好一行。
     function homeFrequentHtml(items) {
       const tiles = items.map((o, k) => homeTileHtml(Object.assign(o, {
         attrs: ` data-freq-i="${k}"${k >= HOME_GRID.cols ? ' hidden' : ''}`,
@@ -5081,7 +5066,7 @@
       window.HaloMotion?.telemetry({ links: STATE_LOADED ? total : null, monitors: STATE_LOADED ? allSites.length : null, locked: STATE_LOADED && libraryLocked() });
       // 没有编辑权限的访客用不上「添加 / 编辑」：收起来，工具条只剩密度和外观。
       $('homeAddLink').hidden = $('homeEditBtn').hidden = !canEdit();
-      // 先定版面再出图标：右侧有没有组件那一列、是哪种密度，都会改变主区放得下几列。
+      // 先定版面再出图标：是哪种密度、侧栏多宽，会改变主区放得下几列。
       $('homeList').className = 'home-list is-' + (tiles ? 'tiles' : 'cards') + (minimal ? ' is-minimal' : '');
       $('homeBody').classList.toggle('is-tiles', tiles);
       renderDeck();
@@ -5126,7 +5111,7 @@
     // 日历 / 今日 / 待办 / 戒烟打卡。哪些上首页、排什么顺序、谁收着，都是「这台设备怎么用」的事
     // （手机和电脑可以各摆各的），和其它本机偏好一样记在 Cookie 里，读的时候按组件 id 白名单过滤：
     //  bh_home_deck       已添加的组件，按顺序用 . 连接；一个都不要记作 none
-    //  bh_home_deck_fold  右侧一列（宽屏）里被收起的组件
+    //  bh_home_deck_fold  看板（宽屏）里被收起的组件
     //  bh_home_deck_open  标签条（窄屏 / 手机）里当前展开的那一个；none = 全收着
     // 组件里的内容在服务端：待办 → todos.json，天气的城市、戒烟打卡的日子 → deck.json（都要管理权限）；
     // 日期、农历、节日、今年过去多少在浏览器里现算；天气由服务端去 Open-Meteo 取（浏览器不连外部服务）。
@@ -5167,10 +5152,9 @@
       const id = readPref('bh_home_deck_open', DECK_IDS.concat('none'), 'none');
       return deckOrder().includes(id) ? id : '';
     }
-    // 组件是不是排在图标右侧一列。门槛与样式表里那两段媒体查询一致：图标栏 1100px，完整侧栏 1280px。
-    // 版面本身由样式表决定；这里只用来判断「收起」按钮该做什么、aria-expanded 该报什么。
-    const DECK_SIDE_QUERIES = { rail: '(min-width: 1100px)', full: '(min-width: 1280px)' };
-    function deckSide() { return !!(window.matchMedia && window.matchMedia(DECK_SIDE_QUERIES[homeNavPref()]).matches); }
+    // 组件是不是铺成看板（图标下面整行展开）。门槛与样式表里那两段媒体查询一致：图标栏 1100px，完整侧栏 1280px。
+    const DECK_BOARD_QUERIES = { rail: '(min-width: 1100px)', full: '(min-width: 1280px)' };
+    function deckWide() { return !!(window.matchMedia && window.matchMedia(DECK_BOARD_QUERIES[homeNavPref()]).matches); }
     function deckLocked() { return STATE.deck_locked !== false; }   // 没明说「已解锁」一律按锁着处理
     function deckLockedHtml(name) { return `<span>${name}只对管理员可见。</span><button type="button" class="btn ghost sm" data-deck-unlock>去解锁</button>`; }
 
@@ -5178,17 +5162,15 @@
       const box = $('homeDeck'), cards = $('deckCards');
       // 私密模式未解锁时整页都是空壳，组件也不出现；数据还没到之前同样先不画，免得先空后满地闪一下。
       const order = !STATE_LOADED || (STATE.private && STATE.locked) ? [] : deckOrder();
-      const wasHidden = box.hidden;
       box.hidden = !order.length;
       $('homeBody').classList.toggle('has-deck', !box.hidden);
-      if (box.hidden !== wasHidden) relayoutHomeGrid();   // 右侧那一列出现 / 消失，主区放得下的列数跟着变
       DECK.today = todayNum();
-      const side = deckSide(), folds = deckFolds(), open = deckOpenId();
+      const wide = deckWide(), folds = deckFolds(), open = deckOpenId();
       for (const kind of DECK_KINDS) {
         const el = $(kind.el), on = order.includes(kind.id);
         el.hidden = !on;
         if (!on) continue;
-        const folded = folds.includes(kind.id), expanded = side ? !folded : open === kind.id;
+        const folded = folds.includes(kind.id), expanded = wide ? !folded : open === kind.id;
         el.classList.toggle('is-folded', folded);
         el.classList.toggle('is-open', open === kind.id);
         const btn = el.querySelector('[data-deck-fold]');
@@ -5211,15 +5193,123 @@
       if (order.includes('later')) globalThis.HubLib?.renderLaterDeck();
       if (order.includes('feeds')) globalThis.HubLib?.renderFeedsDeck();
       renderDeckTabs(order, open);
+      layoutDeck();
     }
-    // 右侧一列里折起来的组件：标题行右边写上手机标签条上那句要紧的话（今日的日期与天气、戒烟已坚持几天），
+
+    // ----- 看板排版（宽屏）-----
+    // 收起的组件在最上面排成一条、宽度均分；展开的按列往下码，哪儿有空就填哪儿。列宽约 440px，列数跟着主区宽度走。
+    // 额度（1 列到整行）和数字城市（1～2 列）不写死宽度：把各种宽度都试排一遍，取整块最矮、空洞最少的那种。
+    // 样式表做不了这种排法，所以在这里算好，写成样式变量（--deck-x / y / w / h）；窄屏的标签条不看这几个变量。
+    const DECK_BOARD = { col: 440, bar: 236, gap: 16, max: 6, flex: { quotas: [1, 6], city: [1, 2] }, stretch: 140 };
+    const BOARD = { key: '', spots: [] };
+    // 在已排好的卡片之间，给一张宽 span 列、高 h 的卡片找最靠上、其次最靠左的空位。
+    function deckSlot(placed, cols, span, h) {
+      const gap = DECK_BOARD.gap;
+      for (const y of [0].concat(placed.map(p => p.y + p.h + gap)).sort((a, b) => a - b)) {
+        for (let c = 0; c + span <= cols; c++) {
+          if (placed.every(p => c + span <= p.c || p.c + p.span <= c || y + h + gap <= p.y || p.y + p.h + gap <= y)) return { c, y };
+        }
+      }
+      return { c: 0, y: 0 };
+    }
+    // cards：[{ id, h: { 跨几列: 这么宽时多高 } }]，按用户排的先后。返回 [{ id, c, span, y, h }]。
+    function planDeck(cards, cols) {
+      let best = null, bestCost = Infinity;
+      const walk = (placed) => {
+        const card = cards[placed.length];
+        if (card) {
+          for (const span of Object.keys(card.h).map(Number)) {
+            walk(placed.concat({ id: card.id, span, h: card.h[span], ...deckSlot(placed, cols, span, card.h[span]) }));
+          }
+          return;
+        }
+        // 代价 = 整块的面积 + 空着的面积；夹在卡片上方、中间的空洞比底边参差难看，多算两倍。
+        const tall = Math.max(0, ...placed.map(p => p.y + p.h)), area = placed.reduce((sum, p) => sum + p.span * p.h, 0);
+        let filled = 0;
+        for (let c = 0; c < cols; c++) filled += Math.max(0, ...placed.filter(p => p.c <= c && c < p.c + p.span).map(p => p.y + p.h));
+        const cost = 2 * tall * cols - area + 2 * (filled - area);
+        if (cost < bestCost) { best = placed; bestCost = cost; }
+      };
+      walk([]);
+      return best;
+    }
+    // 内容变高变矮时列和宽度不动，只把下面的卡片往上收或往下推——正在看、正在填的那张不会跳到别处。
+    function settleDeck(spots) {
+      const done = [];
+      for (const s of spots.slice().sort((a, b) => a.y - b.y || a.c - b.c)) {
+        const above = done.filter(p => p.c < s.c + s.span && s.c < p.c + p.span);
+        done.push(Object.assign({}, s, { y: Math.max(0, ...above.map(p => p.y + p.h + DECK_BOARD.gap)) }));
+      }
+      return done;
+    }
+    function deckHeight(el, width) {
+      setCssVar(el, '--deck-h', '0px');
+      setCssVar(el, '--deck-w', width + 'px');
+      return el.offsetHeight;
+    }
+    // resized：内容高度变了（由下面的 ResizeObserver 报上来）。平时重绘不重量：排法只跟宽度、先后、谁收着有关。
+    function layoutDeck(resized) {
+      const cards = $('deckCards'), width = cards.clientWidth;
+      if (!deckWide() || !width || typeof getComputedStyle !== 'function') return;   // 标签条布局 / 首页没显示
+      const { col, bar, gap, max, flex, stretch } = DECK_BOARD, folds = deckFolds(), order = deckOrder();
+      const el = id => $(deckKind(id).el);
+      const fit = Math.max(2, Math.min(max, Math.round((width + gap) / (col + gap))));
+      const unit = (width - (fit - 1) * gap) / fit, wide = n => n * unit + (n - 1) * gap;
+      const shut = order.filter(id => folds.includes(id)), open = order.filter(id => !folds.includes(id));
+      const key = [width, order.join('.'), shut.join('.'), QUOTAS.loaded].join('|');
+      if (key === BOARD.key && !resized) return;
+      const put = (id, x, y, w, h) => {
+        for (const [name, n] of [['x', x], ['y', y], ['w', w], ['h', h]]) setCssVar(el(id), '--deck-' + name, Math.round(n * 100) / 100 + 'px');
+      };
+      // 收起的一条：一行放不下就分成差不多长的几行，每行都撑满；只有一两个时不拉成长条，居中放着。
+      const perRow = Math.ceil(shut.length / Math.ceil(shut.length / Math.max(1, Math.floor((width + gap) / (bar + gap)))));
+      let top = 0;
+      for (let i = 0; i < shut.length; i += perRow) {
+        const row = shut.slice(i, i + perRow), w = Math.min((width - (row.length - 1) * gap) / row.length, wide(2));
+        const left = (width - row.length * (w + gap) + gap) / 2, h = Math.max(...row.map(id => deckHeight(el(id), w)));
+        row.forEach((id, k) => put(id, left + k * (w + gap), top, w, h));
+        top += h + gap;
+      }
+      // 焦点在组件里（在填待办、刚点过按钮）：内容高度变了也不换列。
+      if (key === BOARD.key && cards.contains(document.activeElement)) {
+        BOARD.spots = settleDeck(BOARD.spots.map(s => Object.assign({}, s, { h: deckHeight(el(s.id), wide(s.span)) })));
+      } else {
+        BOARD.spots = planDeck(open.map(id => {
+          const [lo, hi] = flex[id] || [1, 1], h = {};
+          for (let n = Math.min(lo, fit); n <= Math.min(hi, fit); n++) h[n] = deckHeight(el(id), wide(n));
+          return { id, h };
+        }), fit) || [];
+      }
+      BOARD.key = key;
+      // 没用满的列不留在右边：整块居中。下面挨着别的卡片、或离整块底边不远的，补齐高度，边线对得上。
+      const spots = BOARD.spots, used = Math.max(0, ...spots.map(s => s.c + s.span)), left = (width - wide(used)) / 2;
+      const floor = Math.max(0, ...spots.map(s => s.y + s.h));
+      for (const s of spots) {
+        const under = spots.filter(p => p.y > s.y && p.c < s.c + s.span && s.c < p.c + p.span).map(p => p.y - gap);
+        const room = (under.length ? Math.min(...under) : floor) - s.y;
+        const h = room - s.h <= stretch ? room : s.h;
+        put(s.id, left + s.c * (unit + gap), top + s.y, wide(s.span), h);
+      }
+    }
+    // 收起 / 展开 / 前移后移会让几张卡片换位置：从原来的地方滑过去，看得出谁去了哪儿。
+    function glideDeck(change) {
+      const cards = Array.from($('deckCards').children || []).filter(el => !el.hidden && el.animate);
+      const still = !deckWide() || !window.matchMedia || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const from = still ? [] : cards.map(el => el.getBoundingClientRect());
+      change();
+      from.forEach((a, i) => {
+        const b = cards[i].getBoundingClientRect(), dx = a.left - b.left, dy = a.top - b.top;
+        if (dx || dy) cards[i].animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+      });
+    }
+    // 收起来的组件：标题行右边写上手机标签条上那句要紧的话（今日的日期与天气、戒烟已坚持几天），
     // 折着也一眼看得到，不用展开。标题旁已经写着同样的话就不重复；待办的「N 项未完成」本来就写在标题旁，不加。
     function syncDeckSums(order) {
-      const side = deckSide(), folds = deckFolds();
+      const wide = deckWide(), folds = deckFolds();
       for (const id of order) {
         const el = $(deckKind(id).el), sum = el && el.querySelector('[data-deck-sum]');
         if (!sum) continue;
-        const meta = el.querySelector('.deck-meta'), text = side && folds.includes(id) ? deckSummary(id) : '';
+        const meta = el.querySelector('.deck-meta'), text = wide && folds.includes(id) ? deckSummary(id) : '';
         const show = !!text && !(meta && meta.textContent.includes(text));
         if (sum.textContent !== (show ? text : '')) sum.textContent = show ? text : '';
         sum.hidden = !show;
@@ -5275,19 +5365,19 @@
       renderDeck();
       focusDeckTab(id);
     }
-    // 卡片标题行的收起按钮：右侧一列里各收各的；标签条布局下同一时间只展开一张，这个按钮就是「收起来」。
+    // 卡片标题行的收起按钮：看板里各收各的；标签条布局下同一时间只展开一张，这个按钮就是「收起来」。
     function toggleDeckFold(id) {
-      if (!deckSide()) { writePref('bh_home_deck_open', 'none'); renderDeck(); focusDeckTab(id); return; }
+      if (!deckWide()) { writePref('bh_home_deck_open', 'none'); renderDeck(); focusDeckTab(id); return; }
       const folds = deckFolds();
       writeDeckList('bh_home_deck_fold', folds.includes(id) ? folds.filter(x => x !== id) : folds.concat(id));
-      renderDeck();
+      glideDeck(renderDeck);
     }
     function moveDeck(id, dir) {
       const order = deckOrder(), at = order.indexOf(id), to = at + dir;
       if (at < 0 || to < 0 || to >= order.length) return false;
       order.splice(to, 0, order.splice(at, 1)[0]);
       writeDeckList('bh_home_deck', order);
-      renderDeck();
+      glideDeck(renderDeck);
       $('deckLive').textContent = `「${deckKind(id).name}」移到第 ${to + 1} 位，共 ${order.length} 个`;
       return true;
     }
@@ -5297,7 +5387,7 @@
       const order = deckOrder().filter(x => x !== id);
       if (on) order.push(id);
       writeDeckList('bh_home_deck', order);
-      if (on && !deckSide()) writePref('bh_home_deck_open', id);
+      if (on && !deckWide()) writePref('bh_home_deck_open', id);
       renderDeck();
     }
 
@@ -5358,7 +5448,7 @@
     document.addEventListener('pointerdown', (e) => {
       if (!$('deckMenu').hidden && !e.target.closest('#deckMenu, [data-deck-menu]')) closeDeckMenu();
     }, true);
-    // 菜单是按按钮当时的位置摆的：按钮真的挪了位置（页面或右侧那一列滚动了）才收，理由同待办排序菜单。
+    // 菜单是按按钮当时的位置摆的：按钮真的挪了位置（页面滚动了）才收，理由同待办排序菜单。
     window.addEventListener('scroll', () => {
       if ($('deckMenu').hidden) return;
       const btn = DECK.menuFor && $(deckKind(DECK.menuFor).el).querySelector('[data-deck-menu]');
@@ -5371,6 +5461,13 @@
       if (e.target.closest('[data-deck-manage]')) { openDeckModal(); return; }
       const fold = e.target.closest('[data-deck-fold]');
       if (fold) { toggleDeckFold(fold.dataset.deckFold); return; }
+      // 收起来的那一条整条都能点开，不用瞄准右边的小箭头。
+      const shut = !e.target.closest('button') && e.target.closest('.deck-card.is-folded');
+      if (shut && deckWide()) {
+        toggleDeckFold(shut.dataset.deck);
+        shut.querySelector('[data-deck-fold]').focus({ preventScroll: true });
+        return;
+      }
       const more = e.target.closest('[data-deck-menu]');
       if (more) {
         const mine = DECK.menuFor === more.dataset.deckMenu;
@@ -5380,12 +5477,19 @@
       }
       if (e.target.closest('[data-deck-unlock]')) switchView('settings');
     });
-    // 版面在「右侧一列」和「标签条」之间切换时（窗口变宽变窄、侧栏收起 / 展开），展开状态换了一套说法，重新报一遍。
+    // 版面在「看板」和「标签条」之间切换时（窗口变宽变窄、侧栏收起 / 展开），展开状态换了一套说法，重新报一遍。
     if (window.matchMedia) {
-      for (const query of Object.values(DECK_SIDE_QUERIES)) {
+      for (const query of Object.values(DECK_BOARD_QUERIES)) {
         const mq = window.matchMedia(query);
         if (mq.addEventListener) mq.addEventListener('change', () => { if (STATE_LOADED) renderDeck(); });
       }
+    }
+
+    // 看板宽度、各组件内容的高度一变就重排（天气到了、加了待办、额度查回来了）。卡片被补齐的高度不算内容，不会来回触发。
+    if (typeof ResizeObserver === 'function') {
+      const deckSize = new ResizeObserver(() => layoutDeck(true));
+      deckSize.observe($('deckCards'));
+      for (const kind of DECK_KINDS) deckSize.observe($(kind.el).querySelector('.deck-body'));
     }
 
     // ----- 「首页组件」弹窗：开关 = 添加 / 移除；把手拖动、方向键或两个箭头 = 调整先后。改了立刻生效，没有「保存」。-----
@@ -6449,7 +6553,7 @@
         const fillStyle = `height:${m.remainingPct}%` + (m.remainingPct > 0 && m.remainingPct < 5 ? ';min-height:3px' : '');
         const route = way === null ? '' : `<span class="fuel-route" aria-hidden="true"><span class="fuel-rail" style="transform:translateX(${Math.round(way * 100)}%)"><img src="/static/fuel/cargo-freighter.webp" alt="" width="30" height="22"></span></span>`;
         const shipText = w.resets_at
-          ? `补给船 ${escapeHtml(formatQuotaTime(w.resets_at))} 到${cd ? `<small>（${escapeHtml(cd)}）</small>` : ''}`
+          ? `补给船 ${escapeHtml(formatQuotaTime(w.resets_at))} 到${cd ? `<small>${escapeHtml(cd)}</small>` : ''}`
           : '补给船几点到还不知道';
         return `<div class="fuel-tank is-${m.level}"${alertAttr} data-quota-win="${escapeHtml(w.key || '')}">
           <span class="fuel-glass" aria-hidden="true"><i style="${fillStyle}"></i></span>
@@ -6537,7 +6641,7 @@
       const ordered = orderOfficialQuotas(QUOTAS.items);
       const nowMs = Date.now();
       const listHtml = ordered.length
-        ? `<div class="fuel-bay">${quotasBestHtml(ordered)}${ordered.map(q => quotasCardHtml(q, nowMs)).join('')}</div>`
+        ? `<div class="fuel-bay" style="--docks:${ordered.length}">${quotasBestHtml(ordered)}${ordered.map(q => quotasCardHtml(q, nowMs)).join('')}</div>`
         : `<div class="quotas-empty is-fuel"><div class="quotas-empty-sub">暂无可展示的官方订阅额度，请确认 Hermes 已登录官方账号。</div><button type="button" class="btn sm quotas-fetch-btn" data-quotas-refresh${QUOTAS.loading ? ' disabled' : ''}>${icon('refresh')}<span>重新查询</span></button></div>`;
       const foot = `<div class="quotas-foot"><span>只读查询 · 不消耗额度</span><span>查询于 ${escapeHtml(formatQuotaTime(QUOTAS.fetchedAt, true))}</span></div>`;
       boxEl.innerHTML = errBar + listHtml + foot;
@@ -6638,13 +6742,6 @@
       el.classList.toggle('fade-bottom', el.scrollTop + el.clientHeight < el.scrollHeight - 2);
     }
     ['todoList', 'todoDoneList'].forEach(id => $(id).addEventListener('scroll', () => syncScrollFade($(id)), { passive: true }));
-    // 宽屏右侧那一列组件自己滚动：滚动时、内容变高变矮（加待办、折叠卡片、天气到了）或窗口变了都重新判断两端要不要淡出。
-    $('homeDeck').addEventListener('scroll', () => syncScrollFade($('homeDeck')), { passive: true });
-    if (typeof ResizeObserver === 'function') {
-      const deckFade = new ResizeObserver(() => syncScrollFade($('homeDeck')));
-      deckFade.observe($('homeDeck'));
-      deckFade.observe($('deckCards'));
-    }
     // 重绘会把焦点丢回 <body>：键盘用户每勾一条就得从页头重新 Tab 过来。这里把焦点放回同一条（或相邻的一条）。
     function focusTodo(id, selector) {
       const row = id && $('homeTodo').querySelector(`[data-todo="${CSS.escape(id)}"]`);

@@ -234,10 +234,10 @@ class HomeExtrasScriptTest(unittest.TestCase):
             for (let i = 0; i < 12; i++) hit('https://s' + i + '.example', 2 + i);
             setHomeCols(4); renderHome();
             const row = html().slice(html().indexOf('is-frequent'), html().indexOf('aria-label="站点看板"'));
-            assert.equal((row.match(/data-freq-i=/g) || []).length, 10);                     // 最多备 10 个
-            assert.equal((row.match(/data-freq-i="\\d+" hidden/g) || []).length, 6);           // 当前 4 列：后 6 个先藏着
+            assert.equal((row.match(/data-freq-i=/g) || []).length, 12);                     // 点过的都备着（最多 HOME_GRID.max = 16 个）
+            assert.equal((row.match(/data-freq-i="\\d+" hidden/g) || []).length, 8);           // 当前 4 列：后 8 个先藏着
             assert.ok(row.includes('data-freq-i="3">') && row.includes('data-freq-i="4" hidden>'));
-            assert.ok(row.includes('data-units="10" style="--n:10;--span:4"'));
+            assert.ok(row.includes('data-units="12" style="--n:12;--span:4"'));
         """)
 
     def test_frequent_row_steps_aside(self):

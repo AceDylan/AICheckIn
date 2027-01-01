@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""首页组件的真实浏览器验证：桌面右侧一列 / 手机与折叠屏标签条、添加移除排序、日历与放假同步、今日一行、戒烟打卡、访客视角。"""
+"""首页组件的真实浏览器验证：桌面看板 / 手机与折叠屏标签条、添加移除排序、日历与放假同步、今日一行、戒烟打卡、访客视角。"""
 import datetime
 
 from verify import *   # noqa: F401,F403  复用 check / main / reset / new_context
@@ -25,6 +25,19 @@ def visible_cards(page):
     return page.evaluate("() => Array.from(document.querySelectorAll('#deckCards > .deck-card')).filter(el => el.offsetParent !== null).map(el => el.dataset.deck)")
 
 
+def board(page, tag):
+    """看板上每张卡片的位置：互不重叠、不出界、左右贴齐主区。卡片换位有一小段滑动，等它停下再量。"""
+    page.evaluate("""() => Promise.all([...document.querySelectorAll('#deckCards > .deck-card')].flatMap(e => e.getAnimations())
+        .filter(a => a.effect.getComputedTiming().endTime !== Infinity).map(a => a.finished.catch(() => 0))).then(() => 1)""")
+    cards = page.evaluate("""() => { const box = document.getElementById('deckCards').getBoundingClientRect();
+        return Object.fromEntries([...document.querySelectorAll('#deckCards > .deck-card')].filter(e => !e.hidden).map(e => { const r = e.getBoundingClientRect();
+            return [e.dataset.deck, { x: Math.round(r.left - box.left), y: Math.round(r.top - box.top), r: Math.round(r.right - box.left), b: Math.round(r.bottom - box.top), w: Math.round(box.width) }]; })); }""")
+    all_ = list(cards.values())
+    clash = [1 for i, p in enumerate(all_) for q in all_[i + 1:] if p["x"] < q["r"] - 1 and q["x"] < p["r"] - 1 and p["y"] < q["b"] - 1 and q["y"] < p["b"] - 1]
+    check("board %s: cards fill the width without overlapping" % tag, not clash and min(c["x"] for c in all_) <= 1 and max(c["r"] for c in all_) >= all_[0]["w"] - 1, cards)
+    return cards
+
+
 def shanghai_today(delta=0):
     return (datetime.datetime.utcnow() + datetime.timedelta(hours=8) + datetime.timedelta(days=delta)).date().isoformat()
 
@@ -45,10 +58,30 @@ def desktop(b):
         api("/api/deck/smoke", "PUT", {"date": shanghai_today(day), "done": True})
 
     ctx, page = new_page(b, {"width": 1440, "height": 900})
-    check("desktop: default cards are calendar + today + todo + smoke + quotas in a side column", visible_cards(page) == ["calendar", "today", "todo", "smoke", "quotas"], visible_cards(page))
+    check("desktop: default cards are calendar + today + todo + smoke + quotas on the board", visible_cards(page) == ["calendar", "today", "todo", "smoke", "quotas"], visible_cards(page))
     geo = page.evaluate("""() => { const d = document.getElementById('homeDeck').getBoundingClientRect(), m = document.querySelector('.home-main').getBoundingClientRect();
-        return { deckLeft: d.left, mainRight: m.right, tabs: getComputedStyle(document.getElementById('deckTabs')).display, pos: getComputedStyle(document.getElementById('homeDeck')).position }; }""")
-    check("desktop: deck sits to the right of the icons, sticky, tab strip hidden", geo["deckLeft"] >= geo["mainRight"] and geo["tabs"] == "none" and geo["pos"] == "sticky", geo)
+        return { deckTop: d.top, mainBottom: m.bottom, tabs: getComputedStyle(document.getElementById('deckTabs')).display }; }""")
+    check("desktop: board sits under the icons, tab strip hidden", geo["deckTop"] >= geo["mainBottom"] and geo["tabs"] == "none", geo)
+    board(page, "all open")
+    page.click('#deckCalendar [data-deck-fold]')
+    page.wait_for_timeout(400)
+    page.click('#homeTodo .deck-head .deck-title')                 # 展开着的卡片点标题不收起
+    check("desktop: clicking the title of an open card does nothing", page.is_visible("#todoBody"))
+    page.click('#deckToday [data-deck-fold]')
+    page.wait_for_timeout(400)
+    top = board(page, "two folded")
+    check("desktop: folded cards form one strip above the open ones", top["calendar"]["y"] == top["today"]["y"] < min(v["y"] for k, v in top.items() if k not in ("calendar", "today")), top)
+    page.click('#deckToday .deck-title')                           # 收起的那一条整条都能点开
+    page.wait_for_timeout(400)
+    check("desktop: a folded card opens from anywhere on its strip", page.is_visible("#deckTodayBody") and page.evaluate("() => document.activeElement.dataset.deckFold") == "today")
+    page.click('#deckCalendar [data-deck-fold]')
+    page.wait_for_timeout(400)
+    for width in (1100, 1366, 1920, 2560):
+        page.set_viewport_size({"width": width, "height": 1000})
+        page.wait_for_timeout(400)
+        board(page, "%dpx" % width)
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.wait_for_timeout(400)
     check("desktop: no horizontal overflow", page.evaluate("() => document.documentElement.scrollWidth <= 1440"))
 
     # 日历：下一个节日、翻月、选日子、键盘、回到今天；管理员能看到「同步放假安排」

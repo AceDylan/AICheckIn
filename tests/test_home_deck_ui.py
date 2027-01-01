@@ -75,7 +75,7 @@ class DeckMarkupTest(StoreIsolationMixin, unittest.TestCase):
         self.assertIn('id="smokeMap" role="group" aria-label=', smoke)
 
     def test_menu_and_manager_live_outside_the_workspace(self):
-        """菜单挂在 <body> 下：右侧那一列自己会滚动，放在里面最后一张卡片的菜单会被裁掉。"""
+        """菜单挂在 <body> 下：放在卡片里会被卡片边缘裁掉、被后面的卡片盖住。"""
         menu = self.block('id="deckMenu"', "</div>")
         self.assertIn('role="menu"', menu)
         self.assertIn(" hidden>", menu)
@@ -151,26 +151,28 @@ class DeckStyleGuardTest(unittest.TestCase):
         self.assertNotIn("justify-content", tabs)
         self.assertNotIn(".deck-tab:first-child { margin-left: auto; }", self.deck)
 
-    def test_side_column_only_on_wide_screens_and_follows_the_nav(self):
-        self.assertIn("--deck-col: clamp(392px, 40%, 840px);", self.deck)
+    def test_board_only_on_wide_screens_and_follows_the_nav(self):
         self.assertIn("container-type: inline-size;", re.search(r"\n\.deck-card \{([^}]*)\}", self.deck).group(1))
-        self.assertIn("@container (min-width: 460px)", self.deck)
-        self.assertIn("@container (min-width: 740px)", self.deck)
-        self.assertIn("@container (min-width: 580px)", self.deck)
         rail = self.deck[self.deck.index("@media (min-width: 1100px)"):self.deck.index("@media (min-width: 1280px)")]
         full = self.deck[self.deck.index("@media (min-width: 1280px)"):self.deck.index("@media (max-width: 760px)")]
         for block, prefix in ((rail, "html.nav-rail "), (full, "")):
-            self.assertIn("\n  " + prefix + ".home-body.has-deck { display: grid;", block)
-            self.assertNotIn("justify-content: center", block)
-            self.assertRegex(block, re.escape(prefix) + r"\.home-body\.has-deck \.home-deck \{ position: sticky;[^}]*max-height: calc\(var\(--app-min\) - 48px\);[^}]*overflow-y: auto;")
+            self.assertIn(prefix + ".home-body.has-deck .home-deck { order: 1; }", block)                        # 图标在上、组件在下
             self.assertIn(prefix + ".home-body.has-deck .deck-tabs { display: none; }", block)
-            self.assertIn(prefix + ".home-body.has-deck .deck-card:not([hidden]) { display: block;", block)      # 不能把 hidden 的卡片也放出来
+            self.assertIn(prefix + ".home-body.has-deck .deck-card:not([hidden]) { display: block; grid-area: 1 / 1; width: var(--deck-w, 100%);", block)      # 不能把 hidden 的卡片也放出来
             self.assertIn(prefix + ".home-body.has-deck .deck-card.is-folded .deck-body { display: none; }", block)
-        # 两段规则只差前缀；脚本里判断「是不是右侧一列」用的是同一对门槛。
-        rules = [line for line in rail.splitlines() if not line.lstrip().startswith("/*")]
-        self.assertEqual("\n".join(rules).replace("html.nav-rail ", "").replace("1100px", "1280px").strip(), full.strip())
+            self.assertNotIn("sticky", block)
+            self.assertNotIn("overflow-y", block)
+        # 两段规则只差前缀；脚本里判断「是不是看板」用的是同一对门槛。
+        self.assertEqual(rail.replace("html.nav-rail ", "").replace("1100px", "1280px").strip(), full.strip())
         script = _inline_script()
-        self.assertIn("const DECK_SIDE_QUERIES = { rail: '(min-width: 1100px)', full: '(min-width: 1280px)' };", script)
+        self.assertIn("const DECK_BOARD_QUERIES = { rail: '(min-width: 1100px)', full: '(min-width: 1280px)' };", script)
+
+    def test_fuel_docks_switch_layout_by_card_width(self):
+        """几个账号总是同宽同高：窄时竖排，中等宽度一个账号一条，够宽就并排；不再有单独一张被拉成整行。"""
+        self.assertIn("@container ((min-width: 600px) and (max-width: 999.9px)) or (min-width: 1800px) {", self.deck)
+        self.assertIn(".fuel-bay { grid-template-columns: repeat(var(--docks, 3), minmax(0, 1fr)); gap: 12px; }", self.deck)
+        self.assertNotIn(":last-child:nth-of-type(odd)", self.deck)
+        self.assertIn('<div class="fuel-bay" style="--docks:${ordered.length}">', _inline_script())
 
     def test_touch_targets_and_ios_zoom(self):
         mobile = self.deck[self.deck.rindex("@media (max-width: 760px)"):]
@@ -296,7 +298,7 @@ class DeckLayoutScriptTest(DeckScriptCase):
 
     def test_fold_button_means_different_things_in_the_two_layouts(self):
         self.run_js("""
-            toggleDeckFold('today');                                           // 右侧一列：各收各的
+            toggleDeckFold('today');                                           // 看板：各收各的
             assert.deepEqual(deckFolds(), ['today']);
             assert.ok($('deckToday').classList.contains('is-folded'));
             assert.ok(!$('homeTodo').classList.contains('is-folded'));
@@ -312,8 +314,47 @@ class DeckLayoutScriptTest(DeckScriptCase):
             assert.ok($('deckSmoke').classList.contains('is-open') && !$('homeTodo').classList.contains('is-open'));
             toggleDeckFold('smoke');                                           // 卡片上的按钮此时就是「收起来」
             assert.equal(deckOpenId(), '');
-            assert.deepEqual(deckFolds(), []);                                 // 不去动右侧一列的收起状态
+            assert.deepEqual(deckFolds(), []);                                 // 不去动看板的收起状态
         """)
+
+    def test_board_plan_fills_the_gaps_and_picks_flexible_widths(self):
+        self.run_js("""
+            const clash = (ps) => ps.some((p, i) => ps.slice(i + 1).some(q => p.c < q.c + q.span && q.c < p.c + p.span && p.y < q.y + q.h && q.y < p.y + p.h));
+            const at = (ps, id) => ps.find(p => p.id === id);
+            // 五列、全部展开：额度挑两列，正好填进「今日」「待办」下面；谁也不压谁。
+            const all = [{ id: 'calendar', h: { 1: 540 } }, { id: 'today', h: { 1: 170 } }, { id: 'todo', h: { 1: 170 } }, { id: 'smoke', h: { 1: 820 } },
+                { id: 'quotas', h: { 1: 870, 2: 640, 3: 384, 4: 384, 5: 310 } }, { id: 'city', h: { 1: 440, 2: 380 } }];
+            let p = planDeck(all, 5);
+            assert.equal(clash(p), false);
+            assert.deepEqual([at(p, 'quotas').c, at(p, 'quotas').span, at(p, 'quotas').y], [1, 2, 186]);
+            assert.deepEqual([at(p, 'city').c, at(p, 'city').y], [4, 0]);
+            // 三列：额度竖排占一列，三列差不多齐。
+            p = planDeck(all.map(c => c.id === 'quotas' ? { id: c.id, h: { 1: 870, 2: 640, 3: 384 } } : c), 3);
+            assert.equal(clash(p), false);
+            assert.equal(at(p, 'quotas').span, 1);
+            // 只剩额度展开：铺满整行。
+            assert.deepEqual(planDeck([all[4]], 5), [{ id: 'quotas', span: 5, h: 310, c: 0, y: 0 }]);
+            assert.deepEqual(planDeck([], 4), []);
+            // 内容变高：列和宽度不动，只把下面的往下推。
+            const kept = settleDeck([{ id: 'a', c: 0, span: 1, y: 0, h: 300 }, { id: 'b', c: 1, span: 1, y: 0, h: 100 }, { id: 'c', c: 0, span: 2, y: 116, h: 50 }]);
+            assert.deepEqual(kept.map(s => [s.id, s.c, s.span, s.y]), [['a', 0, 1, 0], ['b', 1, 1, 0], ['c', 0, 2, 316]]);
+        """)
+
+    def test_board_writes_positions_only_on_wide_screens(self):
+        script = """
+            globalThis.getComputedStyle = () => ({ getPropertyValue: () => '' });
+            $('deckCards').clientWidth = 2416;
+            for (const id of ['deckCalendar', 'deckToday', 'homeTodo', 'deckSmoke', 'deckQuotas']) $(id).offsetHeight = 50;
+            renderDeck();
+            const px = (id, k) => parseFloat($(id).style['--deck-' + k]);
+        """
+        cookies = {"bh_home_deck": "calendar.today.todo.smoke.quotas", "bh_home_deck_fold": "calendar.today.todo.smoke"}
+        self.run_js(script + """
+            // 收起的四张在最上面均分一行，展开的额度在下面铺满。
+            assert.deepEqual(['deckCalendar', 'deckToday', 'homeTodo', 'deckSmoke'].map(id => [px(id, 'x'), px(id, 'y'), px(id, 'w')]), [[0, 0, 592], [608, 0, 592], [1216, 0, 592], [1824, 0, 592]]);
+            assert.deepEqual([px('deckQuotas', 'x'), px('deckQuotas', 'y'), px('deckQuotas', 'w')], [0, 66, 2416]);
+        """, cookies=cookies, wide=True)
+        self.run_js(script + "assert.ok(Number.isNaN(px('deckCalendar', 'x')));", cookies=cookies)
 
     def test_tab_strip_carries_a_one_line_summary(self):
         self.run_js("""

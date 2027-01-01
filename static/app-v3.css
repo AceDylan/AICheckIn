@@ -884,6 +884,7 @@ details.hist-item[open] .hist-toggle { color: var(--accent); background: var(--a
 .hist-row-quota { flex: 0 0 auto; color: var(--success); font-weight: 580; font-variant-numeric: tabular-nums; }
 .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .settings-grid .panel { margin: 0; }
+@media (min-width: 1900px) { .settings-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }   /* 宽屏三列：不然名字在最左、开关在最右，中间隔一千多像素 */
 .settings-grid .panel.span-2 { grid-column: 1 / -1; }
 .settings-grid.is-locked #adminPanel { order: -1; grid-column: 1 / -1; }
 /* 设置页「本页」导航（USWDS in-page navigation 的做法）：电脑上贴在内容右侧、随滚动高亮当前一节；
@@ -1332,10 +1333,11 @@ input[type="search"]::-webkit-search-cancel-button:hover { opacity: .9; }
    图标不带卡片底板：大图标 + 名字，直接落在背景（或壁纸）上。整页是一张统一的列网格（列数 --cols 由脚本按主区宽度量出）：
    每个分组跨 --span = min(自己的格数, 列数) 列，于是所有分组共用同一组列线——左边线对齐、标题和第一个图标对齐，
    两三个网址的小分组照旧并排，不必各占一整行。小组件算 2 格。 */
-.home-list.is-tiles { --tile-base: 96px; --tile-w: var(--tile-fit, var(--tile-base)); --tile-gap: 10px; --tile-pad: max(12px, calc((var(--tile-w) - 60px) / 2)); position: relative; display: grid; grid-template-columns: repeat(var(--cols, 8), var(--tile-w)); justify-content: start; gap: 30px var(--tile-gap); }
+.home-list.is-tiles { --tile-w: 96px; --tile-gap: 10px; --tile-pad: calc((var(--tile-w) - 60px) / 2); position: relative; display: grid; grid-template-columns: repeat(var(--cols, 8), var(--tile-w)); justify-content: center; gap: 30px var(--tile-gap); }
 .home-list.is-tiles .home-section { grid-column: span var(--span, 4); min-width: 0; margin: 0; }
-/* 图标在每格里居中，左右各空 --tile-pad：标题和分隔线缩进同样的量，和图标的可见边缘对齐；并排的分组之间也就自然隔开。 */
-.home-list.is-tiles .home-section .section-label { padding-inline: var(--tile-pad, 18px); }
+/* 图标（60px）在格子里居中，左右各空 --tile-pad：标题和分隔线缩进同样的量，和图标的可见边缘对齐；并排的分组之间也就自然隔开。 */
+.home-list.is-tiles .home-section .section-label { padding-inline: var(--tile-pad); }
+@media (min-width: 1600px) { .home-list.is-tiles { --tile-w: 108px; } }   /* 宽屏格子松一点，小组件的说明不用截断 */
 .tile-grid { display: grid; grid-template-columns: repeat(auto-fill, var(--tile-w)); justify-content: start; gap: 14px var(--tile-gap); }
 .home-tile { position: relative; min-width: 0; border-radius: 18px; }
 .tile-link { display: flex; flex-direction: column; align-items: center; padding: 8px 4px 6px; border-radius: inherit; color: inherit; text-align: center; text-decoration: none; }
@@ -2065,11 +2067,11 @@ label.set-row { cursor: pointer; }
    首页组件（日历 / 今日 / 待办 / 戒烟打卡）
    和监控小组件同一种卡片（实底 + 细边，不开毛玻璃）。起始页的第一件事是点开网站，组件不该把图标挤到折叠线以下：
    - 窄屏 / 手机：组件收成一行标签（每枚标签带一句要紧的话），点哪个展开哪个，同一时间只展开一张；
-   - 宽屏：挪到图标右侧一列并吸顶，各卡片可以单独收起；这一列比窗口还高时自己滚动。
-   哪张卡片显示由两个类决定：is-open（标签条里展开的那张）与 is-folded（右侧一列里收起的），脚本两个都标，
+   - 宽屏：在图标下面整行铺成看板，收起的排在最上面一条，展开的按列码放（排法见脚本的 layoutDeck()）。
+   哪张卡片显示由两个类决定：is-open（标签条里展开的那张）与 is-folded（看板里收起的），脚本两个都标，
    版面用哪一个由下面的媒体查询决定——窗口拉宽拉窄不用等脚本。
    ========================================================================== */
-.home-body { --deck-col: clamp(392px, 40%, 840px); display: flex; flex-direction: column; gap: 24px; margin-top: clamp(22px, 4vh, 40px); }
+.home-body { display: flex; flex-direction: column; gap: 24px; margin-top: clamp(22px, 4vh, 40px); }
 .home-main { min-width: 0; }
 .home-deck { width: 100%; min-width: 0; margin-inline: 0; }
 .home-deck[hidden], .deck-card[hidden], .deck-state[hidden], .weather-form[hidden], .smoke-box[hidden], .quotas-box[hidden], .cal-today[hidden] { display: none; }
@@ -2530,15 +2532,15 @@ button.dex-cell { cursor: pointer; }
 .fuel-line { margin: 2px 0 1px; color: #f4ecff; font-size: 12.5px; line-height: 1.45; }
 .fuel-dock small { color: #c5b9e6; font-size: 11px; font-variant-numeric: tabular-nums; }
 .fuel-from { display: flex; flex-wrap: wrap; gap: 0 8px; }
-.fuel-tanks { display: grid; grid-template-columns: repeat(auto-fit, minmax(142px, 1fr)); gap: 8px; }
+.fuel-tanks { display: grid; grid-template-columns: repeat(auto-fit, minmax(124px, 1fr)); gap: 8px; }
 .fuel-tank {
-  display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 8px 9px;
+  display: grid; grid-template-columns: 34px minmax(0, 1fr); align-content: start; align-items: center; gap: 8px 9px;
   padding: 9px; border-radius: 13px; background: rgba(10, 5, 34, .42);
 }
 .fuel-tank.is-caution { --fuel-c: #ffd24a; }
 .fuel-tank.is-low, .fuel-tank.is-empty { --fuel-c: #ff6b6b; box-shadow: inset 0 0 0 1px rgba(255, 107, 107, .6); }
 .fuel-glass {
-  position: relative; height: 66px; overflow: hidden;
+  position: relative; height: 70px; overflow: hidden;
   border: 2px solid rgba(244, 236, 255, .72); border-radius: 9px 9px 12px 12px; background: rgba(255, 255, 255, .07);
 }
 .fuel-glass i {
@@ -2562,6 +2564,7 @@ button.dex-cell { cursor: pointer; }
   background: #ff6b6b; color: #2a0a14; font-size: 10.5px; font-style: normal; font-weight: 700; line-height: 1.5; white-space: nowrap;
 }
 .fuel-ship { grid-column: 1 / -1; min-width: 0; color: #f4ecff; font-size: 11.5px; font-variant-numeric: tabular-nums; line-height: 1.45; overflow-wrap: anywhere; }
+.fuel-ship small { display: block; }   /* 「约 3 小时后」固定另起一行：并排的油箱、航线才对得齐 */
 .fuel-route { position: relative; display: block; height: 22px; margin-bottom: 2px; }
 .fuel-route::before { position: absolute; top: 12px; right: 0; left: 0; border-top: 2px dotted rgba(244, 236, 255, .34); content: ""; }
 /* 轨道右侧留出船身宽度：移动自身宽度的百分比正好把船从左端送到右端 */
@@ -2569,6 +2572,7 @@ button.dex-cell { cursor: pointer; }
 .fuel-rail img { display: block; width: 30px; height: 22px; object-fit: contain; }
 .fuel-none { margin: 0; padding: 10px 12px; border-radius: 12px; background: rgba(10, 5, 34, .42); color: #f4ecff; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .quotas-foot { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; margin-top: 8px; color: var(--text-3); font-size: 11px; font-variant-numeric: tabular-nums; }
+@container (max-width: 345px) { .fuel-dock { padding-inline: 8px; } .fuel-tanks { gap: 6px; } .fuel-tank { gap: 8px 7px; padding: 9px 7px; } .fuel-ship { font-size: 11px; } }   /* 折叠屏外屏：两只油箱照样并排 */
 @container (min-width: 460px) {
   .fuel-dock { padding: 0 14px 14px; }
   .fuel-head { gap: 10px; }
@@ -2578,11 +2582,19 @@ button.dex-cell { cursor: pointer; }
   .fuel-tank { padding: 10px 11px; }
   .quotas-empty.is-fuel, .quotas-loading.is-fuel { padding: 14px 16px; }
 }
-@container (min-width: 740px) {
-  .fuel-bay { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 12px; }
+/* 一个账号一条：人在左、油箱在右，几条左右对齐，不会剩下单独一张被拉成整行。 */
+@container ((min-width: 600px) and (max-width: 999.9px)) or (min-width: 1800px) {
+  .fuel-dock { display: grid; grid-template-columns: minmax(236px, .8fr) minmax(0, 1.7fr); gap: 0 12px; padding: 0 12px 0 10px; }
+  .fuel-who { align-self: center; padding: 12px 0; }
+  .fuel-bust { width: 92px; height: 112px; }
+  .fuel-bust img { top: 4px; width: 118px; }
+  .fuel-tanks, .fuel-none { align-self: center; margin-block: 12px; }
+}
+/* 放得下就几个账号并排、等宽等高。 */
+@container (min-width: 1000px) {
+  .quotas-empty.is-fuel, .quotas-loading.is-fuel { align-items: center; padding: 22px 16px; text-align: center; }
+  .fuel-bay { grid-template-columns: repeat(var(--docks, 3), minmax(0, 1fr)); gap: 12px; }
   .fuel-best { grid-column: 1 / -1; }
-  .fuel-bay > .fuel-dock { display: flex; flex-direction: column; }
-  .fuel-bay > .fuel-dock:last-child:nth-of-type(odd) { grid-column: 1 / -1; }
 }
 @media (prefers-reduced-motion: reduce) { .quotas-refresh-btn .ic, .fuel-glass i { transition: none; } }
 @media (pointer: coarse) { .quotas-empty .btn { min-height: 40px; padding-inline: 14px; } }
@@ -2691,28 +2703,25 @@ html.design-picking iframe { pointer-events: none; }
 .switch input:focus-visible + .slider { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (forced-colors: active) { .deck-pick.is-dragging { outline: 2px solid Highlight; } }
 
-/* 右侧一列：图标栏（72px）下 1100px 起就放得下；完整侧栏（252px）要到 1280px。两段规则相同，只是门槛不同。
-   不再整体居中或压窄组件，左右按比例占满主区宽度（--deck-col: clamp(392px, 40%, 840px)）。脚本里的 DECK_SIDE_QUERIES 用同一对门槛。 */
+/* 看板：图标下面整行铺开。图标栏（72px）下 1100px 起、完整侧栏（252px）1280px 起，两段规则相同、只是门槛不同；
+   脚本里的 DECK_BOARD_QUERIES 用同一对门槛。卡片的位置和宽高由脚本 layoutDeck() 算好写在 --deck-x / y / w / h 里：
+   所有卡片叠在同一个网格格子里、用外边距错开，容器自然就有了高度，也不用给卡片定位。 */
 @media (min-width: 1100px) {
-  html.nav-rail .home-body.has-deck { display: grid; grid-template-columns: minmax(0, 1fr) var(--deck-col); gap: 0 clamp(20px, 2.2vw, 36px); align-items: start; }
-  html.nav-rail .home-body.has-deck .home-main { grid-column: 1; grid-row: 1; }
-  html.nav-rail .home-body.has-deck .home-deck { position: sticky; top: 24px; grid-column: 2; grid-row: 1; width: auto; max-height: calc(var(--app-min) - 48px); margin: -3px -8px 0; padding: 3px 8px 12px; overflow-y: auto; scrollbar-width: thin; }
+  html.nav-rail .home-body.has-deck .home-deck { order: 1; }
   html.nav-rail .home-body.has-deck .deck-tabs { display: none; }
-  html.nav-rail .home-body.has-deck .deck-cards { gap: 12px; }
-  html.nav-rail .home-body.has-deck .deck-card:not([hidden]) { display: block; margin-top: 0; }
-  html.nav-rail .home-body.has-deck .deck-card.is-folded { padding-block: 10px; }
+  html.nav-rail .home-body.has-deck .deck-cards { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
+  html.nav-rail .home-body.has-deck .deck-card:not([hidden]) { display: block; grid-area: 1 / 1; width: var(--deck-w, 100%); min-height: var(--deck-h, 0); margin: var(--deck-y, 0) 0 0 var(--deck-x, 0); }
+  html.nav-rail .home-body.has-deck .deck-card.is-folded { padding-block: 10px; cursor: pointer; }
   html.nav-rail .home-body.has-deck .deck-card.is-folded .deck-body { display: none; }
   html.nav-rail .home-body.has-deck .deck-fold .ic { transform: none; }
   html.nav-rail .home-body.has-deck .deck-card.is-folded .deck-fold .ic { transform: rotate(-90deg); }
 }
 @media (min-width: 1280px) {
-  .home-body.has-deck { display: grid; grid-template-columns: minmax(0, 1fr) var(--deck-col); gap: 0 clamp(20px, 2.2vw, 36px); align-items: start; }
-  .home-body.has-deck .home-main { grid-column: 1; grid-row: 1; }
-  .home-body.has-deck .home-deck { position: sticky; top: 24px; grid-column: 2; grid-row: 1; width: auto; max-height: calc(var(--app-min) - 48px); margin: -3px -8px 0; padding: 3px 8px 12px; overflow-y: auto; scrollbar-width: thin; }
+  .home-body.has-deck .home-deck { order: 1; }
   .home-body.has-deck .deck-tabs { display: none; }
-  .home-body.has-deck .deck-cards { gap: 12px; }
-  .home-body.has-deck .deck-card:not([hidden]) { display: block; margin-top: 0; }
-  .home-body.has-deck .deck-card.is-folded { padding-block: 10px; }
+  .home-body.has-deck .deck-cards { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
+  .home-body.has-deck .deck-card:not([hidden]) { display: block; grid-area: 1 / 1; width: var(--deck-w, 100%); min-height: var(--deck-h, 0); margin: var(--deck-y, 0) 0 0 var(--deck-x, 0); }
+  .home-body.has-deck .deck-card.is-folded { padding-block: 10px; cursor: pointer; }
   .home-body.has-deck .deck-card.is-folded .deck-body { display: none; }
   .home-body.has-deck .deck-fold .ic { transform: none; }
   .home-body.has-deck .deck-card.is-folded .deck-fold .ic { transform: rotate(-90deg); }
@@ -2824,7 +2833,7 @@ html.wall-on .home-todo { --todo-drag-bg: #23262d; }
 /* 强制颜色模式下背景色会被系统抹掉：勾选状态靠那道勾（边框，颜色跟随系统）辨认，边框保持可见即可。 */
 @media (forced-colors: active) { .todo-check { border-color: CanvasText; } .todo-check:checked::after { border-color: CanvasText; } }
 
-/* 右侧一列里（门槛见「首页组件」）：列表可以高一些，但整列还要放得下别的卡片。 */
+/* 看板里（门槛见「首页组件」）：列表可以高一些，但一屏里还要放得下别的卡片。 */
 @media (min-width: 1100px) {
   html.nav-rail .home-body.has-deck .todo-list { max-height: min(36vh, 420px); }
   html.nav-rail .home-body.has-deck .todo-done .todo-list { max-height: min(22vh, 220px); }
@@ -3241,11 +3250,6 @@ html[data-theme="light"]:not(.wall-on) .route-region { border-color: var(--borde
 .todo-list.fade-top { -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 24px); mask-image: linear-gradient(180deg, transparent 0, #000 24px); }
 .todo-list.fade-bottom { -webkit-mask-image: linear-gradient(0deg, transparent 0, #000 28px); mask-image: linear-gradient(0deg, transparent 0, #000 28px); }
 .todo-list.fade-top.fade-bottom { -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 24px, #000 calc(100% - 28px), transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 24px, #000 calc(100% - 28px), transparent 100%); }
-/* 宽屏右侧那一列组件自己滚动（日历 + 待办常常比一屏高）：同样哪端还有就在哪端淡出，不然底边像被硬切了一刀。
-   类只在它真能滚的时候挂（syncScrollFade），窄屏组件不滚、不受影响。 */
-.home-deck.fade-top { -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 20px); mask-image: linear-gradient(180deg, transparent 0, #000 20px); }
-.home-deck.fade-bottom { -webkit-mask-image: linear-gradient(0deg, transparent 0, #000 36px); mask-image: linear-gradient(0deg, transparent 0, #000 36px); }
-.home-deck.fade-top.fade-bottom { -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 20px, #000 calc(100% - 36px), transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 20px, #000 calc(100% - 36px), transparent 100%); }
 
 /* 看板工具条上的「没开自动刷新」：链接色、不加下划线，指上去才有。 */
 .meta-link { color: var(--accent); text-decoration: none; }

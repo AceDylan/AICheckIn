@@ -30,6 +30,7 @@ def hint(page):
 
 
 def centre(page, selector):
+    page.locator(selector).first.scroll_into_view_if_needed()   # 组件在图标下面，矮窗口里可能在首屏以外
     box = page.locator(selector).first.bounding_box()
     return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
 
