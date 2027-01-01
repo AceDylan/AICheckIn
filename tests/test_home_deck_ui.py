@@ -144,18 +144,24 @@ class DeckStyleGuardTest(unittest.TestCase):
 
     def test_narrow_layout_is_a_tab_strip_with_one_open_card(self):
         self.assertIn(".deck-card:not(.is-open) { display: none; }", self.deck)
+        self.assertIn(".home-deck { width: 100%; min-width: 0; margin-inline: 0; }", self.deck)
         tabs = re.search(r"\n\.deck-tabs \{([^}]*)\}", self.deck).group(1)
         self.assertIn("overflow-x: auto", tabs)
-        # 放得下居中、放不下能滑到第一枚：靠首尾的 auto 外边距，不用 justify-content:center（溢出时左端会被裁掉）。
+        # 靠左起排、不居中（不用 justify-content:center，溢出时左端绝不会被裁掉）。
         self.assertNotIn("justify-content", tabs)
-        self.assertIn(".deck-tab:first-child { margin-left: auto; }", self.deck)
-        self.assertIn(".deck-tab:last-child { margin-right: auto; }", self.deck)
+        self.assertNotIn(".deck-tab:first-child { margin-left: auto; }", self.deck)
 
     def test_side_column_only_on_wide_screens_and_follows_the_nav(self):
+        self.assertIn("--deck-col: clamp(392px, 40%, 840px);", self.deck)
+        self.assertIn("container-type: inline-size;", re.search(r"\n\.deck-card \{([^}]*)\}", self.deck).group(1))
+        self.assertIn("@container (min-width: 460px)", self.deck)
+        self.assertIn("@container (min-width: 740px)", self.deck)
+        self.assertIn("@container (min-width: 580px)", self.deck)
         rail = self.deck[self.deck.index("@media (min-width: 1100px)"):self.deck.index("@media (min-width: 1280px)")]
-        full = self.deck[self.deck.index("@media (min-width: 1280px)"):self.deck.index("@media (min-width: 1440px)")]
+        full = self.deck[self.deck.index("@media (min-width: 1280px)"):self.deck.index("@media (max-width: 760px)")]
         for block, prefix in ((rail, "html.nav-rail "), (full, "")):
             self.assertIn("\n  " + prefix + ".home-body.has-deck { display: grid;", block)
+            self.assertNotIn("justify-content: center", block)
             self.assertRegex(block, re.escape(prefix) + r"\.home-body\.has-deck \.home-deck \{ position: sticky;[^}]*max-height: calc\(var\(--app-min\) - 48px\);[^}]*overflow-y: auto;")
             self.assertIn(prefix + ".home-body.has-deck .deck-tabs { display: none; }", block)
             self.assertIn(prefix + ".home-body.has-deck .deck-card:not([hidden]) { display: block;", block)      # 不能把 hidden 的卡片也放出来

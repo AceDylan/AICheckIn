@@ -301,7 +301,7 @@ html[data-theme="light"] .theme-toggle .ic-sun { display: block; }
 
 /* ---------- 主区 ---------- */
 .main { min-width: 0; }
-.content { width: min(100%, 1480px); margin: 0 auto; padding: 30px clamp(24px, 3vw, 48px) 96px; }
+.content { width: 100%; margin: 0; padding: 28px clamp(18px, 2.4vw, 36px) 96px; }
 .view { display: none; animation: view-in .22s var(--ease) backwards; }   /* backwards：播完不再挂着，免得整页一直是个合成层 */
 .view.active { display: block; }
 @keyframes view-in { from { opacity: 0; transform: translateY(6px); } }
@@ -470,7 +470,7 @@ details > summary::-webkit-details-marker { display: none; }
 .panel-title .spacer { flex: 1; }
 
 /* ---------- 站点看板卡片（带接口字段监控） ---------- */
-.bookmark-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.bookmark-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
 .bookmark-card {
   position: relative; min-width: 0;
   display: flex; flex-direction: column; padding: 18px;
@@ -1198,6 +1198,7 @@ details.hist-item[open] .hist-toggle { color: var(--accent); background: var(--a
 .seg-count:empty { display: none; }
 .checkin-panel { animation: view-in .2s ease both; }
 .home-section .section-label { margin: 0 0 14px; gap: 12px; }
+.home-section .bookmark-grid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 .home-section .link-grid { grid-template-columns: repeat(auto-fit, minmax(244px, 1fr)); }
 .menu-trigger { font-family: Arial, sans-serif; line-height: 1; letter-spacing: 0; }
 .home-section .section-label .btn { padding: 0; border: 0; background: transparent; box-shadow: none; color: var(--text); font-size: 13.5px; font-weight: 600; letter-spacing: -.005em; }
@@ -1224,7 +1225,7 @@ details.hist-item[open] .hist-toggle { color: var(--accent); background: var(--a
 .hero-meta #heroGreeting { color: var(--text); font-weight: 500; }
 .hero-divider { color: var(--text-3); }
 
-.home-search { position: relative; z-index: 20; width: min(100%, 660px); margin: 20px auto 0; }
+.home-search { position: relative; z-index: 20; width: min(100%, 720px); margin: 20px auto 0; }
 .home-search-bar {
   display: flex; align-items: center; gap: 4px; min-height: 56px; padding: 7px 8px;
   border: 1px solid var(--border-strong); border-radius: 28px; background: var(--surface);
@@ -1331,10 +1332,10 @@ input[type="search"]::-webkit-search-cancel-button:hover { opacity: .9; }
    图标不带卡片底板：大图标 + 名字，直接落在背景（或壁纸）上。整页是一张统一的列网格（列数 --cols 由脚本按主区宽度量出）：
    每个分组跨 --span = min(自己的格数, 列数) 列，于是所有分组共用同一组列线——左边线对齐、标题和第一个图标对齐，
    两三个网址的小分组照旧并排，不必各占一整行。小组件算 2 格。 */
-.home-list.is-tiles { --tile-w: 96px; --tile-gap: 10px; position: relative; display: grid; grid-template-columns: repeat(var(--cols, 8), var(--tile-w)); justify-content: center; gap: 30px var(--tile-gap); }
+.home-list.is-tiles { --tile-base: 96px; --tile-w: var(--tile-fit, var(--tile-base)); --tile-gap: 10px; --tile-pad: max(12px, calc((var(--tile-w) - 60px) / 2)); position: relative; display: grid; grid-template-columns: repeat(var(--cols, 8), var(--tile-w)); justify-content: start; gap: 30px var(--tile-gap); }
 .home-list.is-tiles .home-section { grid-column: span var(--span, 4); min-width: 0; margin: 0; }
-/* 图标在 96px 的格子里居中，左右各空 18px：标题和分隔线缩进同样的量，和图标的可见边缘对齐；并排的分组之间也就自然隔开。 */
-.home-list.is-tiles .home-section .section-label { padding-inline: 18px; }
+/* 图标在每格里居中，左右各空 --tile-pad：标题和分隔线缩进同样的量，和图标的可见边缘对齐；并排的分组之间也就自然隔开。 */
+.home-list.is-tiles .home-section .section-label { padding-inline: var(--tile-pad, 18px); }
 .tile-grid { display: grid; grid-template-columns: repeat(auto-fill, var(--tile-w)); justify-content: start; gap: 14px var(--tile-gap); }
 .home-tile { position: relative; min-width: 0; border-radius: 18px; }
 .tile-link { display: flex; flex-direction: column; align-items: center; padding: 8px 4px 6px; border-radius: inherit; color: inherit; text-align: center; text-decoration: none; }
@@ -1379,7 +1380,7 @@ input[type="search"]::-webkit-search-cancel-button:hover { opacity: .9; }
 /* 监控小组件（2×1）：带余额 / 到期字段的看板站点。这是真信息，值得比普通图标多占一格。
    左缘缩进 18px，和图标的可见边缘、分组标题落在同一条线上（图标在 96px 的格子里居中，两侧各空 18px）。 */
 .home-widget { grid-column: span 2; }
-.home-widget { padding-left: 18px; }
+.home-widget { padding-left: var(--tile-pad, 18px); }
 .widget-link {
   display: flex; align-items: center; gap: 10px; min-height: 88px; padding: 12px;
   border: 1px solid var(--border); border-radius: inherit; background: var(--surface);
@@ -1677,8 +1678,6 @@ html.wall-on .home-engine-btn { background: rgba(255, 255, 255, .1); border-colo
 
 @media (max-width: 1180px) {
   :root { --sidebar-w: 236px; }
-  .content { padding-inline: 24px; }
-  .bookmark-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .settings-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 760px) {
@@ -2070,11 +2069,11 @@ label.set-row { cursor: pointer; }
    哪张卡片显示由两个类决定：is-open（标签条里展开的那张）与 is-folded（右侧一列里收起的），脚本两个都标，
    版面用哪一个由下面的媒体查询决定——窗口拉宽拉窄不用等脚本。
    ========================================================================== */
-.home-body { --deck-col: 300px; display: flex; flex-direction: column; gap: 26px; margin-top: clamp(24px, 4.5vh, 44px); }
+.home-body { --deck-col: clamp(392px, 40%, 840px); display: flex; flex-direction: column; gap: 24px; margin-top: clamp(22px, 4vh, 40px); }
 .home-main { min-width: 0; }
-.home-deck { width: min(100%, 560px); min-width: 0; margin-inline: auto; }
+.home-deck { width: 100%; min-width: 0; margin-inline: 0; }
 .home-deck[hidden], .deck-card[hidden], .deck-state[hidden], .weather-form[hidden], .smoke-box[hidden], .quotas-box[hidden], .cal-today[hidden] { display: none; }
-/* 标签条：放得下就居中，放不下横向滑动（首尾的 auto 外边距在溢出时自动归零，不会把第一枚标签裁到屏幕外）。 */
+/* 标签条：靠左起排，放不下横向滑动（不用 justify-content:center，溢出时绝不会把第一枚标签裁到屏幕外）。 */
 .deck-tabs { display: flex; gap: 8px; margin: -3px; padding: 3px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .deck-tabs::-webkit-scrollbar { display: none; }
 /* 标签多到横向滚动时右边淡出一截，看得出「后面还有」（原来右边一刀切，像是被截断了）。 */
@@ -2084,8 +2083,6 @@ label.set-row { cursor: pointer; }
   background: var(--surface); color: var(--text-2); font: inherit; font-size: 13px; font-weight: 520; white-space: nowrap; cursor: pointer; box-shadow: var(--shadow-1);
   transition: background .14s ease, border-color .14s ease, color .14s ease;
 }
-.deck-tab:first-child { margin-left: auto; }
-.deck-tab:last-child { margin-right: auto; }
 .deck-tab .ic { width: 15px; height: 15px; color: var(--text-2); }
 .deck-tab-meta { color: var(--text-3); font-weight: 520; font-variant-numeric: tabular-nums; }
 .deck-tab:hover { background: var(--surface-hover); color: var(--text); }
@@ -2097,6 +2094,7 @@ label.set-row { cursor: pointer; }
 .deck-tab:focus-visible, .deck-icon-btn:focus-visible, .deck-link:focus-visible, .cal-next-main:focus-visible, .cal-chip:focus-visible, .cal-today:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .deck-cards { display: flex; flex-direction: column; }
 .deck-card {
+  container-type: inline-size;
   padding: 16px; border: 1px solid var(--border); border-radius: 20px; background: var(--surface);
   box-shadow: var(--shadow-1), var(--highlight);
 }
@@ -2164,6 +2162,13 @@ html[data-theme="light"]:not(.wall-on) .cal-day.is-work:not(.is-picked) .cal-bad
 .cal-day.is-picked .cal-num, .cal-day.is-picked .cal-sub, .cal-day.is-picked .cal-badge { color: inherit; }
 .cal-day:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .cal-detail { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); color: var(--text-2); font-size: 12px; line-height: 1.5; }
+@container (min-width: 580px) {
+  .deck-calendar .deck-body { display: grid; grid-template-columns: minmax(210px, .86fr) minmax(320px, 1.35fr); column-gap: 16px; align-items: start; }
+  .deck-calendar .cal-next { grid-column: 1; grid-row: 1 / span 2; }
+  .deck-calendar .cal-bar { grid-column: 2; grid-row: 1; margin-top: 0; }
+  .deck-calendar .cal-grid { grid-column: 2; grid-row: 2; }
+  .deck-calendar .cal-detail, .deck-calendar .cal-plan, .deck-calendar .cal-sync { grid-column: 1 / -1; }
+}
 @media (forced-colors: active) { .cal-day.is-picked { outline: 2px solid Highlight; } .cal-day.is-today { outline: 1px solid CanvasText; } }
 
 /* ---------- 今日 ---------- */
@@ -2208,7 +2213,7 @@ button.today-chip:focus-visible { outline: 2px solid var(--accent); outline-offs
 .smoke-box, .planet-modal, .craving, .reward { --pl-gold: #ffe2a0; --pl-line: #ffe2a0; --pl-ink: #dfe6f2; --pl-white: #ffffff; --pl-smog: #a3a5ad; --pl-dash: #6f7a8f; }
 html[data-theme="light"]:not(.wall-on) :is(.smoke-box, .planet-modal, .craving, .reward) { --pl-gold: var(--accent); --pl-line: #b8924f; --pl-ink: #46536b; --pl-white: #cfdaea; --pl-smog: #a7abb5; --pl-dash: #9aa7bd; }
 .smoke-box[hidden] { display: none; }
-.smoke-box { max-width: 420px; margin: 0 auto; }
+.smoke-box { max-width: 460px; margin: 0 auto; }
 .planet-wrap { position: relative; margin: -12px -8px 0; }
 .planet-dex { position: absolute; z-index: 1; top: 6px; right: 6px; padding: 3px 9px; border-radius: 999px; background: color-mix(in srgb, var(--surface) 72%, transparent); font-variant-numeric: tabular-nums; }
 .planet-stage { touch-action: pan-y; cursor: grab; -webkit-user-select: none; user-select: none; }
@@ -2564,6 +2569,21 @@ button.dex-cell { cursor: pointer; }
 .fuel-rail img { display: block; width: 30px; height: 22px; object-fit: contain; }
 .fuel-none { margin: 0; padding: 10px 12px; border-radius: 12px; background: rgba(10, 5, 34, .42); color: #f4ecff; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .quotas-foot { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; margin-top: 8px; color: var(--text-3); font-size: 11px; font-variant-numeric: tabular-nums; }
+@container (min-width: 460px) {
+  .fuel-dock { padding: 0 14px 14px; }
+  .fuel-head { gap: 10px; }
+  .fuel-bust { width: 74px; height: 82px; }
+  .fuel-bust img { top: 6px; width: 92px; }
+  .fuel-tanks { gap: 10px; }
+  .fuel-tank { padding: 10px 11px; }
+  .quotas-empty.is-fuel, .quotas-loading.is-fuel { padding: 14px 16px; }
+}
+@container (min-width: 740px) {
+  .fuel-bay { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 12px; }
+  .fuel-best { grid-column: 1 / -1; }
+  .fuel-bay > .fuel-dock { display: flex; flex-direction: column; }
+  .fuel-bay > .fuel-dock:last-child:nth-of-type(odd) { grid-column: 1 / -1; }
+}
 @media (prefers-reduced-motion: reduce) { .quotas-refresh-btn .ic, .fuel-glass i { transition: none; } }
 @media (pointer: coarse) { .quotas-empty .btn { min-height: 40px; padding-inline: 14px; } }
 @media (forced-colors: active) { .fuel-dock, .fuel-tank, .fuel-glass { border: 1px solid CanvasText; } .fuel-glass i { background: Highlight; } }
@@ -2672,11 +2692,9 @@ html.design-picking iframe { pointer-events: none; }
 @media (forced-colors: active) { .deck-pick.is-dragging { outline: 2px solid Highlight; } }
 
 /* 右侧一列：图标栏（72px）下 1100px 起就放得下；完整侧栏（252px）要到 1280px。两段规则相同，只是门槛不同。
-   脚本里的 DECK_SIDE_QUERIES 用的是同一对门槛。 */
+   不再整体居中或压窄组件，左右按比例占满主区宽度（--deck-col: clamp(392px, 40%, 840px)）。脚本里的 DECK_SIDE_QUERIES 用同一对门槛。 */
 @media (min-width: 1100px) {
-  html.nav-rail .home-body.has-deck { display: grid; grid-template-columns: minmax(0, 1fr) var(--deck-col); gap: 0 32px; align-items: start; }
-  /* 图标视图：主区只占图标网格那么宽（--grid-w 由脚本量出），「图标 + 组件」作为一个整体居中在时钟和搜索框下面。 */
-  html.nav-rail .home-body.has-deck.is-tiles { grid-template-columns: minmax(0, var(--grid-w, 1fr)) var(--deck-col); justify-content: center; }
+  html.nav-rail .home-body.has-deck { display: grid; grid-template-columns: minmax(0, 1fr) var(--deck-col); gap: 0 clamp(20px, 2.2vw, 36px); align-items: start; }
   html.nav-rail .home-body.has-deck .home-main { grid-column: 1; grid-row: 1; }
   html.nav-rail .home-body.has-deck .home-deck { position: sticky; top: 24px; grid-column: 2; grid-row: 1; width: auto; max-height: calc(var(--app-min) - 48px); margin: -3px -8px 0; padding: 3px 8px 12px; overflow-y: auto; scrollbar-width: thin; }
   html.nav-rail .home-body.has-deck .deck-tabs { display: none; }
@@ -2688,8 +2706,7 @@ html.design-picking iframe { pointer-events: none; }
   html.nav-rail .home-body.has-deck .deck-card.is-folded .deck-fold .ic { transform: rotate(-90deg); }
 }
 @media (min-width: 1280px) {
-  .home-body.has-deck { display: grid; grid-template-columns: minmax(0, 1fr) var(--deck-col); gap: 0 32px; align-items: start; }
-  .home-body.has-deck.is-tiles { grid-template-columns: minmax(0, var(--grid-w, 1fr)) var(--deck-col); justify-content: center; }
+  .home-body.has-deck { display: grid; grid-template-columns: minmax(0, 1fr) var(--deck-col); gap: 0 clamp(20px, 2.2vw, 36px); align-items: start; }
   .home-body.has-deck .home-main { grid-column: 1; grid-row: 1; }
   .home-body.has-deck .home-deck { position: sticky; top: 24px; grid-column: 2; grid-row: 1; width: auto; max-height: calc(var(--app-min) - 48px); margin: -3px -8px 0; padding: 3px 8px 12px; overflow-y: auto; scrollbar-width: thin; }
   .home-body.has-deck .deck-tabs { display: none; }
@@ -2700,13 +2717,10 @@ html.design-picking iframe { pointer-events: none; }
   .home-body.has-deck .deck-fold .ic { transform: none; }
   .home-body.has-deck .deck-card.is-folded .deck-fold .ic { transform: rotate(-90deg); }
 }
-@media (min-width: 1440px) { .home-body { --deck-col: 320px; } }
 @media (max-width: 760px) {
   .home-body { gap: 20px; margin-top: 16px; }
   .deck-card { padding: 12px 12px 10px; border-radius: 16px; }
   .deck-tab { min-height: 40px; font-size: 13px; }
-  /* 手机上时钟行、预警条都是靠左的：标签条跟着靠左，不再单独居中、左边空出一截。 */
-  .deck-tab:first-child { margin-left: 0; }
   .deck-tab.is-manage { width: 40px; }
   .deck-icon-btn { flex-basis: 32px; width: 32px; height: 32px; }
   .today-chip { font-size: 13px; }
@@ -5006,5 +5020,11 @@ html[data-theme="light"]:not(.wall-on) .bookmark-card:is(.alert-error, .alert-ex
 .city-news .is-wish::before { background: #9b6cf0; }
 .city-acts { display: flex; flex-wrap: wrap; gap: 7px; }
 .city-acts .btn { flex: 1 1 auto; justify-content: center; }
+@container (min-width: 560px) {
+  .city-box:has(> .city-scene) { grid-template-columns: minmax(0, 1.45fr) minmax(190px, 1fr); grid-template-rows: auto 1fr; gap: 12px 16px; align-items: start; }
+  .city-box:has(> .city-scene) > .city-scene { grid-column: 1; grid-row: 1 / span 2; }
+  .city-box:has(> .city-scene) > .city-news { grid-column: 2; grid-row: 1; align-self: start; }
+  .city-box:has(> .city-scene) > .city-acts { grid-column: 2; grid-row: 2; align-self: start; }
+}
 @media (pointer: coarse) { .city-acts .btn { min-height: 42px; } }
 @media (prefers-reduced-motion: reduce) { .city-scene { transition: none; } .city-scene:hover, .city-scene:active { transform: none; } }

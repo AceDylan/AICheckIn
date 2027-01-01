@@ -4840,29 +4840,42 @@
 
     // ----- 首页列网格 -----
     // 图标视图是一张统一的列网格：每个分组占 min(自己的格数, 总列数) 列，所有分组落在同一组列线上——
-    // 左边线对齐、分组标题和它的第一个图标对齐，两三个网址的小分组照旧并排。列数要看主区实际放得下几格
-    // （侧栏形态、组件是否占右侧一列都会变），CSS 自己算不出「min(格数, 列数)」的跨度，所以由这里量一次、
-    // 把结果写成样式变量：--cols / --grid-w 在 #homeBody 上，--span 在各分组上。手机固定 4 列，格子宽度随屏。
-    const HOME_GRID = { cols: 4, max: 10 };
+    // 左边线对齐、分组标题和它的第一个图标对齐，两三个网址的小分组照旧并排。列数与格宽按主区实际可用宽度算出
+    // （侧栏形态、组件是否占右侧一列都会变），写成样式变量：--cols / --tile-fit / --grid-w 在 #homeBody 上，
+    // --span 在各分组上。手机固定 4 列，格子宽度随屏。
+    const HOME_GRID = { cols: 4, max: 12 };
     const HOME_PHONE_QUERY = '(max-width: 760px)';
+    function resolveDeckColWidth(bodyCss, total, deck) {
+      const tracks = String(bodyCss.gridTemplateColumns || '').trim().split(/\s+/).map(parseFloat).filter(n => n > 0);
+      if (tracks.length >= 2) return tracks[1];
+      const raw = String(bodyCss.getPropertyValue('--deck-col') || '').trim();
+      const cm = /^clamp\(\s*([\d.]+)px\s*,\s*([\d.]+)%\s*,\s*([\d.]+)px\s*\)$/.exec(raw);
+      if (cm && total > 0) return Math.max(parseFloat(cm[1]), Math.min(parseFloat(cm[3]), total * parseFloat(cm[2]) / 100));
+      const px = parseFloat(raw);
+      if (px > 0) return px;
+      return deck.offsetWidth;
+    }
     function measureHomeGrid() {
       const body = $('homeBody'), list = $('homeList');
       // 手机固定 4 列，用不着量宽度：先看媒体查询，免得为此当场排一次版。
       if (window.matchMedia && window.matchMedia(HOME_PHONE_QUERY).matches) {
         setCssVar(body, '--grid-w', '');
+        setCssVar(body, '--tile-fit', '');
         return setHomeCols(4);
       }
       if (!body.clientWidth || typeof getComputedStyle !== 'function') return false;   // 首页没显示 / 没有样式系统：沿用上次的结果
       const css = getComputedStyle(list);
-      const tile = parseFloat(css.getPropertyValue('--tile-w')) || 96, gap = parseFloat(css.getPropertyValue('--tile-gap')) || 10;
+      const tile = parseFloat(css.getPropertyValue('--tile-base')) || parseFloat(css.getPropertyValue('--tile-w')) || 96;
+      const gap = parseFloat(css.getPropertyValue('--tile-gap')) || 10;
       // 组件占右侧一列时（#homeBody 此时是两列网格），主区 = 总宽 − 组件列 − 列距。
       const bodyCss = getComputedStyle(body), deck = $('homeDeck');
       const side = bodyCss.display === 'grid' && !deck.hidden;
-      // 组件列的宽度取样式变量 --deck-col（那一列为了不裁掉卡片阴影，左右各往外借了几像素，offsetWidth 比网格轨道宽）。
-      const col = parseFloat(bodyCss.getPropertyValue('--deck-col')) || deck.offsetWidth;
-      const room = body.clientWidth - (side ? col + (parseFloat(bodyCss.columnGap) || 0) : 0);
+      const col = side ? resolveDeckColWidth(bodyCss, body.clientWidth, deck) : 0;
+      const room = Math.max(0, body.clientWidth - (side ? col + (parseFloat(bodyCss.columnGap) || 0) : 0));
       const cols = Math.max(3, Math.min(HOME_GRID.max, Math.floor((room + gap) / (tile + gap))));
-      setCssVar(body, '--grid-w', (cols * (tile + gap) - gap) + 'px');
+      const fitTile = Math.max(tile, Math.min(tile + 20, Math.floor((room - (cols - 1) * gap) / cols)));
+      setCssVar(body, '--tile-fit', fitTile + 'px');
+      setCssVar(body, '--grid-w', (cols * (fitTile + gap) - gap) + 'px');
       return setHomeCols(cols);
     }
     function setHomeCols(cols) {
@@ -4871,7 +4884,7 @@
       setCssVar($('homeBody'), '--cols', String(cols));
       return changed;
     }
-    // 窗口 / 侧栏宽度变了：重新量；列数真变了才去改各分组的跨度。量完（会把列数放回「放得下」的那么多）再按内容收一次。
+    // 窗口 / 侧栏宽度变了：重新量；列数真变了才去改各分组的跨度。
     function relayoutHomeGrid() {
       if (measureHomeGrid()) {
         $('homeList').querySelectorAll('.home-section').forEach(sec => {
@@ -4881,25 +4894,11 @@
       }
       fitHomeGrid();
     }
-    // 分组按顺序排、这一行放不下就整组换行：某些宽度下每一行都填不满（如 8 列里排成 4+2、3+3），
-    // 图标和右侧组件之间就空出一两列。画完后把网格收到实际用到的列数，「图标 + 组件」仍作为一个整体居中。
-    // 顺序换行是贪心的：用 U（< 放得下的列数）重新排，每一行的分组和原来完全一样，所以只是收窄、不会重新洗牌。
-    // HOME_GRID.cols 仍是量出来的「放得下几列」，分组跨度和「常用」一行放几个都照它算。手机固定 4 列，不收。
+    // 不再为了整体居中而收窄列数：图标网格靠左铺满主区，保持 measureHomeGrid() 算出的列数。
     function fitHomeGrid() {
-      const body = $('homeBody'), list = $('homeList');
+      const body = $('homeBody');
       if (!body.classList.contains('is-tiles') || (window.matchMedia && window.matchMedia(HOME_PHONE_QUERY).matches)) return;
-      const cols = HOME_GRID.cols;
-      let used = 0, row = 0;
-      list.querySelectorAll('.home-section').forEach(sec => {
-        const span = Math.min(Number(sec.dataset.units) || 1, cols);
-        row = row + span > cols ? span : row + span;
-        used = Math.max(used, row);
-      });
-      const fit = used && used < cols ? used : cols;
-      const css = typeof getComputedStyle === 'function' ? getComputedStyle(list) : null;
-      const tile = (css && parseFloat(css.getPropertyValue('--tile-w'))) || 96, gap = (css && parseFloat(css.getPropertyValue('--tile-gap'))) || 10;
-      setCssVar(body, '--cols', String(fit));
-      setCssVar(body, '--grid-w', (fit * (tile + gap) - gap) + 'px');
+      setCssVar(body, '--cols', String(HOME_GRID.cols));
     }
     if (typeof ResizeObserver === 'function') new ResizeObserver(relayoutHomeGrid).observe($('homeBody'));
     else window.addEventListener('resize', relayoutHomeGrid);
