@@ -3,13 +3,16 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from tests._support import StoreIsolationMixin, app_module
+from tests.test_revisit_refresh import PageScriptCase
 from tools import city_summary
-from tools.city_summary import summarize, yard
+from tools.city_summary import summarize
+from hub_city import yard
 from tests.test_script_boot import NODE
 
 with patch.dict(sys.modules, city_summary=city_summary):  # installed side by side, imported by bare name
@@ -145,6 +148,166 @@ class CityTest(StoreIsolationMixin, unittest.TestCase):
             locked = client.get('/api/configs').get_json()
             self.assertIsNone(locked.get('city'))
             self.assertIsNone(locked.get('city_yard'))
+
+
+SECRET = 'example-long-secret-for-tests'
+HALO, HUB = 'https://halo.example.test:3001', 'https://hub.example.test:5526'
+
+
+class CollectTest(StoreIsolationMixin, unittest.TestCase):
+    """收星币在首页就收掉：Hub 替管理员去 HaloWebUI 收，拿回来的存档当场换成新的预览。"""
+
+    def setUp(self):
+        super().setUp()
+        self.client = app_module.app.test_client()
+        self.snapshot = self.data_dir / 'city.json'
+        self.snapshot.write_text(json.dumps({'tower': [12, 3, 4], 'yard': {'coin': 1}}))
+        self.calls, self.answers = [], []
+        app_module._clear_quotas_token_cache()
+        self.addCleanup(app_module._clear_quotas_token_cache)
+        for target in (patch.multiple(app_module, ADMIN_PASSWORD=SECRET, CHAT_URL=HALO, CHAT_SECRET='a' * 40, PUBLIC_ORIGIN=HUB, PRIVATE_MODE=False),
+                       patch.object(app_module, '_quotas_http_request', self.halo)):
+            target.start()
+            self.addCleanup(target.stop)
+
+    def halo(self, url, method='GET', headers=None, body=None, timeout=10):
+        if url.endswith('/api/v1/hub/session'):
+            return 200, {'token': 'jwt', 'expires_at': time.time() + 3600}
+        self.calls.append((method, url[len(HALO):], headers['Authorization']))
+        got = self.answers.pop(0)
+        if isinstance(got, Exception):
+            raise got
+        return got
+
+    def post(self, path, **headers):
+        return self.client.post(path, headers=headers or {'X-Admin-Password': SECRET})
+
+    def test_collecting_answers_with_the_new_preview_and_keeps_it(self):
+        self.answers = [(200, {'coins': 4830, 'gifts': 1, 'state': SAVE['games']['mine'], 'token': 'private'})]
+        resp = self.post('/api/city/collect?offset=480')
+        got = resp.get_json()
+        self.assertEqual((resp.status_code, resp.headers['Cache-Control'], self.calls), (200, 'no-store', [('POST', '/api/v1/hermes/orbit-collect?offset=480', 'Bearer jwt')]))
+        self.assertEqual((got['coins'], got['gifts'], got['city'], got['city_yard']['coin'], got['city_yard']['gift']), (4830, 1, {'tower': [12, 3, 4]}, 59, {'tower': 70}))
+        self.assertNotIn('private', resp.get_data(as_text=True))
+        # Reloading, or another device, sees the same; the counts of finished work stay as they were.
+        kept = json.loads(self.snapshot.read_text())
+        self.assertEqual((kept['tower'], kept['yard']['coin']), ([12, 3, 4], 59))
+
+    def test_refreshing_collects_nothing(self):
+        self.answers = [(200, {'state': SAVE['games']['mine'], 'city': {}})]
+        got = self.post('/api/city/refresh').get_json()
+        self.assertEqual(self.calls, [('GET', '/api/v1/hermes/orbit-state', 'Bearer jwt')])
+        self.assertEqual((got['ok'], got['city_yard']['coin'], 'coins' in got), (True, 59, False))
+
+    def test_only_for_the_owner(self):
+        for path in ('/api/city/collect', '/api/city/refresh'):
+            self.assertEqual(self.client.post(path).status_code, 403)
+            self.assertEqual(self.post(path, **{'X-Admin-Password': SECRET, 'Origin': 'https://evil.example', 'Sec-Fetch-Site': 'cross-site'}).status_code, 403)
+            self.assertEqual(self.client.get(path).status_code, 405)
+        self.assertEqual(self.calls, [])
+
+    def test_says_what_went_wrong_and_leaves_the_preview_alone(self):
+        before = self.snapshot.read_text()
+        for answers, status, reason in (
+            ([(404, {'detail': 'Not Found'})], 502, 'unsupported'),
+            ([(500, None)], 502, 'upstream_error'),
+            ([(403, {})], 502, 'upstream_error'),
+            ([(200, {'coins': 5})], 502, 'bad_payload'),
+            ([(200, {'state': {'n': {}, 'doc': [], 'own': [], 'pref': {}}})], 502, 'bad_payload'),
+            ([app_module.QuotasError('timed out', status=504, reason='timeout')], 504, 'timeout'),
+        ):
+            self.answers = list(answers)
+            resp = self.post('/api/city/collect')
+            self.assertEqual((resp.status_code, resp.get_json()['ok'], resp.get_json()['reason'], self.snapshot.read_text()), (status, False, reason, before), answers)
+        with patch.object(app_module, 'CHAT_SECRET', ''):
+            resp = self.post('/api/city/collect')
+            self.assertEqual((resp.status_code, resp.get_json()['reason']), (503, 'secret_unset'))
+
+    def test_an_expired_session_is_renewed_once(self):
+        ok = (200, {'coins': 0, 'gifts': 0, 'state': SAVE['games']['mine']})
+        self.answers = [(401, {}), ok]
+        self.assertTrue(self.post('/api/city/collect').get_json()['ok'])
+        self.answers = [(401, {}), (401, {})]
+        self.assertEqual(self.post('/api/city/collect').status_code, 502)
+        self.assertEqual(len(self.calls), 4)
+
+    def test_the_clock_of_the_browser_is_kept_within_reason(self):
+        for given, sent in (('99999', 840), ('-99999', -840), ('x', 0), ('', 0)):
+            self.answers = [(200, {'coins': 0, 'gifts': 0, 'state': SAVE['games']['mine']})]
+            self.post('/api/city/collect?offset=' + given)
+            self.assertEqual(self.calls[-1][1], '/api/v1/hermes/orbit-collect?offset=%d' % sent)
+
+    def test_without_any_snapshot_nothing_is_made_up(self):
+        self.snapshot.unlink()
+        self.answers = [(200, {'coins': 3, 'gifts': 0, 'state': SAVE['games']['mine']})]
+        got = self.post('/api/city/collect').get_json()
+        self.assertEqual((got['coins'], got['city'], self.snapshot.exists()), (3, None, False))
+
+
+PORT = """
+    const HALO = 'https://halo.example', said = [], kept = new Set();
+    STATE.chat = { url: HALO };
+    const frame = { focus() {}, contentWindow: { postMessage: (m, to) => { assert.equal(to, HALO); said.push(m); } }, remove() {} };
+    $('chatStage').querySelector = () => frame; CHAT.ready = true;
+    Object.assign($('view-chat').classList, { add: (...c) => c.forEach(x => kept.add(x)), remove: (...c) => c.forEach(x => kept.delete(x)), contains: (c) => kept.has(c), toggle: (c, on) => { on ? kept.add(c) : kept.delete(c); } });
+    const hear = (data, over) => { fire(WIN_ON, 'message', { source: frame.contentWindow, origin: HALO, data: { source: 'halowebui', type: 'port', ...data }, ...over }); };
+    const asked = () => said.filter(m => m.type === 'open' || m.type === 'port-leave');
+    const went = []; const realSwitch = switchView; switchView = (name) => { went.push(name); realSwitch(name); }; window.focus = () => {};
+    const waits = []; const realTimeout = setTimeout; setTimeout = (fn, ms, ...a) => ms === PORT.askMs || ms === PORT.loadMs ? (waits.push([fn, ms]), 0) : realTimeout(fn, ms, ...a);
+"""
+
+
+@unittest.skipUnless(NODE, '需要 node')
+class PortWindowTest(PageScriptCase):
+    """进城、开荒、点楼在首页上开窗口：用的是「AI 聊天」那一个框，开没开、关没关由框里的星港说了算。"""
+
+    def test_opens_over_the_home_page_and_closes_when_the_port_says_so(self):
+        self.run_js(PORT + """
+            assert.equal(openPort('/port/reclaim'), true);
+            assert.deepEqual(asked(), [{ source: 'hub', type: 'open', path: '/port/reclaim', window: true }]);
+            assert.ok(portOpen()); assert.equal($('portCover').hidden, false);
+            assert.ok(['modal-mask', 'show'].every(c => kept.has(c)));                       // 手上有事：不自动换新版、不打字就搜
+            for (const over of [{ origin: 'https://evil.example' }, { source: {} }]) hear({ open: true }, over);
+            assert.equal(PORT.live, false);
+            hear({ open: true, wide: true });
+            assert.equal(PORT.live, true); assert.equal($('portCover').hidden, true); assert.ok(kept.has('is-wide'));
+            said.length = 0; leavePort();                                                    // 玩到一半由框里先问：窗口等它答
+            assert.deepEqual(asked(), [{ source: 'hub', type: 'port-leave' }]); assert.ok(portOpen());
+            hear({ open: false });
+            assert.ok(!portOpen()); assert.equal(kept.size, 0); assert.deepEqual(went, []);
+        """)
+
+    def test_going_elsewhere_from_inside_carries_on_in_the_chat(self):
+        self.run_js(PORT + """
+            openPort('/port/city'); hear({ open: true }); hear({ open: false, away: true });
+            assert.ok(!portOpen()); assert.deepEqual(went, ['chat']);
+        """)
+
+    def test_a_port_that_never_opens_falls_back_to_the_chat(self):
+        self.run_js(PORT + """
+            openPort('/port/city'); said.length = 0;
+            assert.equal(waits.at(-1)[1], PORT.askMs); waits.at(-1)[0]();
+            assert.ok(!portOpen()); assert.deepEqual(went, ['chat']);
+            assert.deepEqual(asked(), [{ source: 'hub', type: 'open', path: '/port/city' }]);
+        """)
+
+    def test_changing_ones_mind_while_it_opens(self):
+        self.run_js(PORT + """
+            openPort('/port/city'); said.length = 0;
+            leavePort(); assert.ok(!portOpen()); assert.deepEqual(asked(), []);              // 还没开：直接收起
+            hear({ open: true }); assert.deepEqual(asked(), [{ source: 'hub', type: 'port-leave' }]);   // 晚到的「开了」：请它关上
+            assert.ok(!portOpen()); assert.deepEqual(went, []);
+        """)
+
+    def test_without_a_chat_there_is_no_window(self):
+        self.run_js(PORT + """STATE.chat = null; assert.equal(openPort('/port/city'), false); assert.ok(!portOpen());""")
+
+    def test_locking_the_page_closes_it(self):
+        self.run_js(PORT + """
+            openPort('/port/city'); hear({ open: true });
+            fresh(d => { d.locked = true; d.chat = null; }); await loadConfigs(); await tick();
+            assert.ok(!portOpen());
+        """)
 
 
 @unittest.skipUnless(NODE, '需要 node')

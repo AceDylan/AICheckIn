@@ -66,7 +66,7 @@ class RuntimeFilesAreKeptTest(unittest.TestCase):
     """排错了方向更糟：把运行必需的文件挡在镜像外，容器直接起不来。"""
 
     RUNTIME = [
-        "app.py", "gyqd.py", "hub_library.py", "hub_smoke.py", "hub_text.py", "entrypoint.sh", "requirements.txt",
+        "app.py", "gyqd.py", "hub_city.py", "hub_library.py", "hub_smoke.py", "hub_text.py", "entrypoint.sh", "requirements.txt",
         "templates/index.html",
         "static/app-v3.css", "static/library.js", "static/smoke-catalog.js", "static/smoke-game.js", "static/smoke-planet.js", "static/sw.js", "static/manifest.webmanifest",
         "static/icon-192.png", "static/icon-512.png",

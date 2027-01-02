@@ -427,6 +427,7 @@
           </div>
           <div class="chat-stage" id="chatStage">
             <div class="chat-loading" id="chatLoading">正在打开 HaloWebUI…</div>
+            <div class="port-cover" id="portCover" hidden><img src="/static/city/pilot-0.webp" alt=""><b role="status">正在打开星港…</b><button type="button" class="city-btn" id="portCancel">先不去了</button></div>
           </div>
         </section>
 
@@ -1483,7 +1484,7 @@
         tellTaskWindow(e && e.name === 'NotAllowedError' ? '浏览器没有允许打开小窗，请再点一次' : String((e && e.message) || e));
       } finally { TASK_WINDOW.opening = false; }
     }
-    // 在「AI 聊天」里打开一页（小窗里点了任务、首页的数字城市）：把本页带到前面再切过去。地址只认站内路径，聊天框打开前还会再验一遍。开不了回 false。
+    // 在「AI 聊天」里打开一页（小窗里点了任务、星港窗口开不成时）：把本页带到前面再切过去。地址只认站内路径，聊天框打开前还会再验一遍。开不了回 false。
     function openInChat(path) {
       if (typeof path !== 'string' || path.length > 2048 || !/^\/(?![/\\])[^\\\x00-\x1f]*$/.test(path) || !chatAvailable()) return false;
       window.focus();
@@ -1493,6 +1494,86 @@
       if (ready) tellChat({ type: 'open', path });
       return true;
     }
+    // ===== 星港窗口 =====
+    // 首页「数字城市」的进城、开荒、点哪栋楼进哪栋：不切到「AI 聊天」，把聊天框原地盖在首页上当一扇窗。用的是同一个框：
+    // 不另开一份 HaloWebUI，也不搬动它（搬动会让框重新加载）。框里的星港说「开了」才揭开盖子、说「关了」就收起窗口；
+    // 在里面点去了别的页面（away）就切到聊天页接着看。关不关由框里决定：一局玩到一半它会先问。
+    // 等不到它说「开了」（要登录、旧版 HaloWebUI、网络不通）就退回老办法：切到聊天页打开。
+    // 窗口开着时借用 .modal-mask.show 这个记号：起始页打字就搜、自动换新版、回来重取数据都认它，知道手上有事。
+    const PORT = { path: '', live: false, from: null, timer: 0, loadMs: 25000, askMs: 10000 };
+    const PORT_CLASSES = ['modal-mask', 'show', 'port-window', 'is-wide'];
+    function portOpen() { return $('view-chat').classList.contains('port-window'); }
+    function openPort(path) {
+      if (!chatAvailable()) return false;
+      PORT.path = path;
+      if (!portOpen()) PORT.from = document.activeElement;
+      const view = $('view-chat');
+      view.classList.add(...PORT_CLASSES);
+      view.setAttribute('role', 'dialog');
+      view.setAttribute('aria-modal', 'true');
+      view.setAttribute('aria-label', '星港');
+      for (const el of [document.querySelector('.sidebar'), $('view-bookmarks')]) if (el) el.inert = true;
+      coverPort();
+      if (chatFrame() && CHAT.ready) askPort(); else openChat();
+      globalThis.HubCity?.wake();
+      return true;
+    }
+    function coverPort() {
+      PORT.live = false;
+      $('portCover').hidden = false;
+      clearTimeout(PORT.timer);
+      PORT.timer = setTimeout(portToChat, PORT.loadMs);
+    }
+    function askPort() {
+      tellFrameEnter('chat');
+      tellChat({ type: 'open', path: PORT.path, window: true });
+      clearTimeout(PORT.timer);
+      PORT.timer = setTimeout(portToChat, PORT.askMs);
+    }
+    function portToChat() {
+      if (!portOpen()) return;
+      closePort();
+      openInChat(PORT.path);
+    }
+    // 点窗口外面、按 Esc、点「先不去了」：星港开着就请它自己关，还没开就直接收起。
+    function leavePort() {
+      if (PORT.live) tellChat({ type: 'port-leave' }); else closePort();
+    }
+    function closePort() {
+      if (!portOpen()) return;
+      const city = globalThis.HubCity, been = PORT.live;
+      clearTimeout(PORT.timer);
+      PORT.live = false;
+      const view = $('view-chat');
+      view.classList.remove(...PORT_CLASSES);
+      view.removeAttribute('role');
+      view.removeAttribute('aria-modal');
+      view.setAttribute('aria-label', 'AI 聊天');
+      $('portCover').hidden = true;
+      for (const el of [document.querySelector('.sidebar'), $('view-bookmarks')]) if (el) el.inert = false;
+      PORT.from?.focus?.({ preventScroll: true });
+      if (been) city?.back(); else city?.wake();
+    }
+    function onPortState(data) {
+      if (!portOpen()) {
+        // 没等它开就点了「先不去了」：别留它在藏着的聊天页里开着
+        if (data.open === true && currentViewName() !== 'chat') tellChat({ type: 'port-leave' });
+        return;
+      }
+      if (data.open === true) {
+        clearTimeout(PORT.timer);
+        $('view-chat').classList.toggle('is-wide', data.wide === true);
+        if (PORT.live) return;
+        PORT.live = true;
+        $('portCover').hidden = true;
+        chatFrame()?.focus({ preventScroll: true });   // 键盘和手机的返回键从这里起归星港
+        return;
+      }
+      closePort();
+      if (data.away === true) switchView('chat');
+    }
+    $('portCancel').addEventListener('click', leavePort);
+    $('view-chat').addEventListener('click', (e) => { if (e.target === $('view-chat') && portOpen()) leavePort(); });
     // 聊天框（重新）准备好了：告诉它小窗开没开着，再补上刚才没来得及打开的那一页。
     function resumeTaskWindow() {
       if (TASK_WINDOW.win) tellTaskWindow();
@@ -2010,6 +2091,7 @@
       if (section && !CHECKIN_PAGES.includes(section)) return;
       const mainName = section ? 'checkin' : name;
       if (!MAIN_VIEWS.includes(mainName)) return;
+      closePort();   // 星港窗口只盖在首页上
       // 私密模式未解锁：收藏、聊天、签到的入口都收起来了。只剩首页（时钟 + 搜索框 + 一张解锁卡片，不含任何收藏数据）
       // 和系统设置里的解锁面板——起始页被锁上时（会话过期 / 新设备）搜索框照样能用。
       if (STATE_LOADED && libraryLocked() && mainName !== 'settings' && mainName !== 'bookmarks') { switchView('bookmarks', updateHash); return; }
@@ -2759,6 +2841,7 @@
       if (ASK.destination && $('askModal').classList.contains('show') &&
           (!entryAuthorized() || !(ASK.destination === 'chat' ? chatAvailable() : vaultAvailable()))) closeAsk();
       if (!chatAvailable()) closeTaskWindow();
+      if (!chatAvailable()) closePort();
       if (!chatAvailable()) closeChat();   // 锁定 / 会话过期：框里的页面一并卸掉
       const vaultTab = document.querySelector('.tab[data-view="vault"]');
       if (vaultTab) vaultTab.hidden = !vaultEmbedAvailable();
@@ -2885,6 +2968,7 @@
         if (sso) gateStep('chat', '签发通行票据'); else gateStep('chat', '免登录未接通', 'WARN');
         showChatNote(note[0], note[1]);
         closeChat();   // 换一个新的框，而不是改 src：旧页面的历史记录不会混进本页的「后退」
+        if (portOpen()) coverPort();   // 星港窗口开着时换的框（会话过期重新登录）：盖上，准备好了再打开一次
         const frame = document.createElement('iframe');
         frame.className = 'chat-frame';
         frame.title = 'HaloWebUI';
@@ -2986,9 +3070,11 @@
       if (data.type === 'idle') { onFrameIdle(frame, data); return; }
       if (data.type === 'design') { onFrameDesign(frame, data); return; }
       // 等票时旧框仍是当前框；换框后上面的 source 检查会忽略它。
-      if (data.type === 'ready') { showChatFrame(); resumeTaskWindow(); return; }
+      if (data.type === 'ready') { showChatFrame(); resumeTaskWindow(); if (portOpen()) askPort(); return; }
+      if (data.type === 'port') { onPortState(data); return; }
       if (data.type === 'task-window') { toggleTaskWindow(); return; }
       if (data.type === 'auth') {
+        if (data.state === 'form') portToChat();   // 要自己登录：到聊天页去登，登好了接着打开
         if (CHAT.ready) return;
         CHAT.spoke = true;
         clearTimeout(CHAT.fallback);
@@ -5122,7 +5208,7 @@
       { id: 'quotas', el: 'deckQuotas', name: '官方额度', icon: 'gauge', desc: '点击刷新查看官方 Claude、offiagy 与 Hermes Codex 剩余额度，不自动请求' },
       { id: 'later', el: 'deckLater', name: '稍后看', icon: 'later', desc: '还没看的几条，点开就读存下来的正文' },
       { id: 'feeds', el: 'deckFeeds', name: '订阅', icon: 'feed', desc: '关注的博客和更新日志有了新内容，一小时取一次；在「工具 → 订阅」里添加' },
-      { id: 'city', el: 'deckCity', name: '数字城市', icon: 'widgets', desc: '一座会长大的城：项目每竣工一项，楼就往上长。和 HaloWebUI 的星港连在一起，点进去布置、看伙伴玩设施、玩「开荒」、收星币' },
+      { id: 'city', el: 'deckCity', name: '数字城市', icon: 'widgets', desc: '一座会长大的城：项目每竣工一项，楼就往上长。和 HaloWebUI 的星港连在一起：在首页就能收星币，进城布置、看伙伴玩设施、玩「开荒」也在这里开一扇窗' },
     ];
     // 2026-12 起首页精简并新增戒烟打卡与官方额度：旧 Cookie 里的天气 / 时间进度并成「今日」（日历照旧保留），倒数日、便签等丢掉，
     // 并把戒烟打卡补在最后——升级后不用自己再去「组件」里挑。倒数日 / 便签 / 世界时钟的数据仍在 deck.json 里，只是不再显示。
@@ -7495,6 +7581,10 @@
       $('lk_home').checked = true;
     });
     document.addEventListener('keydown', (event) => {
+      if (portOpen()) {   // 星港窗口盖着首页：焦点还在本页时只认 Esc
+        if (event.key === 'Escape') leavePort();
+        return;
+      }
       const tag = document.activeElement && document.activeElement.tagName;
       // ⌘K / Ctrl+K：全局搜索。输入框里也生效，方便从页内搜索直接升级为全局搜索。
       if ((event.metaKey || event.ctrlKey) && (event.key === 'k' || event.key === 'K')) {

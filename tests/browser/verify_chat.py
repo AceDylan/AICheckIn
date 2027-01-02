@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """「AI 聊天」标签页的真实浏览器回归：收藏库登录后才出现、框里是 HaloWebUI、票据走 # 后面、外壳的响应头。
 
-    python tests/browser/verify_chat.py
+    python tests/browser/verify_chat.py [段名…]
 
 这几件事只有真浏览器说了算：iframe 的 src / sandbox 由页面脚本拼、CSP 的 frame-src 与对面的
 frame-ancestors 由浏览器执行、# 后面的票据到没到框里的页面、手机端的框会不会被底部标签栏盖住。
@@ -18,6 +18,7 @@ import http.server
 import json
 import os
 import secrets
+import sys
 import threading
 import time
 
@@ -26,6 +27,7 @@ from common import _free_port, DATA, WORK
 
 RESULTS = []
 SECRET = secrets.token_hex(32)
+COLLECTED = []    # 假 HaloWebUI 收到的收星币请求
 HANDSHAKES = []   # 假 HaloWebUI 收到的 probe 票据：(是否验签通过, 签发方, 接收方)
 
 
@@ -71,21 +73,43 @@ class _Halo(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if self.path == "/api/v1/hermes/orbit-state":
+            return self._json(200, {"state": self._state()})
         self._page("halo-auth" if self.path.split("?")[0] == "/auth" else "halo-home")
 
     def do_POST(self):
         raw = self.rfile.read(int(self.headers.get("Content-Length", "0") or 0))
+        if self.path.startswith("/api/v1/hermes/orbit-collect"):
+            return self._collect()
         try:
             ticket = json.loads(raw.decode("utf-8")).get("ticket", "")
         except ValueError:
             ticket = ""
         claims = verify_ticket(ticket)
+        if self.path == "/api/v1/hub/session" and claims is not None:
+            return self._json(200, {"token": "halo-session", "expires_at": time.time() + 3600})
         ok = self.path == "/api/v1/hub/handshake" and claims is not None and claims["purpose"] == "probe"
         HANDSHAKES.append((ok, claims and claims["issuer"], claims and claims["audience"]))
         payload = ({"ok": True, "frame_ancestors": [self.hub_origin], "session_ttl": 43200, "session_user_ready": True}
                    if ok else {"detail": {"error": "ticket_refused", "reason": "signature"}})
+        self._json(200 if ok else 401, payload)
+
+    def _collect(self):
+        """第一次收到 12 小时的星币和两个礼包，之后没有了；存档的样子和 HaloWebUI 的 orbit_state 一样。"""
+        if self.headers.get("Authorization") != "Bearer halo-session":
+            return self._json(401, {})
+        coins = 0 if COLLECTED else 4860
+        COLLECTED.append(self.path)
+        self._json(200, {"coins": coins, "gifts": 2 if coins else 0, "state": self._state()})
+
+    @staticmethod
+    def _state():
+        now = int(time.time())
+        return {"at": now, "n": {"coin.in": 4960, "gift.tower": 72, "base.at": now}, "own": [], "pref": {}, "doc": {"base": {"at": now, "v": "dock@2.2"}, "till": {"at": now, "v": "400"}}}
+
+    def _json(self, status, payload):
         data = json.dumps(payload).encode("utf-8")
-        self.send_response(200 if ok else 401)
+        self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
@@ -317,31 +341,137 @@ def task_window(b, halo):
     ctx.close()
 
 
-def city_entry(b, halo):
-    """首页的数字城市卡片：进城 / 开荒 / 收星币各自打开星港的哪一页；聊天框还没开过也不丢。"""
+# 假星港：照 HaloWebUI 的说法做——收到 window: true 的 open 就说「开了」（城区要大窗口），请它离开就说「关了」。
+PORT_JS = """() => { window.heard = [];
+    const say = (data) => parent.postMessage({ source: 'halowebui', type: 'port', ...data }, '*');
+    addEventListener('message', (e) => { const d = e.data || {};
+        if (d.type === 'open') { heard.push([d.path, d.window === true]); if (d.window && !window.mute) say({ open: true, wide: !d.path.includes('reclaim') }); }
+        if (d.type === 'port-leave') { heard.push(['leave']); if (!window.busy) say({ open: false }); } });
+    document.body.style.cssText = 'margin:0;height:100vh;background:navy;color:white';
+    parent.postMessage({ source: 'halowebui', type: 'ready' }, '*'); }"""
+CITY_JAR = [{"name": k, "value": v, "url": BASE} for k, v in (("bh_home_deck", "city"), ("bh_home_deck_open", "city"))]
+
+
+def city_snapshot():
+    now = int(time.time())
     with open(os.path.join(DATA, "city.json"), "w", encoding="utf-8") as f:
-        json.dump({"tower": [72, 13, 1798728544, 40, 1]}, f)
+        json.dump({"tower": [72, 13, now - 600, 40, 1], "yard": {"land": [], "map": {}, "gift": {"tower": 70}, "deck": {"size": 8, "map": {"2-2": "dock"}, "level": {"dock": 1}}, "look": {}, "coin": 100, "till": [400, now - 50000]}}, f)
+
+
+def port_state(page):
+    """窗口现在什么样：在不在、多大、中间那一点是不是它、背后的首页点不点得到。"""
+    return page.evaluate("""() => { const v = document.getElementById('view-chat'), f = document.querySelector('#chatStage iframe'), r = document.getElementById('chatStage').getBoundingClientRect(), mid = r && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        const side = document.querySelector('.sidebar').getBoundingClientRect(), on = document.elementFromPoint(side.left + side.width / 2, side.top + Math.min(20, side.height / 2));
+        return { open: v.classList.contains('port-window'), view: currentViewName(), w: Math.round(r.width), h: Math.round(r.height), x: Math.round(r.left), y: Math.round(r.top), mid: mid === f, cover: !document.getElementById('portCover').hidden,
+            inert: document.querySelector('.sidebar').inert && document.getElementById('view-bookmarks').inert, side: !!(on && on.closest('.sidebar')), over: document.documentElement.scrollWidth - innerWidth, frames: document.querySelectorAll('iframe').length }; }""")
+
+
+def settled(page):
+    page.wait_for_function("() => PORT.live && document.getElementById('portCover').hidden")
+    page.wait_for_timeout(450)
+    return port_state(page)
+
+
+def city_entry(b, halo):
+    """首页的数字城市卡片：星币当场收；进城 / 开荒 / 点楼在首页上开窗口，关、退、开不成都有着落。"""
+    city_snapshot()
     ctx = new_context(b, 1280, 800, unlocked=True)
-    ctx.add_cookies([{"name": k, "value": v, "url": BASE} for k, v in (("bh_home_deck", "city"), ("bh_home_deck_open", "city"))])
+    ctx.add_cookies(CITY_JAR)
     page = ready(ctx.new_page())
+    # 收星币：真的走一遍 本站 → HaloWebUI → 新的预览
+    COLLECTED.clear()
+    label = page.inner_text("#cityCollect")
+    page.click("#cityCollect")
+    page.wait_for_function("() => document.getElementById('cityCollect').innerText === '收星币'")
+    hud = page.inner_text("#cityHud")
+    told = page.evaluate("() => [...document.querySelectorAll('.toast')].map(t => t.innerText).join()")
+    check("「收」：按钮写着 12 小时的星币加两个礼包，点了当场收下，余额跟着变，人还在首页", label == "收 4,860" and "4,960" in hud and "收了 4,860 星币，含 2 个竣工礼包" in told and active_view(page) == "view-bookmarks" and not port_state_open(page), (label, hud, told))
+    check("本站替管理员去收，只收了一次，带着浏览器的时区", len(COLLECTED) == 1 and COLLECTED[0].startswith("/api/v1/hermes/orbit-collect?offset="), COLLECTED)
+    page.click("#cityCollect")
+    page.wait_for_function("() => [...document.querySelectorAll('.toast')].some(t => t.innerText.includes('刚收过'))")
+    check("刚收过再点：说一声，不打开别的", active_view(page) == "view-bookmarks" and not port_state_open(page))
+    # 进城：聊天框还没开过，也在首页上开
     page.click('.city-acts [data-city="city"]')
     chat_frame(page)
+    first = page.evaluate("() => [document.getElementById('portCover').hidden, portOpen(), document.activeElement.id]")
+    check("「进城」：窗口立刻出来，盖子上说正在打开", first[0] is False and first[1] is True, first)
     framed = framed_page(page, halo)
-    framed.evaluate("""() => { window.heard = [];
-        addEventListener('message', (e) => { if (e.data && e.data.type === 'open') heard.push(e.data.path); });
-        parent.postMessage({ source: 'halowebui', type: 'ready' }, '*'); }""")
-    framed.wait_for_function("() => heard.length")
-    check("城市卡片「进城」：切到聊天页，框准备好后打开城区", active_view(page) == "view-chat" and framed.evaluate("() => heard") == ["/port/city"], framed.evaluate("() => heard"))
+    framed.evaluate("() => { const s = document.createElement('style'); s.textContent = 'h1,pre{display:none}'; document.head.append(s); }")
+    framed.evaluate(PORT_JS)
+    got = settled(page)
+    check("框准备好后在窗口里打开城区，不切标签页", framed.evaluate("() => heard") == [["/port/city", True]] and got["open"] and got["view"] == "bookmarks" and got["mid"] and got["inert"] and not got["side"] and got["frames"] == 1, got)
+    check("窗口居中、四边留着背后的首页", got["w"] == round(1280 * .94) and got["h"] == round(800 * .92) and got["over"] <= 0, got)
+    page.screenshot(path=SHOTS + "/port-window-pc.png")
+    # 玩到一半：框里说先不关，窗口就留着
+    framed.evaluate("() => { window.busy = true; }")
+    page.mouse.click(8, 400)
+    page.wait_for_timeout(300)
+    check("点窗口外面：请星港自己关，它没答应就不收", port_state(page)["open"] and framed.evaluate("() => heard.at(-1)") == ["leave"])
+    framed.evaluate("() => { window.busy = false; }")
+    page.evaluate("() => document.body.focus()")
+    page.keyboard.press("Escape")
+    page.wait_for_function("() => !portOpen()")
+    check("Esc：关上后回到首页，焦点回到「进城」", active_view(page) == "view-bookmarks" and page.evaluate("() => document.activeElement.dataset.city") == "city" and not page.evaluate("() => document.querySelector('.sidebar').inert"))
+    with page.expect_response("**/api/city/refresh") as fresh:
+        pass
+    check("关上之后把星港的新样子取回来", fresh.value.status == 200, fresh.value.status)
+    # 开荒：框已经在了，小一号的窗口
+    page.click('.city-acts [data-city="reclaim"]')
+    got = settled(page)
+    check("「开荒」：同一个框，窗口小一号", framed.evaluate("() => heard.at(-1)") == ["/port/reclaim", True] and got["w"] == 980 and got["h"] == round(800 * .92) and got["frames"] == 1, got)
+    framed.evaluate("() => parent.postMessage({ source: 'halowebui', type: 'port', open: false, away: true }, '*')")
+    page.wait_for_function("() => currentViewName() === 'chat'")
     relay_done(page)
-    for act in ("reclaim", "collect"):
-        page.click('.tab[data-view="bookmarks"]')
-        relay_done(page)
-        page.click('.city-acts [data-city="%s"]' % act)
-        framed.wait_for_function("p => heard.at(-1) === p", arg="/port/" + act)
-        relay_done(page)
-    check("「开荒」「去收星币」：各去各的", framed.evaluate("() => heard") == ["/port/city", "/port/reclaim", "/port/collect"] and active_view(page) == "view-chat", framed.evaluate("() => heard"))
+    check("在里面点去了别的页：收起窗口，到聊天页接着看", not port_state_open(page) and page.locator("#chatStage iframe").is_visible())
+    page.click('.tab[data-view="bookmarks"]')
+    relay_done(page)
+    # 开不成（旧版 HaloWebUI、网络不通）：等一会儿就走老办法；等的时候能反悔
+    framed.evaluate("() => { window.mute = true; }")
+    page.click('.city-acts [data-city="city"]')
+    page.wait_for_timeout(300)
+    page.click("#portCancel")
+    check("还没开就点「先不去了」：收起，留在首页", not port_state_open(page) and active_view(page) == "view-bookmarks")
+    page.evaluate("() => { PORT.askMs = 500; }")
+    page.click('.city-acts [data-city="city"]')
+    page.wait_for_function("() => currentViewName() === 'chat'")
+    framed.wait_for_function("() => heard.at(-1)[1] === false")
+    check("等不到星港：切到聊天页打开同一页", framed.evaluate("() => heard.at(-1)") == ["/port/city", False] and not port_state_open(page))
     page.close()
     ctx.close()
+
+
+def port_state_open(page):
+    return page.evaluate("() => portOpen()")
+
+
+def city_window_sizes(b, halo):
+    """窗口在各种屏上：手机和折叠屏铺满，电脑居中；点得到、不溢出，深浅色和壁纸下都盖得住首页。"""
+    city_snapshot()
+    for name, w, h, jar in (("fold-outer", 345, 778, {}), ("phone", 390, 844, {"bh_theme": "light"}), ("fold-inner", 711, 770, {}), ("fold-wide", 770, 711, {"bh_theme": "light"}), ("tablet", 1024, 768, {}),
+                            ("pc", 1440, 900, {"bh_theme": "light"}), ("pc-wall", 1440, 900, {"bh_wallpaper": "aurora"}), ("big", 2560, 1571, {})):
+        touch = w < 1100
+        ctx = new_context(b, w, h, mobile=touch, unlocked=True)
+        ctx.add_cookies(CITY_JAR + [{"name": k, "value": v, "url": BASE} for k, v in jar.items()])
+        page = ready(ctx.new_page())
+        page.evaluate("() => document.querySelector('.city-acts').scrollIntoView({ block: 'center' })")
+        page.click('.city-acts [data-city="city"]')
+        chat_frame(page)
+        page.screenshot(path=SHOTS + "/port-cover-%s.png" % name)
+        framed = framed_page(page, halo)
+        framed.evaluate(PORT_JS)
+        got = settled(page)
+        full = w < 900
+        fits = (got["w"], got["h"], got["x"], got["y"]) == (w, h, 0, 0) if full else got["w"] <= w * .95 and got["h"] <= h * .93 and abs(got["x"] * 2 + got["w"] - w) <= 2 and abs(got["y"] * 2 + got["h"] - h) <= 2
+        check("%s：窗口%s，盖住首页和导航" % (name, "铺满" if full else "居中"), fits and got["mid"] and not got["side"] and got["over"] <= 0, got)
+        page.screenshot(path=SHOTS + "/port-window-%s.png" % name)
+        y = page.evaluate("() => [scrollY, document.querySelector('.city-acts').getBoundingClientRect().top]")
+        framed.evaluate("() => parent.postMessage({ source: 'halowebui', type: 'port', open: false }, '*')")
+        page.wait_for_function("() => !portOpen()")
+        page.wait_for_timeout(300)
+        now = page.evaluate("() => [scrollY, document.querySelector('.city-acts').getBoundingClientRect().top]")
+        check("%s：关上后首页停在原来的位置" % name, abs(now[1] - y[1]) <= 2 and active_view(page) == "view-bookmarks", (y, now))
+        page.close()
+        ctx.close()
     os.remove(os.path.join(DATA, "city.json"))
 
 
@@ -397,7 +527,9 @@ def main():
     headers(halo)
     with sync_playwright() as p:
         b = launch(p)
-        for fn in (locked_visitor, admin_desktop, admin_mobile, auto_reload, task_window, city_entry, no_secret):
+        for fn in (locked_visitor, admin_desktop, admin_mobile, auto_reload, task_window, city_entry, city_window_sizes, no_secret):
+            if sys.argv[1:] and fn.__name__ not in sys.argv[1:]:
+                continue
             print("==", fn.__name__, flush=True)
             try:
                 fn(b, halo)

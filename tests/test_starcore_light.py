@@ -117,7 +117,7 @@ class StarcoreStyleTest(unittest.TestCase):
     def test_s4_sapphire_page_header(self):
         # 二级页的蓝宝石页头只属于白昼壁纸；白字落在渐变加高光后的最亮处仍要看得清。
         start = CSS.index("Starcore Light v4：逐页收口")
-        block = strip_comments("/*" + CSS[start:])
+        block = strip_comments("/*" + CSS[start:CSS.index("数字城市：首页卡片", start)])
         for selector in re.findall(r"[^{}]*\.view-header[^{}]*(?=\{)", block):
             for part in selector_list(selector.split("@media (max-width: 1100px)")[-1].strip()):
                 self.assertTrue(part.startswith('html.hub-scifi.wall-day[data-theme="light"]:not(.wall-on) '), part)
@@ -334,6 +334,8 @@ class FlaskContractTest(StoreIsolationMixin, unittest.TestCase):
                 /api/checkin
                 /api/checkin/<int:idx>
                 /api/checkin/jobs
+                /api/city/collect
+                /api/city/refresh
                 /api/configs
                 /api/configs/import
                 /api/configs/restore

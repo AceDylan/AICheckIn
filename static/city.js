@@ -1,6 +1,7 @@
 /* 数字城市的首页卡片：HaloWebUI「星港建设」的一扇窗。
  *
- * 城市、甲板、玩法和存档都在 HaloWebUI；这里照同一张地图、同一套画法画出它现在的样子，并给几个直达入口。
+ * 城市、甲板、玩法和存档都在 HaloWebUI；这里照同一张地图、同一套画法画出它现在的样子。「收」当场收下星币和竣工礼包
+ * （/api/city/collect，收多少由 HaloWebUI 算）；进城、开荒、点楼在首页上开窗口（index.html 的 openPort），关上后把新样子取回来。
  * 数据是 tools/sync_city.py 送来的整数和摆放：楼高按真实完成的项目建议算，不含任何任务正文。
  * 画法要和 HaloWebUI 的 src/lib/components/orbit/ 一致：地图 ground.ts，地面 / 大小 / 天色 / 灯 base-draw.ts，
  * 楼层 city-data.ts，设置 yard-look.ts。那边改了，这里跟着改。
@@ -384,7 +385,7 @@ globalThis.HubCity = (() => {
   let raf = 0, last = 0, inView = false;
   const lively = () => !!still && !still.matches && !(navigator.connection && navigator.connection.saveData);
   function wake() {
-    const go = lively() && inView && !document.hidden && !!CITY && !!stage;
+    const go = lively() && inView && !document.hidden && !!CITY && !!stage && !document.querySelector('.port-window');
     if (go && !raf) { last = 0; raf = requestAnimationFrame(tick); } else if (!go && raf) { cancelAnimationFrame(raf); raf = 0; }
   }
   function tick(now) {
@@ -403,20 +404,17 @@ globalThis.HubCity = (() => {
   const KEPT = 'bh_city_area';   // 看哪里只记在这台设备上
   /** 没选过：宽卡片看全景，窄的看城区（全景缩得太小）。 */
   const areaFor = (st, w) => (!st.size ? 'city' : area || (w >= 640 ? 'all' : 'city'));
-  const KEEPS = 12, TAKEN = 'bh_city_taken';   // 星港最多攒 12 小时（base-data.ts 的 SAFE_HOURS）；从这里点去收的时刻，同步回来前先按它算
-  /** 现在攒了多少：{ sum, full }；星港还没记下每小时多少就是 null。 */
+  const KEEPS = 12, GIFT = 30;   // 星港最多攒 12 小时（base-data.ts 的 SAFE_HOURS），一个竣工礼包 30 星币（city-data.ts 的 GIFT_COINS）
+  /** 现在能收多少：{ sum, full }；星港还没记下每小时多少就是 null。 */
   function tillOf(st, now = Date.now()) {
     if (!st.till) return null;
-    let taken = 0;
-    try { taken = Number(localStorage.getItem(TAKEN)) || 0; } catch (_) { /* 读不到就按同步来的 */ }
-    const hours = Math.max(0, (now / 1000 - Math.max(st.till[1], taken)) / 3600);
-    return { sum: Math.floor(st.till[0] * Math.min(KEEPS, hours)), full: hours >= KEEPS };
+    const hours = Math.max(0, (now / 1000 - st.till[1]) / 3600);
+    return { sum: Math.floor(st.till[0] * Math.min(KEEPS, hours)) + st.fresh * GIFT, full: hours >= KEEPS };
   }
   function purse() {
     const b = el('cityCollect'), got = b && CITY && tillOf(model(CITY, YARD));
     if (!b) return;
-    b.lastChild.textContent = got && got.sum ? `收 ${num(got.sum)}` : '去收星币';
-    b.setAttribute('aria-label', got && got.sum ? `去收星币，攒了约 ${num(got.sum)}` : '去收星币');
+    b.lastChild.textContent = taking ? '正在收…' : got && got.sum ? `收 ${num(got.sum)}` : '收星币';
   }
   /** 画面上这一点是什么：哪栋楼、甲板还是城区。前面的先算。 */
   function hitAt(e) {
@@ -457,7 +455,7 @@ globalThis.HubCity = (() => {
           <div class="city-areas" id="cityAreas" role="group" aria-label="看哪里">${Object.entries(AREAS).map(([id, name]) => `<button type="button" data-city-area="${id}" aria-pressed="false">${name}</button>`).join('')}</div>
         </div>
         <ul class="city-news" id="cityNews"></ul>
-        <div class="city-acts"><button type="button" class="city-btn is-main" data-city="city">进城</button><button type="button" class="city-btn" data-city="reclaim">开荒</button><button type="button" class="city-btn" data-city="collect" id="cityCollect"><img src="${ART}icon-coin.webp" alt=""><span>去收星币</span></button></div>
+        <div class="city-acts"><button type="button" class="city-btn is-main" data-city="city">进城</button><button type="button" class="city-btn" data-city="reclaim">开荒</button><button type="button" class="city-btn" data-city="collect" id="cityCollect"><img src="${ART}icon-coin.webp" alt=""><span>收星币</span></button></div>
       </div>`;
     watches.forEach(w => w.disconnect());
     watches = [];
@@ -506,6 +504,50 @@ globalThis.HubCity = (() => {
     const on = b.classList.contains('city-scene') && hitAt(e);
     return '/port/' + (on ? (on.lot ? `city?lot=${on.lot.id}` : on.deck ? 'base' : 'city') : b.dataset.city);
   }
+  function enter(path) {
+    if (!openPort(path)) toast('城市在 HaloWebUI 里，先在设置里填好聊天地址', 'err');
+  }
+
+  // ===== 和星港来往 =====
+  let taking = false, soon = 0;
+  /** 收星币 / 取回最新的样子；成了就换上新的预览。 */
+  async function ask(what) {
+    try {
+      const resp = await fetch('/api/city/' + what, { method: 'POST', headers: adminHeaders(), signal: AbortSignal.timeout(30000) }), got = await resp.json();
+      if (!got.ok) return { error: got.error || `HTTP ${resp.status}`, reason: got.reason, status: resp.status };
+      if (CITY && got.city) { STATE.city = got.city; STATE.city_yard = got.city_yard; render(got.city, got.city_yard); }
+      return got;
+    } catch (_) { return { error: '网络不通，稍后再试' }; }
+  }
+  async function collect() {
+    if (taking) return;
+    // 星港还没记下每小时多少（很久没打开过）：进去收一次，它就记下了
+    if (!tillOf(model(CITY, YARD))) { enter('/port/collect'); return; }
+    taking = true; purse();
+    const got = await ask('collect?offset=' + -new Date().getTimezoneOffset());
+    taking = false; purse();
+    if (got.ok && got.coins) {
+      plus(got.coins);
+      toast(`收了 ${num(got.coins)} 星币${got.gifts ? `，含 ${num(got.gifts)} 个竣工礼包` : ''}`, 'ok');
+    } else if (got.ok) toast('刚收过，攒一会儿再来');
+    else if (got.status === 503 || got.reason === 'unsupported') enter('/port/collect');   // 没配免登录、对面是旧版：进去收
+    else toast('没收成：' + got.error, 'err');
+  }
+  /** 收到的数从按钮上方飘进右上角的余额。 */
+  function plus(coins) {
+    const field = document.querySelector('.city-field');
+    if (!field) return;
+    const tip = document.createElement('span');
+    tip.className = 'city-plus'; tip.setAttribute('aria-hidden', 'true'); tip.textContent = '+' + num(coins);
+    tip.addEventListener('animationend', () => tip.remove());
+    field.append(tip);
+  }
+  /** 星港窗口关上了：等它把存档交上去（关上那一下才发），再取回来。 */
+  function back() {
+    wake();
+    clearTimeout(soon);
+    soon = setTimeout(() => ask('refresh'), 1500);
+  }
   document.addEventListener('click', (e) => {
     const b = e.target.closest && e.target.closest('#cityBox [data-city], #cityBox [data-city-area]');
     if (!b) return;
@@ -513,16 +555,12 @@ globalThis.HubCity = (() => {
       area = b.dataset.cityArea;
       try { localStorage.setItem(KEPT, area); } catch (_) { /* 存不了就只管这一次 */ }
       drawCard();
-    } else if (openInChat(pathOf(b, e))) {
-      if (b.dataset.city === 'collect') {
-        try { localStorage.setItem(TAKEN, String(Math.floor(Date.now() / 1000))); } catch (_) { /* 存不了就等同步 */ }
-        purse();
-      }
-    } else toast('城市在「AI 聊天」里，先在设置里填好聊天地址', 'err');
+    } else if (b.dataset.city === 'collect') collect();
+    else enter(pathOf(b, e));
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && CITY) render(CITY, YARD); wake(); });
   if (still) still.addEventListener('change', () => { wake(); drawCard(); });
   try { const kept = localStorage.getItem(KEPT); if (kept in AREAS) area = kept; } catch (_) { /* 读不到就按默认的来 */ }
 
-  return { render, summary, model, waysOf, LOTS, WIDTHS, POP, LIGHTS, BUILDINGS, PARTS };
+  return { render, summary, wake, back, model, waysOf, LOTS, WIDTHS, POP, LIGHTS, BUILDINGS, PARTS };
 })();

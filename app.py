@@ -47,6 +47,7 @@ sys.path.insert(0, str(_HERE))
 sys.path.insert(0, str(_HERE.parent))
 
 import gyqd  # noqa: E402
+import hub_city  # noqa: E402
 import hub_library  # noqa: E402
 import hub_smoke  # noqa: E402
 
@@ -7196,36 +7197,57 @@ def _clean_official_quotas(payload):
     }
 
 
-def _fetch_official_quotas(issuer, fresh=True):
-    url = CHAT_URL + "/api/v1/hermes/quotas" + ("?fresh=true" if fresh else "")
+def _halo_issuer():
+    """替管理员访问 HaloWebUI 之前：通道没配好就说为什么。返回本站对外地址（票据的签发方）。"""
+    blocker = chat_sso_blocker()
+    if blocker:
+        raise QuotasError(_QUOTAS_BLOCKER_HINTS.get(blocker, "未配置 HaloWebUI 官方额度通道"), status=503, reason=blocker)
+    issuer = request_public_origin()
+    if not issuer:
+        raise QuotasError("无法识别本站对外地址，请配置 HUB_PUBLIC_ORIGIN", status=400, reason="origin")
+    return issuer
+
+
+def _halo_api(issuer, path, method="GET", timeout=QUOTAS_FETCH_TIMEOUT):
+    """以管理员会话调 HaloWebUI 的一个接口，会话失效时换一张票再试一次。返回 (HTTP 状态, JSON)。"""
     for attempt in range(2):
         token = _acquire_quotas_token(issuer, force_new=(attempt > 0))
         status, payload = _quotas_http_request(
-            url,
-            method="GET",
+            CHAT_URL + path,
+            method=method,
             headers={
                 "Authorization": "Bearer " + token,
                 "Accept": "application/json",
             },
-            timeout=QUOTAS_FETCH_TIMEOUT,
+            timeout=timeout,
         )
-        if status == 401 and attempt == 0:
-            _clear_quotas_token_cache(expected_token=token)
-            continue
-        if status == 200:
-            return _clean_official_quotas(payload)
         if status in (401, 403):
             _clear_quotas_token_cache(expected_token=token)
-            raise QuotasError("HaloWebUI 拒绝了官方额度查询（需要管理员权限）", status=502, reason="unauthorized")
-        if status in (404, 501):
-            detail = _extract_peer_detail(payload)
-            raise QuotasError(detail or "HaloWebUI 或 Hermes 尚未启用官方额度接口", status=502, reason="unsupported")
-        detail = _extract_peer_detail(payload)
-        raise QuotasError(detail or "读取官方额度失败（HTTP {0}）".format(status), status=502, reason="upstream_error")
-    raise QuotasError("读取官方额度失败，请稍后重试", status=502, reason="unauthorized")
+        if status != 401:
+            break
+    return status, payload
 
 
-# 数字城市：城市和玩法在 HaloWebUI 的「星港建设」里，这里只读 tools/sync_city.py 送来的一份快照，给首页卡片画预览。
+def _halo_error(exc):
+    resp = jsonify({"ok": False, "reason": exc.reason, "error": str(exc)})
+    resp.headers["Cache-Control"] = "no-store"
+    return resp, exc.status
+
+
+def _fetch_official_quotas(issuer, fresh=True):
+    status, payload = _halo_api(issuer, "/api/v1/hermes/quotas" + ("?fresh=true" if fresh else ""))
+    if status == 200:
+        return _clean_official_quotas(payload)
+    if status in (401, 403):
+        raise QuotasError("HaloWebUI 拒绝了官方额度查询（需要管理员权限）", status=502, reason="unauthorized")
+    detail = _extract_peer_detail(payload)
+    if status in (404, 501):
+        raise QuotasError(detail or "HaloWebUI 或 Hermes 尚未启用官方额度接口", status=502, reason="unsupported")
+    raise QuotasError(detail or "读取官方额度失败（HTTP {0}）".format(status), status=502, reason="upstream_error")
+
+
+# 数字城市：城市、玩法和存档都在 HaloWebUI 的「星港建设」里。首页卡片画的是一份快照：tools/sync_city.py 每 5 分钟送来，
+# 在首页收了星币、关上星港窗口之后再当场取一次（/api/city/…）。收多少由 HaloWebUI 算，这里不写玩法。
 _CITY_SPOT_RE = re.compile(r"^(?:\d|1\d|20)-(?:\d|1\d|20)$")
 _CITY_BLOCK_RE = re.compile(r"^[0-4]-[0-4]$")
 _CITY_KIND_RE = re.compile(r"^[a-z]{1,16}(?:\.f)?$")   # 装饰的编号，镜像摆的带 .f；和图片文件名对应
@@ -7294,33 +7316,68 @@ def read_city_yard():
     return out
 
 
+_city_lock = threading.Lock()
+CITY_TIMEOUT = 12
+
+
+def _keep_city_yard(state):
+    """HaloWebUI 刚给的存档换算成预览，写进快照：刷新页面、换一台设备看到的都是新的。"""
+    if not (isinstance(state, dict) and all(isinstance(state.get(k), dict) for k in ("n", "doc", "pref")) and isinstance(state.get("own"), list)):
+        raise QuotasError("HaloWebUI 回来的存档认不出", status=502, reason="bad_payload")
+    yard = hub_city.yard({"games": {"mine": state}})
+    with _city_lock:
+        data = _city_snapshot()
+        if data is not None:   # 一次都没同步过：没有楼，卡片本来就不画
+            _write_text_atomic(Path(DATA_DIR) / "city.json", json.dumps({**data, "yard": yard}, sort_keys=True))
+
+
+def _city_answer(path, method):
+    """向 HaloWebUI 要存档（或先收下星币再要），回最新的预览。"""
+    guard = _guard_admin()
+    if guard:
+        return guard
+    try:
+        status, payload = _halo_api(_halo_issuer(), path, method=method, timeout=CITY_TIMEOUT)
+        if status in (404, 405):
+            raise QuotasError("HaloWebUI 还没有这个接口，更新后再用", status=502, reason="unsupported")
+        if status != 200 or not isinstance(payload, dict):
+            raise QuotasError("HaloWebUI 没有答应（HTTP {0}）".format(status), status=502, reason="upstream_error")
+        _keep_city_yard(payload.get("state"))
+    except QuotasError as exc:
+        return _halo_error(exc)
+    got = {k: payload[k] for k in ("coins", "gifts") if _city_count(payload.get(k))}
+    resp = jsonify({"ok": True, **got, "city": read_city(), "city_yard": read_city_yard()})
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@app.post("/api/city/collect")
+def api_city_collect():
+    """收下星港攒的星币和竣工礼包。offset：浏览器的时区比 UTC 快几分钟，星港按它记「今天收过几次」。"""
+    try:
+        offset = max(-840, min(840, int(request.args.get("offset", "0"))))
+    except ValueError:
+        offset = 0
+    return _city_answer("/api/v1/hermes/orbit-collect?offset=%d" % offset, "POST")
+
+
+@app.post("/api/city/refresh")
+def api_city_refresh():
+    """在首页的窗口里布置过之后：把星港现在的样子取回来，不等下一次同步。"""
+    return _city_answer("/api/v1/hermes/orbit-state", "GET")
+
+
 @app.get("/api/deck/quotas")
 def api_deck_quotas():
     """手动刷新官方订阅额度（officlaude / offiagy / Hermes Codex）。只给已解锁管理员。"""
     guard = _guard_admin()
     if guard:
         return guard
-    blocker = chat_sso_blocker()
-    if blocker:
-        resp = jsonify({
-            "ok": False,
-            "reason": blocker,
-            "error": _QUOTAS_BLOCKER_HINTS.get(blocker, "未配置 HaloWebUI 官方额度通道"),
-        })
-        resp.headers["Cache-Control"] = "no-store"
-        return resp, 503
-    issuer = request_public_origin()
-    if not issuer:
-        resp = jsonify({"ok": False, "reason": "origin", "error": "无法识别本站对外地址，请配置 HUB_PUBLIC_ORIGIN"})
-        resp.headers["Cache-Control"] = "no-store"
-        return resp, 400
     fresh = request.args.get("fresh", "1").strip().lower() not in ("0", "false", "no")
     try:
-        result = _fetch_official_quotas(issuer, fresh=fresh)
+        result = _fetch_official_quotas(_halo_issuer(), fresh=fresh)
     except QuotasError as exc:
-        resp = jsonify({"ok": False, "reason": exc.reason, "error": str(exc)})
-        resp.headers["Cache-Control"] = "no-store"
-        return resp, exc.status
+        return _halo_error(exc)
     resp = jsonify({
         "ok": True,
         "quotas": result["quotas"],

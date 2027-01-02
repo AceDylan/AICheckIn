@@ -5051,5 +5051,36 @@ html[data-theme="light"]:not(.wall-on) .bookmark-card:is(.alert-error, .alert-ex
   .city-acts { gap: 10px; padding: 10px 12px 14px; }
   .city-btn { min-height: 42px; font-size: 14.5px; }
 }
+.city-plus {
+  position: absolute; right: 12px; bottom: 10px; padding: 2px 12px; border: 2.5px solid var(--ink); border-radius: 999px; background: var(--gold); font-size: 16px; font-weight: 900; font-variant-numeric: tabular-nums;
+  pointer-events: none; animation: city-plus 1.3s cubic-bezier(.3, 0, .3, 1) both;
+}
+@keyframes city-plus { 0% { opacity: 0; transform: translateY(14px) scale(.7); } 18% { opacity: 1; transform: translateY(-6px) scale(1.12); } 30%, 62% { opacity: 1; transform: translateY(-10px); } 100% { opacity: 0; transform: translateY(-150px) scale(.8); } }
 @media (pointer: coarse) { .city-areas button { min-height: 40px; } .city-btn { min-height: 42px; } }
-@media (prefers-reduced-motion: reduce) { .city-btn { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .city-btn { transition: none; } .city-plus { animation-name: cine-fade; animation-direction: reverse; } }
+
+/* ---------- 星港窗口：聊天框原地盖在首页上（index.html 的 openPort）。大小和 HaloWebUI 自己的星港窗口一样；窄屏铺满 ---------- */
+#view-chat.port-window {
+  --ink: #2a1440; --gold: #ffc83d;
+  display: flex; align-items: center; justify-content: center; height: auto; padding: 0; background: rgb(30 14 52 / .72); backdrop-filter: none; -webkit-backdrop-filter: none; animation: none;
+}
+html .main:has(.port-window) { z-index: 50; }   /* 科幻特效开着时 .main 自成一层，里面的窗口压不过侧栏 */
+@media (pointer: coarse) { html:has(.port-window) { overflow: hidden; } }
+.port-window > .chat-note { display: none; }
+.port-window > .chat-stage { flex: none; width: 100%; height: 100%; padding: 0; overflow: hidden; background: #bfe6ff; }
+@media (min-width: 900px) and (min-height: 620px) {
+  .port-window > .chat-stage {
+    width: min(980px, 94vw); height: min(780px, calc(var(--app-h) * .92)); border: 4px solid var(--ink); border-radius: 28px; box-shadow: 0 10px 0 rgb(42 20 64 / .5);
+    animation: cine-overlay 240ms var(--spring-smooth) both;
+  }
+  .port-window.is-wide > .chat-stage { width: min(1600px, 94vw); height: min(1120px, calc(var(--app-h) * .92)); }
+}
+.port-cover {
+  position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; align-content: center; gap: 12px;
+  background: linear-gradient(180deg, #bfe6ff 0%, #d8d0ff 55%, #ffdcea 100%); color: #2a1440; color-scheme: light; font-size: 15px;
+}
+.port-cover[hidden] { display: none; }
+.port-cover img { width: 84px; height: 84px; object-fit: contain; animation: port-hop .7s ease-in-out infinite alternate; }
+.port-cover .city-btn { flex: none; min-height: 42px; margin-top: 8px; padding: 0 20px; }
+@keyframes port-hop { to { transform: translateY(-12px); } }
+@media (prefers-reduced-motion: reduce) { .port-cover img, .port-window > .chat-stage { animation: none; } }

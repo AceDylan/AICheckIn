@@ -12,7 +12,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-from city_summary import collect, rollup, waiting, yard
+from city_summary import collect, rollup, waiting
+from hub_city import yard
 
 
 def write(path, text):

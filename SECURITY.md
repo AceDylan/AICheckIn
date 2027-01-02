@@ -80,6 +80,7 @@
 | 上传 / 移除自定义壁纸（`PUT` / `DELETE /api/wallpaper`） | ❌ | ✅ |
 | 首页待办、戒烟打卡、天气城市（及已下架的倒数日 / 便签）的读写（`/api/todos*`、`/api/deck*`） | ❌（`/api/configs` 里也不下发） | ✅ |
 | 稍后看、存下的正文、回收站、备注与备用地址、归类规则、搜索直达、订阅、在线监测、全库体检、书签文件导入导出、批量整理（`/api/later*`、`/api/pages*`、`/api/trash*`、`/api/links/*`、`/api/tags/rename`、`/api/library/*`、`/api/watch`、`/api/feeds*`） | ❌（`/api/configs` 里只回 `library: {locked: true}`，条数也不给） | ✅ |
+| 数字城市收星币、取最新预览（`POST /api/city/collect`、`/api/city/refresh`：本站用免登录票据换来的 HaloWebUI 会话去办，令牌不下发给浏览器，只回收了多少和预览用的摆放） | ❌（`/api/configs` 里也不下发） | ✅ |
 | 首页日历、到期提醒（浏览器里现算，只用上面已经公开的字段；已同步的放假安排随 `/api/configs` 下发） | ✅ | ✅ |
 | 同步放假安排：去中国政府网检查 / 确认保存（`/api/holidays/check`、`/api/holidays/apply`） | ❌ | ✅ |
 | 监控页的 home-vps 线路卡：读最新快照（`GET /api/route-status`） | ❌ | ✅ |
