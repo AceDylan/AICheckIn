@@ -64,7 +64,8 @@ class HomeLayoutGuardsTest(unittest.TestCase):
 
     def test_tall_windows_push_the_clock_down_without_moving_the_toolbar(self):
         """高窗口把多出来的高度分一半给上方；手机和 900px 以内的窗口不变。用固定的小视口，地址栏伸缩时不跳。"""
-        self.assertIn("@media (width > 760px) and (height > 900px) { .home-top { padding-top: clamp(0px, (var(--app-min) - 900px) * .5, 300px); } }", self.css)
+        self.assertIn("@media (width > 760px) and (height > 900px) { #homePage { --home-drop: clamp(0px, (var(--app-min) - 900px) * .5, 300px); } }", self.css)
+        self.assertIn(".home-top { padding-top: var(--home-drop, 0px); }", self.css)
 
     # ---- 列网格 ----
 

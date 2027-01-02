@@ -104,6 +104,28 @@ def keyboard_height(page):
     shot(page, "SC-keyboard-390")
 
 
+def dial_base(browser):
+    """滚动时底座和盘面不许错开：先停掉脚本重画（等于画布慢到一帧都没画），再滚，两者仍要同心。"""
+    offset = """() => { const c = document.querySelector('.hub-core canvas'), a = c.getBoundingClientRect(), b = document.querySelector('.hub-reactor').getBoundingClientRect();
+        const mid = c.width / 2, r = mid * 1.13 / 3.8, g = c.getContext('2d');   // 盘面外、表座里：上下左右都该是不透明的白
+        const solid = [[0, -r], [0, r], [-r, 0], [r, 0]].every(([x, y]) => g.getImageData(Math.round(mid + x), Math.round(mid + y), 1, 1).data[3] > 250);
+        return {dx: a.left + a.width / 2 - b.left - b.width / 2, dy: a.top + a.height / 2 - b.top - b.height / 2, solid, y: scrollY}; }"""
+    for size, options in ((DESKTOP, {}), (TALL, {}), (DESKTOP, {"reduced_motion": "reduce"})):
+        with home(browser, size, **options) as page:
+            page.wait_for_function("() => !document.documentElement.classList.contains('sf-entering')", timeout=8000)
+            page.evaluate("""() => { Object.defineProperty(document, 'hidden', {configurable: true, value: true});
+                document.dispatchEvent(new Event('visibilitychange')); document.documentElement.classList.remove('motion-paused'); }""")
+            seen = []
+            for y in (0, 60, 150, 240):
+                page.evaluate("y => window.scrollTo({top: y, behavior: 'instant'})", y)
+                page.wait_for_timeout(120)
+                seen.append(page.evaluate(offset))
+            check(f"B8 {size[0]} {'静止画面' if options else '动态'}：滚动时底座与盘面同心",
+                  seen[-1]["y"] > 0 and all(abs(s["dx"]) < 1 and abs(s["dy"]) < 1 and s["solid"] for s in seen), seen)
+    with home(browser, (1366, 650)) as page:
+        check("B8 矮窗口没有盘面，也不画底座", page.evaluate("() => document.querySelector('.hub-core canvas').width === 0"))
+
+
 def search(browser):
     with home(browser, DESKTOP) as page:
         geometry(page)
@@ -257,4 +279,4 @@ def motion(browser):
 
 
 if __name__ == "__main__":
-    main((search, todo, focus, isolation, motion))
+    main((search, dial_base, todo, focus, isolation, motion))

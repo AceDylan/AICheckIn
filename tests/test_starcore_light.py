@@ -86,6 +86,20 @@ class StarcoreStyleTest(unittest.TestCase):
         self.assertGreater(inner, 1.05)
         self.assertLess(outer, 1.24)
 
+    def test_s4_dial_base_scrolls_with_the_clock(self):
+        # 底座画在首页里自己的画布上，不画在固定的星场画布上：固定画布靠脚本追滚动，底座会和盘面错开。
+        core = MOTION[MOTION.index("const drawReactor"):MOTION.index("const drawStars")]
+        self.assertIn("cctx.", core)
+        self.assertNotRegex(core, r"\bsctx\b")
+        # 和时钟同一条起始线、同一套推镜和搜索镜头，少一样就会错位。
+        self.assertRegex(CSS, r"\.hub-core \{\s*display: block; position: absolute; [^}]*margin-top: var\(--home-drop, 0px\)")
+        self.assertRegex(CSS, r":is\(\.home-hero, \.hub-core\) \{\s*animation: sf-dolly")
+        self.assertIn(".home-body, .home-hero, .hub-core { transition: transform", CSS)
+        self.assertIn(".cine-search .home-hero { transform: scale(.98); opacity: .7; }\n.cine-search .hub-core { transform: scale(.98); }", CSS)
+        # 盘面由 CSS 画，底座的门槛要和它一致，否则矮窗口里只剩半个白圆。
+        gate = re.search(r"const dialRoom = window\.matchMedia\('([^']+)'\)", MOTION)[1]
+        self.assertIn("@media " + gate + " {\n  html.hub-scifi.wall-day", CSS)
+
     def test_s4_dial_face_carries_the_white_text(self):
         # 白字只在盘面真的画出来时才用：两者在同一个媒体条件里，且盘面不盖住画布画的秒针轨（盘半径 1.035 倍）。
         marker = CSS.index("Starcore Light v3：蓝宝石表盘")

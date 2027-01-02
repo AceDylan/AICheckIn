@@ -117,10 +117,9 @@
     const hero = document.querySelector('.home-hero');
     if (homePlayed || !hero || !hero.getBoundingClientRect().width) return;
     homePlayed = true; document.cookie = 'bh_cine_seen=1; Path=/; SameSite=Strict';
-    ['.home-hero', '.home-search', '.home-body'].forEach((sel, i) => {
-      const el = document.querySelector(sel);
-      if (enabled() && el?.animate) el.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 220, delay: i * 36, easing: curve('smooth'), fill: 'backwards' });
-    });
+    ['.home-hero, .hub-core', '.home-search', '.home-body'].forEach((sel, i) => document.querySelectorAll(sel).forEach(el => {
+      if (enabled() && el.animate) el.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 220, delay: i * 36, easing: curve('smooth'), fill: 'backwards' });
+    }));
   };
 
   // An editor grows from its originating card. Close uses an empty surface, never a clone of form data.
@@ -163,7 +162,7 @@
 
   // ===== 星核反应堆 =====
   // 以时钟为圆心：DOM 里是 .hub-reactor（刻度环 / 虚线环 / 渐变光弧 / 雷达扫描 / 轨道光点 / 三组读数，SVG + CSS，
-  // 跟着首页一起滚动）；星核壁纸下 canvas 再在同一圆心实时画星核本体（drawReactor）。读数只写真实的东西：
+  // 跟着首页一起滚动）；星核壁纸下 .hub-core 里的 canvas 再在同一圆心实时画星核本体（drawReactor / drawDial）。读数只写真实的东西：
   // 秒级时钟、首页网址数、看板站点数、预警数（index.html 渲染首页时经 HaloMotion.telemetry 报过来）。
   // 刻度环 / 虚线环 / 渐变光弧 / 轨道光点：首页的反应堆和光圈接力里飞的那一圈是同一套（外圈刻度半径 ≈ 184）。
   // 渐变各用各的 id：窄屏上反应堆是 display: none，引用藏起来的那份渐变会画不出来。
@@ -177,8 +176,9 @@
     + '<g class="hub-reactor__orbit is-slow"><circle cx="-164" r="2"/></g></svg>';
   const hero = document.querySelector('.home-hero');
   const hudSlots = {};
+  let reactorEl = null;
   if (hero) {
-    const reactor = document.createElement('div');
+    const reactor = reactorEl = document.createElement('div');
     reactor.className = 'hub-reactor'; reactor.setAttribute('aria-hidden', 'true');
     reactor.innerHTML = '<div class="hub-reactor__sweep"></div>' + reactorSvg('hubReactorArc')
       + '<div class="hub-reactor__hud is-tl"><b>SYS</b> ONLINE<br><i data-hud="clock">T+ --:--:--</i></div>'
@@ -233,6 +233,16 @@
       { duration, easing: 'ease-out' }).finished.then(() => { if (!cut.getAnimations({ subtree: true }).length) cut.classList.remove('is-on'); }, () => {});
   };
   const sctx = stars.getContext && stars.getContext('2d');
+  // 星核本体单独一张画布，放在首页里、和时钟一起滚。它原来画在上面那张固定的星场画布上，靠脚本每帧去追时钟：
+  // 滚动在合成线程里跑，画布总慢一两帧，蓝色盘面先走、白色底座留在后面；静止画面（减弱动态 / 省流量）只画一次，底座干脆不动。
+  // .hub-core 和 .home-hero 顶边对齐、用同一套推镜和搜索镜头（见 app-v3.css），脚本只管在里面摆画布、画内容。
+  const core = document.createElement('div');
+  core.className = 'hub-core'; core.setAttribute('aria-hidden', 'true');
+  const coreCanvas = document.createElement('canvas');
+  coreCanvas.width = coreCanvas.height = 0;
+  core.append(coreCanvas);
+  document.querySelector('.home-top')?.before(core);
+  const cctx = coreCanvas.getContext && coreCanvas.getContext('2d');
   const TINTS = ['#ffffff', '#bfe9ff', '#9fd8ff', '#d7c8ff', '#ffe6c4'];
   let field = [], sw = 0, sh = 0, sframe = 0, slast = 0, warpStart = 0, warpUntil = 0, spx = 0, spy = 0, stx = 0, sty = 0;
   let meteor = null, nextMeteor = performance.now() + 5000;
@@ -255,8 +265,7 @@
   // 星核本体（星核壁纸下）：外圈辉光、横向镜头光束、吸积盘粒子流（内圈转得快、朝我们转来的左侧更亮）、
   // 日冕射线、被引力透镜弯到核上方的盘影、暗核 + 光子环、冲击波、偶发电弧。暗核正好托在时钟数字后面，
   // 字永远读得清；盘的近半边从数字下方掠过，正对文字那一段淡掉。跃迁（切页 / 开场）时整体增亮、加速。
-  // 只在电脑上画：星核跟着时钟走、却画在固定的画布上，触屏的原生滚动在合成线程里跑，画布每帧都慢半拍，
-  // 手机上滚动时整团光拖在时钟后面一顿一顿地抖。
+  // 只在电脑上画：触屏不为它多占一块常驻的合成层（手机显存吃紧时会挤掉内容层的图块）。
   const clockEl = document.getElementById('heroClock');
   // 两套画法：深空 = drawReactor，往黑底上加光（lighter），中间是暗核；白昼 = drawDial，往瓷白底上落细线，中间是一只蓝宝石表盘。
   // 圆心、半径、倾角和呼吸节奏相同，时钟数字都落在盘心，两边都读得清。
@@ -289,12 +298,35 @@
     return [x * TC - y * TS, x * TS + y * TC];
   };
   const DIAL_R = 1.5;   // 白昼盘面半径 = 时钟字高的倍数。只跟字号走：「1:11」和「08:08」宽度不同，盘不能跟着忽大忽小；要和 app-v3.css 的 --dial-* 一致
+  // 白昼表盘的盘面由 CSS 画，只在这个条件下才有；矮窗口里时钟和问候并成一行，没有盘面，底座也不画。
+  const dialRoom = window.matchMedia('(width > 760px) and (height > 720px) and (hover: hover) and (pointer: fine)');
+  let coreSize = '', corePlace = '';
+  // 圆心和半径，都是 .hub-core 里没缩放过的坐标（它和时钟一起缩放，除回去就是版面上的位置）。看不见时回 null，画布留着上一帧。
+  // x 从中线量起：切页动画期间 .view 带 transform，.hub-core 的参照框会从主区临时换成 .view，左边缘跟着变，中线不变。
   const reactorAnchor = (dial) => {
-    if (root.dataset.wallpaper !== 'starcore' || !clockEl || phone()) return null;
-    const b = clockEl.getBoundingClientRect();
-    if (!b.width || b.bottom < -b.height * 3 || b.top > sh) return null;
+    if (!cctx || !clockEl) return null;
+    if (root.dataset.wallpaper !== 'starcore' || phone() || (dial && !dialRoom.matches)) {
+      if (coreSize) { coreCanvas.width = coreCanvas.height = 0; coreSize = ''; }
+      return null;
+    }
+    const b = clockEl.getBoundingClientRect(), box = core.getBoundingClientRect();
+    if (!b.width || !box.width || b.bottom < -b.height * 3 || b.top > sh) return null;
+    const k = box.width / core.offsetWidth, h = b.height / k, w = b.width / k;
+    const ring = reactorEl.getBoundingClientRect(), c = ring.width ? ring : b;   // 对准刻度环和盘面；矮窗口里没有它们，对准时钟
     // 暗核要装得下整排数字和下面那行问候。
-    return { x: b.left + b.width / 2, y: b.top + b.height / 2, r: dial ? b.height * DIAL_R : Math.max(b.height * 1.3, b.width * .64) };
+    return { x: (c.left + c.width / 2 - box.left - box.width / 2) / k, y: (c.top + c.height / 2 - box.top) / k, r: dial ? h * DIAL_R : Math.max(h * 1.3, w * .64) };
+  };
+  // 把画布摆到圆心上、清空、原点移到圆心。reach = 画到几倍半径为止。
+  const openCore = ({ x, y, r }, reach) => {
+    const half = Math.ceil(r * reach), ratio = Math.min(devicePixelRatio || 1, 1.5), left = Math.round(x - half), top = Math.round(y - half);
+    if (coreSize !== (coreSize = half + '@' + ratio)) {
+      coreCanvas.width = coreCanvas.height = Math.round(half * 2 * ratio);
+      coreCanvas.style.width = coreCanvas.style.height = half * 2 + 'px';
+    }
+    if (corePlace !== (corePlace = `translate(${left}px,${top}px)`)) coreCanvas.style.transform = corePlace;
+    cctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    cctx.clearRect(0, 0, half * 2, half * 2);
+    cctx.translate(x - left, y - top);
   };
   const drawReactor = (now, energy, pal) => {
     const at = reactorAnchor();
@@ -304,66 +336,66 @@
     const boost = 1 + energy * 1.6 + (root.classList.contains('cine-search') ? .35 : 0), lift = Math.min(1.5, boost);
     const breathe = .5 + .5 * Math.sin(t * .9);
     reactorLast = t;
-    sctx.save(); sctx.translate(at.x, at.y); sctx.lineCap = 'round';
-    sctx.globalCompositeOperation = pal.blend;
-    let g = sctx.createRadialGradient(0, 0, r * .8, 0, 0, r * 4.4);
+    cctx.save(); openCore(at, 4.4); cctx.lineCap = 'round';
+    cctx.globalCompositeOperation = pal.blend;
+    let g = cctx.createRadialGradient(0, 0, r * .8, 0, 0, r * 4.4);
     g.addColorStop(0, pal.glow[0]); g.addColorStop(.35, pal.glow[1]); g.addColorStop(1, pal.glow[2]);
-    sctx.globalAlpha = (.6 + .4 * breathe) * lift; sctx.fillStyle = g; sctx.fillRect(-r * 4.4, -r * 4.4, r * 8.8, r * 8.8);
+    cctx.globalAlpha = (.6 + .4 * breathe) * lift; cctx.fillStyle = g; cctx.fillRect(-r * 4.4, -r * 4.4, r * 8.8, r * 8.8);
     const beam = Math.min(sw * .5, r * 4.2);   // 只在星核两侧亮一段，不横贯整屏
-    g = sctx.createLinearGradient(-beam, 0, beam, 0);
+    g = cctx.createLinearGradient(-beam, 0, beam, 0);
     g.addColorStop(0, pal.beam[0]); g.addColorStop(.5, pal.beam[1]); g.addColorStop(1, pal.beam[0]);
-    sctx.fillStyle = g; sctx.globalAlpha = (.4 + .25 * breathe) * lift; sctx.fillRect(-beam, -.8, beam * 2, 1.6);
-    sctx.globalAlpha *= .3; sctx.fillRect(-beam * .75, -6, beam * 1.5, 12);
+    cctx.fillStyle = g; cctx.globalAlpha = (.4 + .25 * breathe) * lift; cctx.fillRect(-beam, -.8, beam * 2, 1.6);
+    cctx.globalAlpha *= .3; cctx.fillRect(-beam * .75, -6, beam * 1.5, 12);
     const disk = (front) => {
-      sctx.lineWidth = 1.6;
+      cctx.lineWidth = 1.6;
       for (const p of flow) {
         if (!front) p.a += dt * (.5 + energy * 2.4) / p.e ** 1.5;
         if ((Math.sin(p.a) > 0) !== front) continue;
         const span = p.len / p.e, [x0, y0] = onDisk(r, p.e, p.a - span, p.lift), [x1, y1] = onDisk(r, p.e, p.a, p.lift);
         let alpha = (.16 + .66 * (1 - .7 * Math.cos(p.a)) / 1.7) * (1 - .5 * (p.e - 1.22) / 2.3);
         if (front) alpha *= Math.min(1, Math.max(.1, (Math.abs(x1) - r * .5) / r));
-        sctx.globalAlpha = Math.min(1, alpha * lift); sctx.strokeStyle = pal.disk[p.tint];
-        sctx.beginPath(); sctx.moveTo(x0, y0);
-        sctx.lineTo(x1, y1); sctx.stroke();
+        cctx.globalAlpha = Math.min(1, alpha * lift); cctx.strokeStyle = pal.disk[p.tint];
+        cctx.beginPath(); cctx.moveTo(x0, y0);
+        cctx.lineTo(x1, y1); cctx.stroke();
       }
     };
     disk(false);
-    sctx.lineWidth = 1; sctx.strokeStyle = pal.ray;
+    cctx.lineWidth = 1; cctx.strokeStyle = pal.ray;
     for (const ray of RAYS) {
       const a = ray.a + t * .025, len = ray.len * (.65 + .35 * Math.sin(t * 1.3 + ray.ph));
-      sctx.globalAlpha = pal.rayAlpha * lift;
-      sctx.beginPath(); sctx.moveTo(Math.cos(a) * r * 1.06, Math.sin(a) * r * 1.06);
-      sctx.lineTo(Math.cos(a) * r * (1.06 + len), Math.sin(a) * r * (1.06 + len)); sctx.stroke();
+      cctx.globalAlpha = pal.rayAlpha * lift;
+      cctx.beginPath(); cctx.moveTo(Math.cos(a) * r * 1.06, Math.sin(a) * r * 1.06);
+      cctx.lineTo(Math.cos(a) * r * (1.06 + len), Math.sin(a) * r * (1.06 + len)); cctx.stroke();
     }
-    g = sctx.createLinearGradient(-r * 1.2, 0, r * 1.2, 0);
+    g = cctx.createLinearGradient(-r * 1.2, 0, r * 1.2, 0);
     g.addColorStop(0, pal.lens[0]); g.addColorStop(.45, pal.lens[1]); g.addColorStop(1, pal.lens[2]);
-    sctx.strokeStyle = g; sctx.shadowColor = pal.lensGlow; sctx.shadowBlur = 16;
-    sctx.lineWidth = 2.4; sctx.globalAlpha = (.55 + .3 * breathe) * Math.min(1.4, boost);
-    sctx.beginPath(); sctx.ellipse(0, -r * .04, r * 1.17, r * 1.1, 0, Math.PI * 1.04, Math.PI * 1.96); sctx.stroke();
-    sctx.lineWidth = 1.2; sctx.globalAlpha *= .5;
-    sctx.beginPath(); sctx.ellipse(0, r * .02, r * 1.08, r * 1.04, 0, Math.PI * .1, Math.PI * .9); sctx.stroke();
-    sctx.shadowBlur = 0;
-    sctx.globalCompositeOperation = 'source-over';
-    g = sctx.createRadialGradient(0, 0, 0, 0, 0, r * 1.03);
+    cctx.strokeStyle = g; cctx.shadowColor = pal.lensGlow; cctx.shadowBlur = 16;
+    cctx.lineWidth = 2.4; cctx.globalAlpha = (.55 + .3 * breathe) * Math.min(1.4, boost);
+    cctx.beginPath(); cctx.ellipse(0, -r * .04, r * 1.17, r * 1.1, 0, Math.PI * 1.04, Math.PI * 1.96); cctx.stroke();
+    cctx.lineWidth = 1.2; cctx.globalAlpha *= .5;
+    cctx.beginPath(); cctx.ellipse(0, r * .02, r * 1.08, r * 1.04, 0, Math.PI * .1, Math.PI * .9); cctx.stroke();
+    cctx.shadowBlur = 0;
+    cctx.globalCompositeOperation = 'source-over';
+    g = cctx.createRadialGradient(0, 0, 0, 0, 0, r * 1.03);
     g.addColorStop(0, pal.core[0]); g.addColorStop(pal.coreStop, pal.core[1]); g.addColorStop(1, pal.core[2]);
-    sctx.globalAlpha = 1; sctx.fillStyle = g; sctx.beginPath(); sctx.arc(0, 0, r * 1.03, 0, 6.2832); sctx.fill();
-    sctx.globalCompositeOperation = pal.blend;
-    sctx.lineWidth = 1.4; sctx.strokeStyle = pal.ring; sctx.shadowColor = pal.ringGlow; sctx.shadowBlur = 12;
-    sctx.globalAlpha = (.5 + .35 * breathe) * Math.min(1.4, boost);
-    sctx.beginPath(); sctx.arc(0, 0, r, 0, 6.2832); sctx.stroke(); sctx.shadowBlur = 0;
+    cctx.globalAlpha = 1; cctx.fillStyle = g; cctx.beginPath(); cctx.arc(0, 0, r * 1.03, 0, 6.2832); cctx.fill();
+    cctx.globalCompositeOperation = pal.blend;
+    cctx.lineWidth = 1.4; cctx.strokeStyle = pal.ring; cctx.shadowColor = pal.ringGlow; cctx.shadowBlur = 12;
+    cctx.globalAlpha = (.5 + .35 * breathe) * Math.min(1.4, boost);
+    cctx.beginPath(); cctx.arc(0, 0, r, 0, 6.2832); cctx.stroke(); cctx.shadowBlur = 0;
     disk(true);
     const wave = (t % 7) / 1.8;
     if (!still && wave < 1) {
       const k = 1.05 + wave * 3;
-      sctx.globalAlpha = (1 - wave) ** 2 * .6; sctx.strokeStyle = pal.wave[0]; sctx.lineWidth = .8 + 2 * (1 - wave);
-      sctx.beginPath(); sctx.ellipse(0, 0, r * k, r * k * DISK_FLAT, DISK_TILT, 0, 6.2832); sctx.stroke();
-      sctx.globalAlpha *= .5; sctx.strokeStyle = pal.wave[1];
-      sctx.beginPath(); sctx.arc(0, 0, r * (1.02 + wave * 1.4), 0, 6.2832); sctx.stroke();
+      cctx.globalAlpha = (1 - wave) ** 2 * .6; cctx.strokeStyle = pal.wave[0]; cctx.lineWidth = .8 + 2 * (1 - wave);
+      cctx.beginPath(); cctx.ellipse(0, 0, r * k, r * k * DISK_FLAT, DISK_TILT, 0, 6.2832); cctx.stroke();
+      cctx.globalAlpha *= .5; cctx.strokeStyle = pal.wave[1];
+      cctx.beginPath(); cctx.arc(0, 0, r * (1.02 + wave * 1.4), 0, 6.2832); cctx.stroke();
     }
     if (energy > .05) {   // 跃迁：一圈冷光从暗核边缘炸开
-      sctx.globalAlpha = energy * .7; sctx.strokeStyle = pal.burst; sctx.lineWidth = 2 + energy * 3;
-      sctx.shadowColor = pal.ringGlow; sctx.shadowBlur = 20;
-      sctx.beginPath(); sctx.arc(0, 0, r * (1 + (1 - energy) * 2.4), 0, 6.2832); sctx.stroke(); sctx.shadowBlur = 0;
+      cctx.globalAlpha = energy * .7; cctx.strokeStyle = pal.burst; cctx.lineWidth = 2 + energy * 3;
+      cctx.shadowColor = pal.ringGlow; cctx.shadowBlur = 20;
+      cctx.beginPath(); cctx.arc(0, 0, r * (1 + (1 - energy) * 2.4), 0, 6.2832); cctx.stroke(); cctx.shadowBlur = 0;
     }
     if (!still) {
       if (now > nextArc) {
@@ -378,13 +410,13 @@
         arc = { start: now, pts }; nextArc = now + 2600 + Math.random() * 4000;
       }
       if (arc && now - arc.start < 260) {
-        sctx.globalAlpha = .55 + .45 * Math.random(); sctx.strokeStyle = pal.arc; sctx.lineWidth = 1.3;
-        sctx.shadowColor = pal.ringGlow; sctx.shadowBlur = 10;
-        sctx.beginPath(); arc.pts.forEach(([x, y], i) => (i ? sctx.lineTo(x * r, y * r) : sctx.moveTo(x * r, y * r))); sctx.stroke();
-        sctx.shadowBlur = 0;
+        cctx.globalAlpha = .55 + .45 * Math.random(); cctx.strokeStyle = pal.arc; cctx.lineWidth = 1.3;
+        cctx.shadowColor = pal.ringGlow; cctx.shadowBlur = 10;
+        cctx.beginPath(); arc.pts.forEach(([x, y], i) => (i ? cctx.lineTo(x * r, y * r) : cctx.moveTo(x * r, y * r))); cctx.stroke();
+        cctx.shadowBlur = 0;
       }
     }
-    sctx.restore();
+    cctx.restore();
   };
   // 白昼星核：层叠的白瓷表盘 + 完整的细轨道 + 几颗缓行的小行星 + 沿盘缘走的秒针弧。
   const RIM = 1.035;   // 秒针轨在盘面外缘、刻度内侧
@@ -393,55 +425,55 @@
     if (!at) return;
     const { r } = at, t = now / 1000, still = stillScene(), lift = 1 + energy * .8;
     const ink = (rgb, a) => `rgba(${rgb},${Math.min(1, a)})`;
-    const circle = (k) => { sctx.beginPath(); sctx.arc(0, 0, r * k, 0, 6.2832); };
-    sctx.save(); sctx.translate(at.x, at.y); sctx.lineCap = 'round';
+    const circle = (k) => { cctx.beginPath(); cctx.arc(0, 0, r * k, 0, 6.2832); };
+    cctx.save(); openCore(at, 3.8); cctx.lineCap = 'round';
     // 盘后的天光：很淡的一团，只为把表盘从底图上托出来。
-    let g = sctx.createRadialGradient(0, 0, r * .9, 0, 0, r * 3.6);
+    let g = cctx.createRadialGradient(0, 0, r * .9, 0, 0, r * 3.6);
     g.addColorStop(0, ink(pal.soft, .13 * lift)); g.addColorStop(.4, ink(pal.soft, .045)); g.addColorStop(1, ink(pal.soft, 0));
-    sctx.fillStyle = g; sctx.fillRect(-r * 3.6, -r * 3.6, r * 7.2, r * 7.2);
+    cctx.fillStyle = g; cctx.fillRect(-r * 3.6, -r * 3.6, r * 7.2, r * 7.2);
     // 轨道两端亮、正中淡：离盘越近越收，盘面和下面的搜索框都不会被线穿过。
     for (const { a, o, body: [size, phase, speed, gold] } of pal.orbits) {
-      g = sctx.createLinearGradient(-r * a, 0, r * a, 0);
+      g = cctx.createLinearGradient(-r * a, 0, r * a, 0);
       [[0, 1], [.24, .75], [.5, .12], [.76, .75], [1, 1]].forEach(([k, v]) => g.addColorStop(k, ink(pal.line, o * v * lift)));
-      sctx.strokeStyle = g; sctx.lineWidth = 1;
-      sctx.beginPath(); sctx.ellipse(0, 0, r * a, r * a * DISK_FLAT, DISK_TILT, 0, 6.2832); sctx.stroke();
+      cctx.strokeStyle = g; cctx.lineWidth = 1;
+      cctx.beginPath(); cctx.ellipse(0, 0, r * a, r * a * DISK_FLAT, DISK_TILT, 0, 6.2832); cctx.stroke();
       const where = phase + (still ? 0 : t * speed * (1 + energy)), rgb = gold ? pal.gold : pal.line;
       const side = Math.min(1, Math.abs(Math.cos(where)) * 1.6);   // 转到盘前 / 盘后时淡出
-      sctx.lineWidth = 1.6;
+      cctx.lineWidth = 1.6;
       for (let i = 0; i < 14; i++) {                               // 顺着轨道的尾迹，越远越淡
-        sctx.strokeStyle = ink(rgb, .62 * side * (1 - i / 14) ** 2);
-        sctx.beginPath(); sctx.ellipse(0, 0, r * a, r * a * DISK_FLAT, DISK_TILT, where - (i + 1) * .035, where - i * .035); sctx.stroke();
+        cctx.strokeStyle = ink(rgb, .62 * side * (1 - i / 14) ** 2);
+        cctx.beginPath(); cctx.ellipse(0, 0, r * a, r * a * DISK_FLAT, DISK_TILT, where - (i + 1) * .035, where - i * .035); cctx.stroke();
       }
       const [x, y] = onDisk(r, a, where);
-      g = sctx.createRadialGradient(x - size * .35, y - size * .4, 0, x, y, size);
+      g = cctx.createRadialGradient(x - size * .35, y - size * .4, 0, x, y, size);
       g.addColorStop(0, ink('255,255,255', side)); g.addColorStop(.45, ink(rgb, .75 * side)); g.addColorStop(1, ink(rgb, side));
-      sctx.fillStyle = g; sctx.beginPath(); sctx.arc(x, y, size, 0, 6.2832); sctx.fill();
+      cctx.fillStyle = g; cctx.beginPath(); cctx.arc(x, y, size, 0, 6.2832); cctx.fill();
     }
     // 外圈表座：刻度（.hub-reactor__ticks）落在这一圈上。
-    sctx.shadowColor = 'rgba(19,29,51,.16)'; sctx.shadowBlur = r * .5; sctx.shadowOffsetY = r * .16;
-    sctx.fillStyle = '#f7f9fc'; circle(1.24); sctx.fill();
-    sctx.shadowColor = 'transparent';
-    g = sctx.createLinearGradient(0, -r * 1.24, 0, r * 1.24);
+    cctx.shadowColor = 'rgba(19,29,51,.16)'; cctx.shadowBlur = r * .5; cctx.shadowOffsetY = r * .16;
+    cctx.fillStyle = '#f7f9fc'; circle(1.24); cctx.fill();
+    cctx.shadowColor = 'transparent';
+    g = cctx.createLinearGradient(0, -r * 1.24, 0, r * 1.24);
     g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#eaeef6');
-    sctx.fillStyle = g; circle(1.24); sctx.fill();
-    sctx.lineWidth = 1; sctx.strokeStyle = ink(pal.line, .2); circle(1.24); sctx.stroke();
+    cctx.fillStyle = g; circle(1.24); cctx.fill();
+    cctx.lineWidth = 1; cctx.strokeStyle = ink(pal.line, .2); circle(1.24); cctx.stroke();
     // 盘面（深蓝宝石）是静态的，由 app-v3.css 的 .hub-reactor::before 画；这里只画它外缘那道香槟金轨。
-    sctx.shadowBlur = 0; sctx.shadowOffsetY = 0;
-    sctx.lineWidth = 1; sctx.strokeStyle = ink(pal.gold, .7); circle(RIM); sctx.stroke();
+    cctx.shadowBlur = 0; cctx.shadowOffsetY = 0;
+    cctx.lineWidth = 1; cctx.strokeStyle = ink(pal.gold, .7); circle(RIM); cctx.stroke();
     // 秒针弧：从 12 点起沿盘缘走满一分钟，针尖一粒香槟金。
     if (!still) {
       const d = new Date(), sec = (d.getSeconds() + d.getMilliseconds() / 1000) / 60, end = sec * 6.2832 - 1.5708;
-      sctx.lineWidth = 2.2; sctx.strokeStyle = ink(pal.line, .9);
-      sctx.beginPath(); sctx.arc(0, 0, r * RIM, -1.5708, end); sctx.stroke();
+      cctx.lineWidth = 2.2; cctx.strokeStyle = ink(pal.line, .9);
+      cctx.beginPath(); cctx.arc(0, 0, r * RIM, -1.5708, end); cctx.stroke();
       const x = Math.cos(end) * r * RIM, y = Math.sin(end) * r * RIM;
-      sctx.fillStyle = '#ffffff'; sctx.beginPath(); sctx.arc(x, y, 4.4, 0, 6.2832); sctx.fill();
-      sctx.fillStyle = ink(pal.gold, 1); sctx.beginPath(); sctx.arc(x, y, 2.8, 0, 6.2832); sctx.fill();
+      cctx.fillStyle = '#ffffff'; cctx.beginPath(); cctx.arc(x, y, 4.4, 0, 6.2832); cctx.fill();
+      cctx.fillStyle = ink(pal.gold, 1); cctx.beginPath(); cctx.arc(x, y, 2.8, 0, 6.2832); cctx.fill();
     }
     if (energy > .05) {   // 跃迁：一圈细线从盘缘荡开
-      sctx.lineWidth = 1.5; sctx.strokeStyle = ink(pal.soft, energy * .5);
-      circle(1.24 + (1 - energy) * 2.2); sctx.stroke();
+      cctx.lineWidth = 1.5; cctx.strokeStyle = ink(pal.soft, energy * .5);
+      circle(1.24 + (1 - energy) * 2.2); cctx.stroke();
     }
-    sctx.restore();
+    cctx.restore();
   };
   const drawStars = (now, dt) => {
     const warping = !stillScene() && now < warpUntil;
@@ -507,7 +539,12 @@
   };
   const startStars = () => {
     if (!sctx || sframe || document.hidden || !sceneAllowed()) return;
-    if (stillScene()) { drawStars(0, 0); return; }
+    if (stillScene()) {
+      // 只画一张，下一帧再补一次：减弱动态时全站过渡压成 .01ms，场景类刚换的这一刻量到的还是旧尺寸，底座会偏。
+      drawStars(0, 0);
+      requestAnimationFrame(() => { if (!sframe && stillScene() && sceneAllowed()) drawStars(0, 0); });
+      return;
+    }
     slast = 0; sframe = requestAnimationFrame(starLoop);
   };
   const stopStars = () => { if (sframe) cancelAnimationFrame(sframe); sframe = 0; };
@@ -521,6 +558,8 @@
   if (sctx) {
     sizeStars();
     window.addEventListener('resize', () => { sizeStars(); startStars(); }, { passive: true });
+    // 静止画面只画一次：时钟换了大小（字体到位、数字变宽、从别的页面切回首页）就补画，底座才跟得上。
+    if (clockEl) new ResizeObserver(() => { if (stillScene()) startStars(); }).observe(clockEl);
     // 从别的标签页（多半是刚点开的网址）回来：离开超过 1.5 秒就补一个回场镜头。
     let hiddenAt = 0;
     document.addEventListener('visibilitychange', () => {

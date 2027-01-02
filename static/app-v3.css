@@ -1215,7 +1215,8 @@ details.hist-item[open] .hist-toggle { color: var(--accent); background: var(--a
 .home-top { position: relative; container-type: inline-size; }
 /* 窗口高过 900px 时把时钟 + 搜索 + 图标整体往下放：多出来的高度分一半给上方，收藏不多时内容落在视觉中心，下面不再空一大片。
    只看窗口高度、不看内容多少，折叠组件或数据晚到都不会让首屏跳动；工具条绝对定位在顶端，不跟着动。 */
-@media (width > 760px) and (height > 900px) { .home-top { padding-top: clamp(0px, (var(--app-min) - 900px) * .5, 300px); } }
+@media (width > 760px) and (height > 900px) { #homePage { --home-drop: clamp(0px, (var(--app-min) - 900px) * .5, 300px); } }
+.home-top { padding-top: var(--home-drop, 0px); }   /* 下移量单独成变量：.hub-core（表盘底座）要和时钟从同一条线开始 */
 .home-hero { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: clamp(10px, 4vh, 44px) 0 4px; text-align: center; user-select: none; -webkit-user-select: none; }
 /* 大号细体时钟（锁屏式）：字越大越该轻，等宽数字走秒时不跳。 */
 .hero-clock { font-family: var(--font-display); font-size: clamp(52px, 6.4vw, 80px); font-weight: 260; line-height: 1; letter-spacing: -.04em; font-variant-numeric: proportional-nums; }  /* Mona Sans 的等宽数字是斜杠 0；时钟只到分钟，比例数字不会跳 */
@@ -2040,9 +2041,10 @@ label.set-row { cursor: pointer; }
 .home-wall::before { transform: translate(var(--wall-px,0px),var(--wall-py,0px)) scale(1.015); transition: transform 240ms var(--spring-smooth), opacity 240ms ease; }
 .cine-search .home-wall::before { transform: translate(var(--wall-px,0px),var(--wall-py,0px)) scale(1.04); }
 .cine-search .home-wall::after { background-color: rgba(0,0,0,.15); }
-.home-body, .home-hero { transition: transform 240ms var(--spring-smooth), opacity 240ms ease; transform-origin: center top; }
+.home-body, .home-hero, .hub-core { transition: transform 240ms var(--spring-smooth), opacity 240ms ease; transform-origin: center top; }
 .cine-search .home-body { opacity: .7; }
 .cine-search .home-hero { transform: scale(.98); opacity: .7; }
+.cine-search .hub-core { transform: scale(.98); }
 .home-search { transition: transform 240ms var(--spring-smooth); }
 .cine-search .home-search { transform: translateY(-4px); }
 #view-chat.active .chat-stage, #view-vault.active .chat-stage, #view-fleet.active .chat-stage, #view-gateway.active .chat-stage { animation: cine-overlay 240ms var(--spring-smooth) both; }
@@ -2054,8 +2056,8 @@ label.set-row { cursor: pointer; }
   .modal-mask, .chat-stage { backdrop-filter: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cine-nav-pill, .home-body, .home-hero, .home-search, .home-wall::before { transition: none; }
-  .home-wall::before, .cine-search .home-wall::before, .cine-search .home-body, .cine-search .home-hero, .cine-search .home-search { transform: none; }
+  .cine-nav-pill, .home-body, .home-hero, .hub-core, .home-search, .home-wall::before { transition: none; }
+  .home-wall::before, .cine-search .home-wall::before, .cine-search .home-body, .cine-search .home-hero, .cine-search .hub-core, .cine-search .home-search { transform: none; }
   .modal-mask.show .modal, #view-chat.active .chat-stage, #view-vault.active .chat-stage, #view-fleet.active .chat-stage, #view-gateway.active .chat-stage { animation: cine-fade 120ms ease-out both; }
   @keyframes cine-fade { from { opacity: 0; } to { opacity: 1; } }
 }
@@ -3284,7 +3286,16 @@ html[data-theme="light"]:not(.wall-on) .route-region { border-color: var(--borde
 
 .hub-stars { position: fixed; inset: 0 0 auto; width: 100%; height: 100%; height: 100lvh; z-index: -1; pointer-events: none; display: none; }
 html.hub-scifi .hub-stars { display: block; }
-html.wall-on .hub-stars { opacity: .55; }
+html.wall-on .hub-stars, html.wall-on .hub-core canvas { opacity: .55; }
+/* 星核本体 / 白昼表盘底座的画布层：首页里的第一个节点，垫在所有内容下面。和 .home-hero 顶边对齐、同一个缩放原点、同一套推镜，
+   滚动时两边由合成线程一起动，不会一个先走一个后追。自己不占高度；左右裁在主区里，窄窗口不撑出横向滚动条。 */
+.hub-core { display: none; }
+@media (min-width: 761px) and (pointer: fine) {
+  html.hub-scifi[data-wallpaper="starcore"] .hub-core {
+    display: block; position: absolute; left: 0; right: 0; height: 0; margin-top: var(--home-drop, 0px); z-index: -1; pointer-events: none; overflow-x: clip;
+  }
+}
+.hub-core canvas { position: absolute; left: 50%; top: 0; }
 /* 开着壁纸时壁纸就是背景：不再叠全息网格，免得和星云、星场、星核挤在一起。 */
 html.hub-scifi.wall-on .main::before { display: none; }
 
@@ -3712,7 +3723,7 @@ html.scene-still :is(.hub-reactor, .hub-reactor__ticks, .hub-reactor__dash, .hub
   .hub-boot { display: none; }
 }
 @media (prefers-contrast: more), (forced-colors: active) {
-  html.hub-scifi :is(.hub-stars, .hub-reactor), .hub-boot { display: none; }
+  html.hub-scifi :is(.hub-stars, .hub-reactor), html.hub-scifi[data-wallpaper] .hub-core, .hub-boot { display: none; }
   html.hub-scifi .hero-clock { background: none; color: var(--text); filter: none; animation: none; }
   html.hub-scifi .main::before, html.hub-scifi .home-search-bar::after { display: none; }
 }
@@ -3757,7 +3768,7 @@ html.hub-scifi .hub-cut.is-on { display: block; }   /* 只在播切镜时挂出�
   @supports (animation-timeline: view()) { @media (width > 760px) and (hover: hover) and (pointer: fine) {   /* 只在电脑上：手机上随滚动位移的内容读起来就是「抖」；
       宽度不够判断——折叠屏、平板横屏也有 760px 以上，每个分组一条滚动时间轴就是一个常驻合成层 */
     /* 推镜：首屏随滚动后退（独立的 translate / scale，不碰搜索镜头用的 transform） */
-    html.hub-scifi:not(.scene-still) .home-hero {
+    html.hub-scifi:not(.scene-still) :is(.home-hero, .hub-core) {
       animation: sf-dolly linear both; animation-timeline: scroll(root block); animation-range: 0 60vh;
     }
     @keyframes sf-dolly { to { translate: 0 36px; scale: .9; } }
@@ -3953,7 +3964,7 @@ html.wall-day .home-wall { opacity: 1; visibility: visible; transition: opacity 
 html.wall-day .home-wall::after {
   background: linear-gradient(180deg, rgb(245 246 249 / calc(var(--wall-dim, .4) * .3)) 0%, rgb(245 246 249 / calc(var(--wall-dim, .4) * .82)) 40%, rgb(245 246 249 / calc(var(--wall-dim, .4) + .22)) 100%);
 }
-html.wall-day .hub-stars { opacity: .9; }
+html.wall-day .hub-stars, html.wall-day .hub-core canvas { opacity: .9; }
 html.wall-day .app-shell {
   --surface: var(--sc-surface); --surface-2: #EFF2F7; --surface-hover: #E8ECF4; --surface-input: var(--sc-surface);
   --raised: var(--sc-surface); --highlight: 0 0 #0000;
@@ -4618,7 +4629,7 @@ html.hub-scifi[data-theme="light"]:not(.wall-on) .hub-floor { display: none !imp
    电脑上的白昼首页：时钟落在一只白瓷表盘正中，问候在 12 点、日期在 6 点，外圈是刻度表座。盘面、轨道、秒针弧由
    halo-motion.js 的 drawDial 画；这里只管版面和刻度。门槛和画布一致（鼠标、宽屏），触屏仍是原来的一行时钟。 */
 @media (width > 760px) and (height > 720px) and (hover: hover) and (pointer: fine) {
-  html.hub-scifi.wall-day[data-theme="light"]:not(.wall-on) .home-top { padding-top: clamp(0px, (var(--app-min) - 960px) * .5, 300px); }   /* 表盘本身更高，高窗口里少往下放一点 */
+  html.hub-scifi.wall-day[data-theme="light"]:not(.wall-on) #homePage { --home-drop: clamp(0px, (var(--app-min) - 960px) * .5, 300px); }   /* 表盘本身更高，高窗口里少往下放一点 */
   html.hub-scifi.wall-day[data-theme="light"]:not(.wall-on) .home-hero {
     --hero-pad: calc(var(--clock-size) * 1.36 - 7px);
     padding-top: var(--hero-pad);
