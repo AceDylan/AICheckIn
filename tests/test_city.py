@@ -100,6 +100,13 @@ class CityTest(StoreIsolationMixin, unittest.TestCase):
         })
         self.assertIsNone(yard({'games': {}}))
 
+    def test_what_lies_in_the_till_can_be_reckoned_once_halowebui_wrote_the_rate(self):
+        def till(at, text):
+            return yard({'games': {'x': {'at': 1, 'n': {'base.at': at}, 'doc': {'till': {'v': text, 'at': 1}}}}}).get('till')
+        self.assertEqual(till(NOW, '717'), [717, NOW])
+        for at, text in ((NOW, ''), (NOW, '7e3'), (NOW, '-5'), (NOW, 7.5), (0, '717')):
+            self.assertIsNone(till(at, text))
+
     def test_a_deck_nobody_moved_anything_on_stands_as_it_was_given(self):
         got = yard({'games': {'new': {'at': 1, 'n': {'base.land': 9}}}})
         self.assertEqual((got['deck']['size'], got['deck']['map']['3-3'], len(got['deck']['map']), got['map'], got['coin']), (18, 'dock', 7, {}, 0))
@@ -116,7 +123,7 @@ class CityTest(StoreIsolationMixin, unittest.TestCase):
             other=[1, 0, 3],
             yard=dict(land=['2-4', '9-9', 3], map={'9-9': 'lamp.f', '30-1': 'tree', '1-1': '../x'}, gift=dict(tower=3, other=1, lab='x'), note='private',
                       deck=dict(size=10, map={'2-2': 'dock', '3-9': '<b>', 'x': 'tree'}, level={'dock': 2, 'aqua': -1, 'A B': 3}, note='private'),
-                      look=dict(deck='mint', hour=3, note='private', people='"x'), coin=59),
+                      look=dict(deck='mint', hour=3, note='private', people='"x'), coin=59, till=[717, 1000]),
         )))
         with patch.object(app_module, 'ADMIN_PASSWORD', ''):
             self.assertEqual(
@@ -124,11 +131,11 @@ class CityTest(StoreIsolationMixin, unittest.TestCase):
                 {'tower': [12, 3, 4], 'plaza': [18, 2, 100, 5], 'port': [45, 4, 100, 45, 3], 'radar': [0, 0, 0, 0, 2]},
             )
             self.assertEqual(client.get('/api/configs').get_json()['city_yard'], {
-                'land': ['2-4'], 'map': {'9-9': 'lamp.f'}, 'gift': {'tower': 3}, 'look': {'deck': 'mint'}, 'coin': 59,
+                'land': ['2-4'], 'map': {'9-9': 'lamp.f'}, 'gift': {'tower': 3}, 'look': {'deck': 'mint'}, 'coin': 59, 'till': [717, 1000],
                 'deck': {'size': 10, 'map': {'2-2': 'dock'}, 'level': {'dock': 2}},
             })
             # A snapshot from before the deck came along, and damaged parts: what is left still shows.
-            snapshot.write_text(json.dumps(dict(tower=[1, 0, 1], yard=dict(land=['2-4'], map=[], gift=3, deck=dict(size='8'), look=[], coin=-1))))
+            snapshot.write_text(json.dumps(dict(tower=[1, 0, 1], yard=dict(land=['2-4'], map=[], gift=3, deck=dict(size='8'), look=[], coin=-1, till=[7, 'x']))))
             self.assertEqual(client.get('/api/configs').get_json()['city_yard'], {'land': ['2-4'], 'map': {}, 'gift': {}, 'look': {}})
             snapshot.write_text('bad')
             self.assertIsNone(client.get('/api/configs').get_json()['city'])

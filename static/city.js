@@ -59,7 +59,7 @@ globalThis.HubCity = (() => {
   };
 
   /* city = { 楼: [完成, 其中修复, 最近一次, 近 7 天, 待处理] }；
-     yard = { land: 填出来的地块, map: { "x-y": 城里的装饰（镜像的带 .f） }, gift: { 楼: 礼包拆到第几项 }, deck: { size, map, level }, look, coin }
+     yard = { land: 填出来的地块, map: { "x-y": 城里的装饰（镜像的带 .f） }, gift: { 楼: 礼包拆到第几项 }, deck: { size, map, level }, look, coin, till: [每小时, 上次几点收的] }
      出来的坐标是整张地图的（城区从 20 起）。没有 deck（旧快照、还没玩过）就只有城区。 */
   function model(city, yard) {
     const y = yard || {}, land = new Set(CORE.concat(y.land || [])), gift = y.gift || {}, deck = y.deck || { size: 0, map: {}, level: {} }, size = deck.size;
@@ -78,7 +78,7 @@ globalThis.HubCity = (() => {
     const row = size > 8 ? 8 : 4, bridge = [];
     if (size) for (let x = size; x < CITY_X + CITY_SIZE && !cityTile(land, x, row); x++) bridge.push([x, row]);
     const sum = (key) => lots.reduce((n, l) => n + l[key], 0);
-    return { land, lots, things, roads, size, bridge, look: y.look || {}, coin: y.coin, floors: sum('floor'), done: sum('done'), week: sum('week'), open: sum('open'), fresh: sum('fresh'), pop: things.reduce((n, t) => n + (POP[t.kind] || 0), 0) };
+    return { land, lots, things, roads, size, bridge, look: y.look || {}, coin: y.coin, till: y.till, floors: sum('floor'), done: sum('done'), week: sum('week'), open: sum('open'), fresh: sum('fresh'), pop: things.reduce((n, t) => n + (POP[t.kind] || 0), 0) };
   }
   /** 能走的格：城里的路、自己铺的路、桥。area 之外的不算。 */
   function waysOf(st, area) {
@@ -258,7 +258,7 @@ globalThis.HubCity = (() => {
       const [lx, ly] = originOf(info.lot.block), [fx, fy] = iso(lx + 3, ly + 3);
       if (area === 'deck' || !seen(fx, fy)) continue;
       const p = pic(`${info.lot.id}-${info.tier}`), bw = 196, bh = p ? p.height / p.width * bw : 150, at = box(fx - bw / 2, fy - bh + 7, bw, bh);
-      if (p) things.push({ z: lx + ly + 2.02, p, at });
+      if (p) things.push({ z: lx + ly + 2.02, p, at, lot: info.lot });
       lights.push([fx, at.y + bh * .55, 118, '#ffcf7a']); tops.push({ info, x: fx, foot: fy + 7, top: at.y });
     }
     things.sort((a, c) => a.z - c.z);
@@ -399,13 +399,39 @@ globalThis.HubCity = (() => {
   }
 
   // ===== 卡片 =====
-  let CITY = null, YARD = null, shown = '', watches = [], area = '';
+  let CITY = null, YARD = null, shown = '', watches = [], minute = 0, area = '';
   const KEPT = 'bh_city_area';   // 看哪里只记在这台设备上
   /** 没选过：宽卡片看全景，窄的看城区（全景缩得太小）。 */
   const areaFor = (st, w) => (!st.size ? 'city' : area || (w >= 640 ? 'all' : 'city'));
+  const KEEPS = 12, TAKEN = 'bh_city_taken';   // 星港最多攒 12 小时（base-data.ts 的 SAFE_HOURS）；从这里点去收的时刻，同步回来前先按它算
+  /** 现在攒了多少：{ sum, full }；星港还没记下每小时多少就是 null。 */
+  function tillOf(st, now = Date.now()) {
+    if (!st.till) return null;
+    let taken = 0;
+    try { taken = Number(localStorage.getItem(TAKEN)) || 0; } catch (_) { /* 读不到就按同步来的 */ }
+    const hours = Math.max(0, (now / 1000 - Math.max(st.till[1], taken)) / 3600);
+    return { sum: Math.floor(st.till[0] * Math.min(KEEPS, hours)), full: hours >= KEEPS };
+  }
+  function purse() {
+    const b = el('cityCollect'), got = b && CITY && tillOf(model(CITY, YARD));
+    if (!b) return;
+    b.lastChild.textContent = got && got.sum ? `收 ${num(got.sum)}` : '去收星币';
+    b.setAttribute('aria-label', got && got.sum ? `去收星币，攒了约 ${num(got.sum)}` : '去收星币');
+  }
+  /** 画面上这一点是什么：哪栋楼、甲板还是城区。前面的先算。 */
+  function hitAt(e) {
+    const canvas = el('cityCanvas');
+    if (!stage || !canvas || !e.clientX) return null;   // 键盘按的没有位置
+    const r = canvas.getBoundingClientRect(), px = ((e.clientX - r.left) * stage.dpr - stage.ox) / (stage.z * stage.dpr), py = ((e.clientY - r.top) * stage.dpr - stage.oy) / (stage.z * stage.dpr);
+    const on = stage.things.slice().reverse().find(({ at, lot }) => (lot ? px > at.x + 38 && px < at.x + at.w - 38 && py > at.y + 10 && py < at.y + at.h - 20
+      : px > at.x + at.w * .14 && px < at.x + at.w * .86 && py > at.y + at.h * .12 && py < at.y + at.h));
+    const x = px / TW + py / TH, y = py / TH - px / TW;
+    return on && on.lot ? { lot: on.lot } : { deck: x < stage.st.size && y < stage.st.size };
+  }
   function news(st) {
     const out = [], most = (key) => st.lots.filter(l => l[key]).sort((a, b) => b[key] - a[key]), fresh = most('fresh');
     if (st.fresh) out.push(['gift', `${fresh.slice(0, 2).map(l => l.lot.project).join('、')}${fresh.length > 2 ? ` 等 ${fresh.length} 处` : ''} 新竣工 ${num(st.fresh)} 项，礼包没拆`]);
+    if ((tillOf(st) || {}).full) out.push(['icon-coin', `星币攒满 ${KEEPS} 小时了，收了才接着攒`]);
     if (st.open) out.push(['site', `${st.open} 条建议等你拿主意：${most('open').slice(0, 3).map(l => `${l.lot.project} ${l.open}`).join('、')}`]);
     return out;
   }
@@ -431,11 +457,17 @@ globalThis.HubCity = (() => {
           <div class="city-areas" id="cityAreas" role="group" aria-label="看哪里">${Object.entries(AREAS).map(([id, name]) => `<button type="button" data-city-area="${id}" aria-pressed="false">${name}</button>`).join('')}</div>
         </div>
         <ul class="city-news" id="cityNews"></ul>
-        <div class="city-acts"><button type="button" class="city-btn is-main" data-city="city">进城</button><button type="button" class="city-btn" data-city="reclaim">开荒</button><button type="button" class="city-btn" data-city="collect"><img src="${ART}icon-coin.webp" alt="">去收星币</button></div>
+        <div class="city-acts"><button type="button" class="city-btn is-main" data-city="city">进城</button><button type="button" class="city-btn" data-city="reclaim">开荒</button><button type="button" class="city-btn" data-city="collect" id="cityCollect"><img src="${ART}icon-coin.webp" alt=""><span>去收星币</span></button></div>
       </div>`;
     watches.forEach(w => w.disconnect());
     watches = [];
+    clearInterval(minute);
+    minute = setInterval(() => { if (CITY && !document.hidden) render(CITY, YARD); }, 60000);   // 攒的星币在涨
     const canvas = el('cityCanvas');
+    canvas.parentElement.addEventListener('pointermove', (e) => {
+      const on = e.pointerType === 'mouse' && hitAt(e);
+      canvas.parentElement.title = on ? (on.lot ? `进${on.lot.name}（${on.lot.project}）` : on.deck ? '进甲板' : '进城区') : '';
+    });
     if (typeof ResizeObserver === 'function') watches.push(new ResizeObserver(drawCard));
     if (typeof IntersectionObserver === 'function') watches.push(new IntersectionObserver((rows) => { inView = rows[rows.length - 1].isIntersecting; wake(); }));
     watches.forEach(w => w.observe(canvas));
@@ -451,9 +483,11 @@ globalThis.HubCity = (() => {
       return;
     }
     if (!el('cityCanvas')) build(box);
-    const st = model(city, yard), key = JSON.stringify([city, yard, hourNow(st.look), weatherKind()]), lines = news(st);
+    const st = model(city, yard), key = JSON.stringify([city, yard, hourNow(st.look), weatherKind(), (tillOf(st) || {}).full]), lines = news(st);
+    CITY = city; YARD = yard || null;
+    purse();
     if (key === shown) return;
-    shown = key; CITY = city; YARD = yard || null;
+    shown = key;
     el('cityHud').innerHTML = `<span><b>${st.floors}</b> 层楼</span>${st.pop ? `<span>住 ${num(st.pop)} 人</span>` : ''}${st.week ? `<span class="is-mint">近 7 天 +${num(st.week)}</span>` : ''}${Number.isFinite(st.coin) ? `<span class="is-coin"><img src="${ART}icon-coin.webp" alt="星币">${num(st.coin)}</span>` : ''}`;
     el('cityAreas').hidden = !st.size;
     el('cityNews').hidden = !lines.length;
@@ -467,6 +501,11 @@ globalThis.HubCity = (() => {
     return st.fresh ? `${num(st.fresh)} 个礼包` : st.open ? `${st.open} 条建议` : `${st.floors} 层`;
   }
 
+  /** 点画面：点到哪栋楼就进哪栋，点到甲板进甲板。 */
+  function pathOf(b, e) {
+    const on = b.classList.contains('city-scene') && hitAt(e);
+    return '/port/' + (on ? (on.lot ? `city?lot=${on.lot.id}` : on.deck ? 'base' : 'city') : b.dataset.city);
+  }
   document.addEventListener('click', (e) => {
     const b = e.target.closest && e.target.closest('#cityBox [data-city], #cityBox [data-city-area]');
     if (!b) return;
@@ -474,7 +513,12 @@ globalThis.HubCity = (() => {
       area = b.dataset.cityArea;
       try { localStorage.setItem(KEPT, area); } catch (_) { /* 存不了就只管这一次 */ }
       drawCard();
-    } else if (!openInChat('/port/' + b.dataset.city)) toast('城市在「AI 聊天」里，先在设置里填好聊天地址', 'err');
+    } else if (openInChat(pathOf(b, e))) {
+      if (b.dataset.city === 'collect') {
+        try { localStorage.setItem(TAKEN, String(Math.floor(Date.now() / 1000))); } catch (_) { /* 存不了就等同步 */ }
+        purse();
+      }
+    } else toast('城市在「AI 聊天」里，先在设置里填好聊天地址', 'err');
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && CITY) render(CITY, YARD); wake(); });
   if (still) still.addEventListener('change', () => { wake(); drawCard(); });

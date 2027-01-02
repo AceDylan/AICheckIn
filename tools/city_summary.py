@@ -98,10 +98,11 @@ def _count(save, key):
 
 
 def yard(state):
-    """What the player put up, out of HaloWebUI's orbit_state.json: {land, map, gift, deck, look, coin}.
+    """What the player put up, out of HaloWebUI's orbit_state.json: {land, map, gift, deck, look, coin, till}.
 
-    `map` counts in cells of the city itself, `deck.map` in cells of the deck. Only codes and
-    integers; None when nobody has played.
+    `map` counts in cells of the city itself, `deck.map` in cells of the deck. `till` is what the
+    port earns an hour and when it was last emptied, once HaloWebUI wrote it down (noteRate). Only codes
+    and integers; None when nobody has played.
     """
     games = [g for g in (state.get('games') or {}).values() if isinstance(g, dict)]
     if not games:
@@ -110,6 +111,7 @@ def yard(state):
     counts, chosen = save.get('n') or {}, save.get('pref') or {}
     size = DECK_SIZES[min(len(DECK_SIZES) - 1, _count(save, 'base.land'))]
     text = ((save.get('doc') or {}).get('base') or {}).get('v') or DECK_START
+    rate = str(((save.get('doc') or {}).get('till') or {}).get('v') or '')
     city, deck = {}, {}
     for token in text.split(' '):
         m = SPOT_RE.match(token)
@@ -128,6 +130,7 @@ def yard(state):
                                                      'dock': max(1, _count(save, 'lv.dock'))}},
         'look': {key: chosen[f'yard.{key}'] for key in LOOKS if re.fullmatch('[a-z]{1,8}', str(chosen.get(f'yard.{key}', '')))},
         'coin': max(0, _count(save, 'coin.in') - _count(save, 'coin.out')),
+        **({'till': [int(rate), _count(save, 'base.at')]} if re.fullmatch(r'[0-9]{1,7}', rate) and _count(save, 'base.at') else {}),
     }
 
 

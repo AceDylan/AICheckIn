@@ -85,5 +85,31 @@ def quiet(b):
         ctx.close()
 
 
+def doors(b):
+    """点哪栋楼进哪栋；星币攒了多少写在按钮上，攒满会说，从这里去收过就重新攒。"""
+    for name, w, h in (("pc", 1440, 900), ("phone", 390, 844)):
+        reset()
+        with open(os.path.join(DATA, "city.json"), "w", encoding="utf-8") as f:
+            json.dump({**CITY, "yard": {**CITY["yard"], "till": [400, NOW - 50000]}}, f)
+        ctx, page = new_page(b, {"width": w, "height": h}, mobile=w < 1100, cookies={"bh_home_deck": "city", "bh_home_deck_open": "city"})
+        page.wait_for_selector("#cityCanvas")
+        page.wait_for_timeout(700)
+        check("%s: the till is full, and says so" % name, page.inner_text("#cityCollect") == "收 4,800" and any("攒满 12 小时" in x for x in page.evaluate("() => [...document.querySelectorAll('#cityNews li')].map(x => x.innerText)")), page.inner_text("#cityBox"))
+        went = page.evaluate("""() => { const all = {}; window.openInChat = (path) => { all[path] = (all[path] || 0) + 1; return true; };
+            const scan = (area) => { document.querySelector(`[data-city-area="${area}"]`).click(); const c = document.getElementById('cityCanvas'), r = c.getBoundingClientRect();
+                for (let i = 1; i < 40; i++) for (let k = 1; k < 30; k++) c.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.left + r.width * i / 40, clientY: r.top + r.height * k / 30 })); };
+            scan('city'); const city = Object.keys(all); scan('deck'); const keys = (o) => Object.keys(o).sort();
+            const before = { ...all }; document.querySelector('.city-scene').dispatchEvent(new MouseEvent('click', { bubbles: true })); return { city: city.sort(), deck: before['/port/base'] || 0, keys: keys(all) }; }""")
+        check("%s: each house is a door of its own, the rest leads to the city" % name, set("/port/city?lot=" + x for x in ("tower", "lab", "power", "library", "plaza", "studio", "port", "radar")) | {"/port/city"} <= set(went["city"]), went)
+        check("%s: the deck leads to the deck" % name, went["deck"] > 50, went)
+        page.click("#cityCollect")
+        check("%s: once one went to fetch it, it starts again" % name, page.inner_text("#cityCollect") == "去收星币", page.inner_text("#cityCollect"))
+        page.reload(wait_until="networkidle")
+        page.wait_for_selector("#cityCanvas")
+        check("%s: also after a reload, until the next count comes in" % name, page.inner_text("#cityCollect") == "去收星币" and "攒满" not in page.inner_text("#cityBox"))
+        check("%s: no page errors" % name, not page.errors, page.errors)
+        ctx.close()
+
+
 if __name__ == "__main__":
-    main([card, quiet])
+    main([card, quiet, doors])

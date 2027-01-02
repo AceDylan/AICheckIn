@@ -7267,7 +7267,7 @@ def _city_map(spots):
 
 
 def read_city_yard():
-    """玩家摆出来的样子：填出来的地、城里和甲板上的东西、礼包拆到第几项、外观设置、星币；没有就是 None（卡片只画楼）。"""
+    """玩家摆出来的样子：填出来的地、城里和甲板上的东西、礼包拆到第几项、外观设置、星币、每小时赚多少和上次几点收的；没有就是 None（卡片只画楼）。"""
     yard = (_city_snapshot() or {}).get("yard")
     if not isinstance(yard, dict):
         return None
@@ -7280,6 +7280,9 @@ def read_city_yard():
     }
     if _city_count(yard.get("coin")):
         out["coin"] = yard["coin"]
+    till = yard.get("till")
+    if isinstance(till, list) and len(till) == 2 and all(map(_city_count, till)):
+        out["till"] = till
     # 旧快照没有甲板：卡片照旧只画城区
     if isinstance(deck, dict) and type(deck.get("size")) is int and 8 <= deck["size"] <= 18:
         level = deck.get("level")
