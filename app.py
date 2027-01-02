@@ -7229,7 +7229,9 @@ def _fetch_official_quotas(issuer, fresh=True):
 _CITY_SPOT_RE = re.compile(r"^(?:\d|1\d|20)-(?:\d|1\d|20)$")
 _CITY_BLOCK_RE = re.compile(r"^[0-4]-[0-4]$")
 _CITY_KIND_RE = re.compile(r"^[a-z]{1,16}(?:\.f)?$")   # 装饰的编号，镜像摆的带 .f；和图片文件名对应
+_CITY_WORD_RE = re.compile(r"^[a-z]{1,16}$")
 CITY_LOTS = ("tower", "lab", "plaza", "power", "library", "studio", "radar", "port")
+CITY_LOOKS = ("deck", "hour", "things", "people")
 
 
 def _city_snapshot():
@@ -7254,19 +7256,39 @@ def read_city():
             and (len(row) == 3 or row[3] <= row[0])}
 
 
+def _city_count(value):
+    return type(value) is int and 0 <= value < 10**10
+
+
+def _city_map(spots):
+    """{格子: 摆着什么}；认不出的格子和编号丢掉。"""
+    return {k: v for k, v in list(spots.items())[:441]
+            if _CITY_SPOT_RE.match(k) and isinstance(v, str) and _CITY_KIND_RE.match(v)} if isinstance(spots, dict) else {}
+
+
 def read_city_yard():
-    """城里填出来的地、摆着的装饰、每栋楼的礼包拆到第几项；没有就是 None（卡片只画楼）。"""
+    """玩家摆出来的样子：填出来的地、城里和甲板上的东西、礼包拆到第几项、外观设置、星币；没有就是 None（卡片只画楼）。"""
     yard = (_city_snapshot() or {}).get("yard")
     if not isinstance(yard, dict):
         return None
-    land, spots, gift = yard.get("land"), yard.get("map"), yard.get("gift")
-    return {
+    land, gift, deck, look = yard.get("land"), yard.get("gift"), yard.get("deck"), yard.get("look")
+    out = {
         "land": [b for b in land if isinstance(b, str) and _CITY_BLOCK_RE.match(b)][:25] if isinstance(land, list) else [],
-        "map": {k: v for k, v in list(spots.items())[:441]
-                if _CITY_SPOT_RE.match(k) and isinstance(v, str) and _CITY_KIND_RE.match(v)} if isinstance(spots, dict) else {},
-        "gift": {k: v for k, v in gift.items()
-                 if k in CITY_LOTS and type(v) is int and 0 <= v < 10**10} if isinstance(gift, dict) else {},
+        "map": _city_map(yard.get("map")),
+        "gift": {k: v for k, v in gift.items() if k in CITY_LOTS and _city_count(v)} if isinstance(gift, dict) else {},
+        "look": {k: look[k] for k in CITY_LOOKS if isinstance(look.get(k), str) and _CITY_WORD_RE.match(look[k])} if isinstance(look, dict) else {},
     }
+    if _city_count(yard.get("coin")):
+        out["coin"] = yard["coin"]
+    # 旧快照没有甲板：卡片照旧只画城区
+    if isinstance(deck, dict) and type(deck.get("size")) is int and 8 <= deck["size"] <= 18:
+        level = deck.get("level")
+        out["deck"] = {
+            "size": deck["size"],
+            "map": _city_map(deck.get("map")),
+            "level": {k: v for k, v in level.items() if _CITY_WORD_RE.match(k) and _city_count(v)} if isinstance(level, dict) else {},
+        }
+    return out
 
 
 @app.get("/api/deck/quotas")

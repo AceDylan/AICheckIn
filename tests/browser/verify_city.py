@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""数字城市卡片的真实浏览器验证：预览画得出来、文案对、没接聊天时说清楚，各种屏上放得下、点得到。
+"""数字城市卡片的真实浏览器验证：甲板和城区画得出来、切得了区域、文案对、没接聊天时说清楚，各种屏上放得下、点得到；
+电脑上会动，触屏和减弱动态时是静止的。
 三个入口打开星港的哪一页在 verify_chat.py（那里有模拟的 HaloWebUI）。"""
 import json
 import os
@@ -12,8 +13,14 @@ from verify_deck import new_page
 NOW = int(time.time())
 CITY = {"port": [45, 4, NOW - 9000, 45, 3], "power": [10, 1, NOW - 90000, 10, 0], "tower": [72, 13, NOW - 600, 72, 1], "plaza": [19, 2, NOW - 7000, 19, 4],
         "studio": [1, 0, NOW - 500000, 1, 0], "radar": [3, 1, NOW - 300000, 3, 0], "lab": [23, 5, NOW - 7000, 23, 0], "library": [2, 0, NOW - 300000, 2, 0],
-        "yard": {"land": ["2-4", "4-2"], "map": {"9-9": "castle", "10-9": "lamp", "11-11": "dragon.f", "9-17": "ferris"}, "gift": {"tower": 70, "port": 45, "power": 10, "plaza": 19, "studio": 1, "radar": 3, "lab": 23, "library": 2}}}
+        "yard": {"land": ["2-4", "4-2"], "map": {"9-9": "castle", "10-9": "lamp", "11-11": "dragon.f", "9-17": "ferris"}, "gift": {"tower": 70, "port": 45, "power": 10, "plaza": 19, "studio": 1, "radar": 3, "lab": 23, "library": 2},
+                 "deck": {"size": 12, "map": {"2-2": "dock", "6-6": "aqua", "9-2": "wheel", "2-9": "windmill", "0-0": "sakura", **{"%d-8" % x: "road" for x in range(12)}}, "level": {"dock": 2, "aqua": 5}},
+                 "look": {"hour": "day"}, "coin": 5411}}
 VIEWS = (("phone", 390, 844), ("fold-outer", 345, 778), ("fold-inner", 711, 770), ("fold-wide", 770, 711), ("tablet", 1024, 768), ("pc", 1440, 900), ("big", 2560, 1571))
+
+
+def picture(page):
+    return page.evaluate("() => document.getElementById('cityCanvas').toDataURL()")
 
 
 def card(b):
@@ -28,9 +35,10 @@ def card(b):
         got = page.evaluate("""() => { const c = document.getElementById('cityCanvas'), px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, seen = new Set();
             for (let i = 0; i < px.length; i += 4 * 97) seen.add((px[i] >> 4) * 256 + (px[i + 1] >> 4) * 16 + (px[i + 2] >> 4));
             const box = document.getElementById('cityBox').getBoundingClientRect();
-            return { colors: seen.size, tag: document.getElementById('cityTag').innerText.replace(/\\s+/g, ' '), news: [...document.querySelectorAll('#cityNews li')].map(x => x.innerText), meta: document.getElementById('deckCityMeta').innerText,
-                out: box.left < 0 || box.right > innerWidth + 1, wide: document.documentElement.scrollWidth - innerWidth, low: [...document.querySelectorAll('.city-acts .btn')].filter(x => x.getBoundingClientRect().height < 40).length }; }""")
-        check("%s: the city is drawn, with what stands in it" % name, got["colors"] > 120 and "33 层" in got["tag"] and "80 人" in got["tag"] and got["meta"] == "175 项竣工", got)
+            return { colors: seen.size, tag: document.getElementById('cityHud').innerText.replace(/\\s+/g, ' '), news: [...document.querySelectorAll('#cityNews li')].map(x => x.innerText), meta: document.getElementById('deckCityMeta').innerText,
+                out: box.left < 0 || box.right > innerWidth + 1, wide: document.documentElement.scrollWidth - innerWidth, low: [...document.querySelectorAll('.city-btn, .city-areas button')].filter(x => x.getBoundingClientRect().height < 40).length,
+                area: document.querySelector('[data-city-area][aria-pressed="true"]').dataset.cityArea, room: box.width }; }""")
+        check("%s: the city is drawn, with what stands in it" % name, got["colors"] > 120 and all(t in got["tag"] for t in ("33 层楼", "住 80 人", "近 7 天 +175", "5,411")) and got["meta"] == "175 项竣工", got)
         check("%s: gifts and open suggestions are told" % name, got["news"] == ["HaloWebUI 新竣工 2 项，礼包没拆", "8 条建议等你拿主意：Hub 4、综合与基建 3、HaloWebUI 1"], got["news"])
         check("%s: it fits" % name, not got["out"] and got["wide"] <= 0 and (w >= 1100 or not got["low"]), got)
         page.screenshot(path=SHOTS + "/city-%s.png" % name)
@@ -38,9 +46,44 @@ def card(b):
             page.click('.city-acts [data-city="city"]')
             page.wait_for_timeout(200)
             check("without a chat address: says so and stays", "填好聊天地址" in page.evaluate("() => [...document.querySelectorAll('.toast')].map(t => t.innerText).join()") and page.evaluate("() => currentViewName()") == "bookmarks")
+        check("%s: a wide card shows the whole port, a narrow one the city" % name, got["area"] == ("all" if got["room"] >= 646 else "city"), got)
+        # 换区域：画面换了，点画面去的地方也跟着换；刷新后还在那一块
+        before = picture(page)
+        page.click('[data-city-area="deck"]')
+        check("%s: the deck comes into view" % name, picture(page) != before and page.get_attribute(".city-scene", "data-city") == "base" and page.get_attribute('[data-city-area="deck"]', "aria-pressed") == "true")
+        if name == "phone":
+            page.reload(wait_until="networkidle")
+            page.wait_for_selector("#cityCanvas")
+            page.wait_for_timeout(500)
+            check("the chosen part is kept on this device", page.get_attribute('[data-city-area="deck"]', "aria-pressed") == "true")
+        page.evaluate("() => document.getElementById('cityCanvas').scrollIntoView({ block: 'center' })")
+        page.wait_for_timeout(300)
+        before = picture(page)
+        page.wait_for_timeout(500)
+        check("%s: %s" % (name, "the partners walk" if w >= 1100 else "a still picture on a touch screen"), (picture(page) != before) == (w >= 1100))
+        check("%s: no page errors" % name, not page.errors, page.errors)
+        ctx.close()
+
+
+def quiet(b):
+    """减弱动态：电脑上也不动。没有甲板的旧快照：只画城区，不给切换。"""
+    for name, city, motion in (("reduced motion", CITY, "reduce"), ("an old snapshot", {**CITY, "yard": {k: CITY["yard"][k] for k in ("land", "map", "gift")}}, "no-preference")):
+        reset()
+        with open(os.path.join(DATA, "city.json"), "w", encoding="utf-8") as f:
+            json.dump(city, f)
+        ctx, page = new_page(b, {"width": 1440, "height": 900}, cookies={"bh_home_deck": "city", "bh_home_deck_open": "city"})
+        page.emulate_media(reduced_motion=motion)
+        page.wait_for_timeout(900)
+        page.evaluate("() => document.getElementById('cityCanvas').scrollIntoView({ block: 'center' })")
+        before = picture(page)
+        page.wait_for_timeout(500)
+        if motion == "reduce":
+            check("%s: nothing moves" % name, picture(page) == before)
+        else:
+            check("%s: the city alone, no switch" % name, not page.is_visible("#cityAreas") and page.get_attribute(".city-scene", "data-city") == "city" and "5,411" not in page.inner_text("#cityHud"))
         check("%s: no page errors" % name, not page.errors, page.errors)
         ctx.close()
 
 
 if __name__ == "__main__":
-    main([card])
+    main([card, quiet])
