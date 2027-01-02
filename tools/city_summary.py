@@ -1,4 +1,4 @@
-"""Summarize completed suggestions locally. Only project codes and integers leave this script.
+"""Summarize completed suggestions locally. Only project codes, integers and the layout of the city leave this script.
 
 Hermes forgets a finished suggestion after 14 days, so the counts come from a ledger of every one
 ever seen (`collect`), not from what the source still holds.
@@ -81,6 +81,33 @@ def rollup(ledger, now=None, pending=None):
         row[2] = max(row[2], at)
         row[3] += int(at >= cutoff)
     return city
+
+
+SPOT_RE = re.compile(r'^([a-z]{1,16})@(\d{1,2})\.(\d{1,2})(f?)$')
+CITY_X = 20     # where the city begins on the map of 星港建设 (HaloWebUI, orbit/ground.ts)
+CITY_SIZE = 21
+
+
+def yard(state):
+    """What the player put up in the city, out of HaloWebUI's orbit_state.json: {land, map, gift}.
+
+    Counted in cells of the city itself. Only codes and integers; None when nobody has played.
+    """
+    games = [g for g in (state.get('games') or {}).values() if isinstance(g, dict)]
+    if not games:
+        return None
+    save = max(games, key=lambda g: g.get('at') or 0)
+    text = ((save.get('doc') or {}).get('base') or {}).get('v') or ''
+    spots = {}
+    for token in text.split(' '):
+        m = SPOT_RE.match(token)
+        if m and m[1] != 'road' and 0 <= int(m[2]) - CITY_X < CITY_SIZE and int(m[3]) < CITY_SIZE:
+            spots[f'{int(m[2]) - CITY_X}-{int(m[3])}'] = m[1] + ('.f' if m[4] else '')
+    return {
+        'land': sorted(key[5:] for key in save.get('own') or [] if re.match(r'^plot\.[0-4]-[0-4]$', str(key))),
+        'map': spots,
+        'gift': {key[5:]: n for key, n in (save.get('n') or {}).items() if key.startswith('gift.')},
+    }
 
 
 def summarize(items, now=None):

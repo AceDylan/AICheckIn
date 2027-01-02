@@ -762,9 +762,6 @@
     </div>
   </div>
 
-  <!-- 数字城市：铺满整屏，内容由 static/city-room.js 画，第一次进城时才加载。 -->
-  <div class="modal-mask city-mask" id="cityModal"><div class="city-room" id="cityRoom" role="dialog" aria-modal="true" aria-label="数字城市" tabindex="-1"></div></div>
-
   <!-- 阅读：服务端把正文提成纯文字存下来，这里只当文字显示，不加载原网页的任何东西。 -->
   <div class="modal-mask reader-mask" id="readerModal">
     <article class="modal reader" role="dialog" aria-modal="true" aria-labelledby="readerTitle">
@@ -974,7 +971,6 @@
   <script src="/static/halo-motion.js"></script>
   <script src="/static/library.js"></script>
   <script src="/static/smoke-catalog.js"></script>
-  <script src="/static/city-rules.js"></script>
   <script src="/static/city.js"></script>
   <script src="/static/smoke-game.js"></script>
   <script src="/static/smoke-planet.js"></script>
@@ -1471,7 +1467,7 @@
         win.document.documentElement.style.background = frameTheme('chat') === 'light' ? '#fff' : '#0a0b10';
         win.addEventListener('message', (e) => {
           if (e.source !== frame.contentWindow || e.origin !== origin) return;
-          if (e.data && e.data.source === 'halowebui' && e.data.type === 'open') openFromTaskWindow(e.data.path);
+          if (e.data && e.data.source === 'halowebui' && e.data.type === 'open') openInChat(e.data.path);
         });
         win.addEventListener('pagehide', () => {
           if (TASK_WINDOW.win !== win) return;
@@ -1487,14 +1483,15 @@
         tellTaskWindow(e && e.name === 'NotAllowedError' ? '浏览器没有允许打开小窗，请再点一次' : String((e && e.message) || e));
       } finally { TASK_WINDOW.opening = false; }
     }
-    // 小窗里点了一个任务：把本页带到前面，在「AI 聊天」里打开它。地址只认站内路径，聊天框打开前还会再验一遍。
-    function openFromTaskWindow(path) {
-      if (typeof path !== 'string' || path.length > 2048 || !/^\/(?![/\\])[^\\\x00-\x1f]*$/.test(path) || !chatAvailable()) return;
+    // 在「AI 聊天」里打开一页（小窗里点了任务、首页的数字城市）：把本页带到前面再切过去。地址只认站内路径，聊天框打开前还会再验一遍。开不了回 false。
+    function openInChat(path) {
+      if (typeof path !== 'string' || path.length > 2048 || !/^\/(?![/\\])[^\\\x00-\x1f]*$/.test(path) || !chatAvailable()) return false;
       window.focus();
       const ready = !!chatFrame() && CHAT.ready;
       if (!ready) TASK_WINDOW.next = path;
       if (currentViewName() !== 'chat') switchView('chat');
       if (ready) tellChat({ type: 'open', path });
+      return true;
     }
     // 聊天框（重新）准备好了：告诉它小窗开没开着，再补上刚才没来得及打开的那一页。
     function resumeTaskWindow() {
@@ -5125,7 +5122,7 @@
       { id: 'quotas', el: 'deckQuotas', name: '官方额度', icon: 'gauge', desc: '点击刷新查看官方 Claude、offiagy 与 Hermes Codex 剩余额度，不自动请求' },
       { id: 'later', el: 'deckLater', name: '稍后看', icon: 'later', desc: '还没看的几条，点开就读存下来的正文' },
       { id: 'feeds', el: 'deckFeeds', name: '订阅', icon: 'feed', desc: '关注的博客和更新日志有了新内容，一小时取一次；在「工具 → 订阅」里添加' },
-      { id: 'city', el: 'deckCity', name: '数字城市', icon: 'widgets', desc: '一座会长大的小岛：项目每竣工一项，楼就往上长；还能收金币、摆装饰、填海、完成居民心愿、玩「开荒」' },
+      { id: 'city', el: 'deckCity', name: '数字城市', icon: 'widgets', desc: '一座会长大的城：项目每竣工一项，楼就往上长。和 HaloWebUI 的星港连在一起，点进去布置、看伙伴玩设施、玩「开荒」、收星币' },
     ];
     // 2026-12 起首页精简并新增戒烟打卡与官方额度：旧 Cookie 里的天气 / 时间进度并成「今日」（日历照旧保留），倒数日、便签等丢掉，
     // 并把戒烟打卡补在最后——升级后不用自己再去「组件」里挑。倒数日 / 便签 / 世界时钟的数据仍在 deck.json 里，只是不再显示。
@@ -5189,7 +5186,7 @@
       if (order.includes('today')) renderToday();
       if (order.includes('smoke')) renderSmoke();
       if (order.includes('quotas')) renderQuotas();
-      globalThis.HubCity?.render(order.includes('city') && !deckLocked() ? STATE.city : null);
+      globalThis.HubCity?.render(order.includes('city') && !deckLocked() ? STATE.city : null, STATE.city_yard);
       if (order.includes('later')) globalThis.HubLib?.renderLaterDeck();
       if (order.includes('feeds')) globalThis.HubLib?.renderFeedsDeck();
       renderDeckTabs(order, open);

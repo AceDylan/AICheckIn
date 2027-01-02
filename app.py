@@ -48,7 +48,6 @@ sys.path.insert(0, str(_HERE.parent))
 
 import gyqd  # noqa: E402
 import hub_library  # noqa: E402
-import hub_city  # noqa: E402
 import hub_smoke  # noqa: E402
 
 app = Flask(__name__)
@@ -3298,7 +3297,7 @@ def cache_builtin_wallpapers(resp):
 
 # 开着的页面靠外壳的版本知道「部署过了」（见 templates/index.html「部署后自动换新版」）。版本 = 渲染结果加这几个
 # 静态文件的内容哈希：只改样式 / 脚本、页面正文一个字没动，也算新版。写进 <meta name="bh-build">，同时就是首页的 ETag。
-SHELL_FILES = ("app-v3.css", "city-merge.js", "city-room.css", "city-room.js", "city-rules.js", "city.js", "halo-motion.js", "library.js", "smoke-catalog.js", "smoke-game.js", "smoke-planet.js", "design-pick.js", "sw.js")
+SHELL_FILES = ("app-v3.css", "city.js", "halo-motion.js", "library.js", "smoke-catalog.js", "smoke-game.js", "smoke-planet.js", "design-pick.js", "sw.js")
 SHELL_BUILD_SLOT = b"__BH_BUILD__"
 
 
@@ -3969,7 +3968,7 @@ def api_configs():
         "wallpaper": public_wallpaper(),
         # 数字城市：各项目的进度（整数）和自己玩出来的那份存档，都只给管理员。
         "city": read_city() if unlocked else None,
-        "city_game": read_city_game() if unlocked else None,
+        "city_yard": read_city_yard() if unlocked else None,
         "todos": todos, "todos_locked": not unlocked, "todos_error": todos_error,
         "deck": deck, "deck_locked": not unlocked, "deck_error": deck_error,
         # 稍后看、备注、监测状态这些：和待办一样只给管理员，没解锁连条数都不说。
@@ -6319,7 +6318,6 @@ SYNC_PREF_NAMES = ("bh_theme", "bh_open", "bh_engine", "bh_wallpaper", "bh_wp_di
                    "bh_bm_view")
 _PREF_VALUE_RE = re.compile(r"^[A-Za-z0-9_.-]{1,1400}$")
 _deck_lock = threading.Lock()
-_city_game_lock = threading.Lock()
 
 
 def _deck_path():
@@ -7227,56 +7225,48 @@ def _fetch_official_quotas(issuer, fresh=True):
     raise QuotasError("读取官方额度失败，请稍后重试", status=502, reason="unauthorized")
 
 
-def read_city():
-    """Fail closed on a missing or damaged snapshot. Never forward arbitrary fields."""
+# 数字城市：城市和玩法在 HaloWebUI 的「星港建设」里，这里只读 tools/sync_city.py 送来的一份快照，给首页卡片画预览。
+_CITY_SPOT_RE = re.compile(r"^(?:\d|1\d|20)-(?:\d|1\d|20)$")
+_CITY_BLOCK_RE = re.compile(r"^[0-4]-[0-4]$")
+_CITY_KIND_RE = re.compile(r"^[a-z]{1,16}(?:\.f)?$")   # 装饰的编号，镜像摆的带 .f；和图片文件名对应
+CITY_LOTS = ("tower", "lab", "plaza", "power", "library", "studio", "radar", "port")
+
+
+def _city_snapshot():
+    """Fail closed on a missing or damaged snapshot."""
     try:
         data = json.loads((Path(DATA_DIR) / "city.json").read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            return {key: row for key, row in data.items()
-                    if key in ("tower", "lab", "plaza", "power", "library", "studio", "radar", "port")
-                    and isinstance(row, list) and len(row) in (3, 4, 5)   # 完成、其中修复、最近一次、近 7 天、待处理
-                    and all(type(v) is int and 0 <= v < 10**10 for v in row)
-                    and row[1] <= row[0]
-                    and (len(row) == 3 or row[3] <= row[0])}
     except (OSError, ValueError):
-        pass
-    return None
+        return None
+    return data if isinstance(data, dict) else None
 
 
-# 城市的存档（金币、装饰、心愿、没下完的开荒）单独一个文件：玩起来几秒就存一次，不能去冲 deck.json 那份装着打卡日子的备份。
-# 不进导出文件，和 history.json 一样只随数据目录备份。规则在 hub_city.py。
-def _city_game_path():
-    return Path(DATA_DIR) / "city_game.json"
+def read_city():
+    """Never forward arbitrary fields: eight houses, integers only."""
+    data = _city_snapshot()
+    if data is None:
+        return None
+    return {key: row for key, row in data.items()
+            if key in CITY_LOTS
+            and isinstance(row, list) and len(row) in (3, 4, 5)   # 完成、其中修复、最近一次、近 7 天、待处理
+            and all(type(v) is int and 0 <= v < 10**10 for v in row)
+            and row[1] <= row[0]
+            and (len(row) == 3 or row[3] <= row[0])}
 
 
-def read_city_game():
-    """读不出来回空存档：城市照样能看，下一次保存会把页面手上的那份写回来。"""
-    try:
-        return hub_city.coerce(json.loads(_city_game_path().read_text(encoding="utf-8")))
-    except (OSError, ValueError):
-        return hub_city.coerce({})
-
-
-@app.put("/api/city/game")
-def api_city_game():
-    """整份存档与已有的合并（取大 / 取并 / 取较新），重发不会多算。回带合并后的一份。"""
-    guard = _guard_admin()
-    if guard:
-        return guard
-    payload = request.get_json(silent=True)
-    save = payload.get("save") if isinstance(payload, dict) else None
-    if not isinstance(save, dict):
-        return jsonify({"ok": False, "error": "存档格式不对"}), 400
-    path = _city_game_path()
-    try:
-        with _city_game_lock:
-            merged = hub_city.join(read_city_game(), hub_city.coerce(save))
-            path.parent.mkdir(parents=True, exist_ok=True)
-            _backup_before_write(path)
-            _write_text_atomic(path, json.dumps(merged, ensure_ascii=False, separators=(",", ":")))
-    except OSError as exc:
-        return jsonify({"ok": False, "error": "城市存档写入失败：{0}".format(exc)}), 500
-    return jsonify({"ok": True, "save": merged})
+def read_city_yard():
+    """城里填出来的地、摆着的装饰、每栋楼的礼包拆到第几项；没有就是 None（卡片只画楼）。"""
+    yard = (_city_snapshot() or {}).get("yard")
+    if not isinstance(yard, dict):
+        return None
+    land, spots, gift = yard.get("land"), yard.get("map"), yard.get("gift")
+    return {
+        "land": [b for b in land if isinstance(b, str) and _CITY_BLOCK_RE.match(b)][:25] if isinstance(land, list) else [],
+        "map": {k: v for k, v in list(spots.items())[:441]
+                if _CITY_SPOT_RE.match(k) and isinstance(v, str) and _CITY_KIND_RE.match(v)} if isinstance(spots, dict) else {},
+        "gift": {k: v for k, v in gift.items()
+                 if k in CITY_LOTS and type(v) is int and 0 <= v < 10**10} if isinstance(gift, dict) else {},
+    }
 
 
 @app.get("/api/deck/quotas")

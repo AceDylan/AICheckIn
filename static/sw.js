@@ -88,18 +88,15 @@
 // v135：首页与组件取消居中限制，改用全宽响应式比例布局与卡片容器查询（燃料舱 / 日历 / 数字城市自适应多列）。
 // v136：统一折叠屏 / 小平板书签与网址卡片网格按可用宽度排布，消除深浅色 600–760px 列数差异。
 // v137：首页改成上下结构——图标与时钟同一条中轴，组件在下面整行铺成看板（收起的一条、展开的自动拼版），燃料舱按宽度换排法。
-const CACHE_VERSION = 'bh-shell-v137';
+// v138：数字城市并入 HaloWebUI 的星港建设，这里只留卡片预览和直达入口（进城 / 开荒 / 去收星币），去掉城市小屋与写存档接口。
+const CACHE_VERSION = 'bh-shell-v138';
 const SHELL = [
   '/',
   '/static/app-v3.css',
   '/static/halo-motion.js',
   '/static/library.js',
   '/static/smoke-catalog.js',
-  '/static/city-rules.js',
   '/static/city.js',
-  '/static/city-room.js',
-  '/static/city-room.css',
-  '/static/city-merge.js',
   '/static/smoke-game.js',
   '/static/smoke-planet.js',
   '/static/design-pick.js',

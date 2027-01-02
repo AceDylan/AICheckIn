@@ -317,6 +317,34 @@ def task_window(b, halo):
     ctx.close()
 
 
+def city_entry(b, halo):
+    """首页的数字城市卡片：进城 / 开荒 / 收星币各自打开星港的哪一页；聊天框还没开过也不丢。"""
+    with open(os.path.join(DATA, "city.json"), "w", encoding="utf-8") as f:
+        json.dump({"tower": [72, 13, 1798728544, 40, 1]}, f)
+    ctx = new_context(b, 1280, 800, unlocked=True)
+    ctx.add_cookies([{"name": k, "value": v, "url": BASE} for k, v in (("bh_home_deck", "city"), ("bh_home_deck_open", "city"))])
+    page = ready(ctx.new_page())
+    page.click('.city-acts [data-city="city"]')
+    chat_frame(page)
+    framed = framed_page(page, halo)
+    framed.evaluate("""() => { window.heard = [];
+        addEventListener('message', (e) => { if (e.data && e.data.type === 'open') heard.push(e.data.path); });
+        parent.postMessage({ source: 'halowebui', type: 'ready' }, '*'); }""")
+    framed.wait_for_function("() => heard.length")
+    check("城市卡片「进城」：切到聊天页，框准备好后打开城区", active_view(page) == "view-chat" and framed.evaluate("() => heard") == ["/port/city"], framed.evaluate("() => heard"))
+    relay_done(page)
+    for act in ("reclaim", "collect"):
+        page.click('.tab[data-view="bookmarks"]')
+        relay_done(page)
+        page.click('.city-acts [data-city="%s"]' % act)
+        framed.wait_for_function("p => heard.at(-1) === p", arg="/port/" + act)
+        relay_done(page)
+    check("「开荒」「去收星币」：各去各的", framed.evaluate("() => heard") == ["/port/city", "/port/reclaim", "/port/collect"] and active_view(page) == "view-chat", framed.evaluate("() => heard"))
+    page.close()
+    ctx.close()
+    os.remove(os.path.join(DATA, "city.json"))
+
+
 def headers(halo):
     import urllib.request
     resp = urllib.request.urlopen(BASE + "/", timeout=5)
@@ -369,7 +397,7 @@ def main():
     headers(halo)
     with sync_playwright() as p:
         b = launch(p)
-        for fn in (locked_visitor, admin_desktop, admin_mobile, auto_reload, task_window, no_secret):
+        for fn in (locked_visitor, admin_desktop, admin_mobile, auto_reload, task_window, city_entry, no_secret):
             print("==", fn.__name__, flush=True)
             try:
                 fn(b, halo)
