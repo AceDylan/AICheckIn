@@ -91,7 +91,7 @@ class CityTest(StoreIsolationMixin, unittest.TestCase):
             self.assertEqual(json.loads((halo / 'orbit_city.json').read_text()), rows)
 
     def test_the_yard_is_the_newest_save_in_cells_of_the_city(self):
-        self.assertEqual(yard(SAVE), {'land': ['2-4'], 'map': {'9-9': 'lamp.f', '10-10': 'castle'}, 'gift': {'tower': 70}})
+        self.assertEqual(yard(SAVE), {'land': ['2-4'], 'map': {'1-1': 'road', '9-9': 'lamp.f', '10-10': 'castle'}, 'gift': {'tower': 70}})
         self.assertIsNone(yard({'games': {}}))
 
     def test_city_only_for_unlocked_users(self):
@@ -139,7 +139,7 @@ class CardTest(unittest.TestCase):
         self.assertTrue(all(re.fullmatch('[a-z]{1,16}', kind) for kind in kinds))
 
     def test_floors_follow_the_real_counts(self):
-        got = self.card("""const st = C.model({ tower: [117, 9, 1, 90, 2], radar: [3, 0, 1, 3, 0] }, { land: ['2-4'], map: { '9-9': 'lamp.f', '10-10': 'castle', '5-5': 'tree', '4-4': 'tree', '1-1': 'tree' }, gift: { tower: 100 } });
-            out([st.floors, st.pop, st.fresh, st.open, st.week, st.things, st.lots.map(l => l.tier), st.land.size, C.model({ tower: [5, 0, 1, 0, 0] }, null).fresh]);""")
+        got = self.card("""const st = C.model({ tower: [117, 9, 1, 90, 2], radar: [3, 0, 1, 3, 0] }, { land: ['2-4'], map: { '9-9': 'lamp.f', '10-10': 'castle', '5-5': 'tree', '4-4': 'tree', '1-1': 'tree', '9-10': 'road' }, gift: { tower: 100 } });
+            out([st.floors, st.pop, st.fresh, st.open, st.week, st.things, [...st.roads], st.lots.map(l => l.tier), st.land.size, C.model({ tower: [5, 0, 1, 0, 0] }, null).fresh]);""")
         # 1-1 lies in the sea, 5-5 under a house, 4-4 on a road: not drawn. Without a save no gifts are claimed to wait.
-        self.assertEqual(got, [12, 80, 20, 2, 93, [{'x': 9, 'y': 9, 'kind': 'lamp', 'flip': True}, {'x': 10, 'y': 10, 'kind': 'castle', 'flip': False}], [3, 1, 1, 1, 1, 1, 1, 1], 10, 0])
+        self.assertEqual(got, [12, 80, 20, 2, 93, [{'x': 9, 'y': 9, 'kind': 'lamp', 'flip': True}, {'x': 10, 'y': 10, 'kind': 'castle', 'flip': False}], ['9-10'], [3, 1, 1, 1, 1, 1, 1, 1], 10, 0])

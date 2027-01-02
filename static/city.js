@@ -44,12 +44,13 @@ globalThis.HubCity = (() => {
       const [done = 0, , , week = 0, open = 0] = (city && city[lot.id]) || [], floor = FLOORS.filter(v => done >= v).length - 1;
       return { lot, done, week, open, floor, tier: floor >= 8 ? 3 : floor >= 4 ? 2 : 1, fresh: yard ? Math.max(0, done - (gift[lot.id] || 0)) : 0 };
     });
-    const things = Object.entries(y.map || {}).map(([spot, text]) => {
+    const put = Object.entries(y.map || {}).map(([spot, text]) => {
       const [x, z] = spot.split('-').map(Number), [kind, flip] = text.split('.');
       return { x, y: z, kind, flip: !!flip };
     }).filter(t => { const b = blockAt(t.x, t.y); return b && land.has(b) && !HOUSES.has(b); });
+    const things = put.filter(t => t.kind !== 'road'), roads = new Set(put.filter(t => t.kind === 'road').map(t => `${t.x}-${t.y}`));   // 自己铺的路画在地面上
     const sum = (key) => lots.reduce((n, l) => n + l[key], 0);
-    return { land, lots, things, floors: sum('floor'), done: sum('done'), week: sum('week'), open: sum('open'), fresh: sum('fresh'), pop: things.reduce((n, t) => n + (POP[t.kind] || 0), 0) };
+    return { land, lots, things, roads, floors: sum('floor'), done: sum('done'), week: sum('week'), open: sum('open'), fresh: sum('fresh'), pop: things.reduce((n, t) => n + (POP[t.kind] || 0), 0) };
   }
 
   // ===== 图片 =====
@@ -81,8 +82,8 @@ globalThis.HubCity = (() => {
   // 地面整块先画好存着，地块变了才重画。
   const HALF = SIZE * TW, TALL = SIZE * 2 * TH, PAD = 60, GS = 1.5;
   let ground = null, groundKey = '';
-  function groundPic(land) {
-    const key = Array.from(land).sort().join();
+  function groundPic(land, roads) {
+    const key = Array.from(land).sort().join() + '|' + Array.from(roads).join(), way = (x, y) => isRoad(x, y) || roads.has(`${x}-${y}`);
     if (ground && groundKey === key) return ground;
     const c = document.createElement('canvas');
     c.width = (HALF * 2 + PAD * 2) * GS; c.height = (TALL + PAD * 2) * GS;
@@ -97,7 +98,7 @@ globalThis.HubCity = (() => {
     const paint = (path, fill, width) => { if (width) { g.strokeStyle = INK; g.lineWidth = width; g.stroke(path); } g.fillStyle = fill; g.fill(path); };
     for (let d = 26; d >= 1; d -= 2) paint(over(tiles, 3, d), d > 18 ? '#a585dd' : '#c7a7ee', d === 26 ? 5 : 0);
     paint(over(tiles, 3), '#93d86b', 5);
-    for (const [x, y] of tiles) paint(over([[x, y]], isRoad(x, y) ? .8 : .5), isRoad(x, y) ? ((x + y) % 2 ? '#f7e6c6' : '#f1dcb6') : (x + y) % 2 ? '#93d86b' : '#86cd60');
+    for (const [x, y] of tiles) paint(over([[x, y]], way(x, y) ? .8 : .5), way(x, y) ? ((x + y) % 2 ? '#f7e6c6' : '#f1dcb6') : (x + y) % 2 ? '#93d86b' : '#86cd60');
     ground = c; groundKey = key;
     return c;
   }
@@ -130,7 +131,7 @@ globalThis.HubCity = (() => {
     x0 -= 20; x1 += 20; y0 -= 92; y1 += 38;
     const z = Math.min(w / (x1 - x0), h / (y1 - y0), 1.7);
     g.translate(w / 2, h / 2); g.scale(z, z); g.translate(-(x0 + x1) / 2, -(y0 + y1) / 2);
-    g.drawImage(groundPic(st.land), -HALF - PAD, -PAD, HALF * 2 + PAD * 2, TALL + PAD * 2);
+    g.drawImage(groundPic(st.land, st.roads), -HALF - PAD, -PAD, HALF * 2 + PAD * 2, TALL + PAD * 2);
 
     // 楼、装饰、路人一起按前后排
     const things = st.things.map(t => ({ z: t.x + t.y, deco: t }));

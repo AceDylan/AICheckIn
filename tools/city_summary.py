@@ -101,7 +101,7 @@ def yard(state):
     spots = {}
     for token in text.split(' '):
         m = SPOT_RE.match(token)
-        if m and m[1] != 'road' and 0 <= int(m[2]) - CITY_X < CITY_SIZE and int(m[3]) < CITY_SIZE:
+        if m and 0 <= int(m[2]) - CITY_X < CITY_SIZE and int(m[3]) < CITY_SIZE:
             spots[f'{int(m[2]) - CITY_X}-{int(m[3])}'] = m[1] + ('.f' if m[4] else '')
     return {
         'land': sorted(key[5:] for key in save.get('own') or [] if re.match(r'^plot\.[0-4]-[0-4]$', str(key))),
